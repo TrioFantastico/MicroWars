@@ -13,9 +13,11 @@ prisma.config.ts       Prisma 7 ayarı (DATABASE_URL kök .env'den)
 src/
   index.ts             Colyseus Server + WebSocketTransport, oda tanımı
   config.ts            .env yükleme, PORT
-  http.ts              Express uçları (/health)
+  http.ts              Express uçları (/health, /auth/guest, /me, /me/village)
+  auth/token.ts        oturum token'ı: signToken, verifyToken (tek doğrulama noktası)
   db/client.ts         Prisma Client + pg adapter (createDb)
   db/newPlayer.ts      yeni oyuncu verisi: şampiyonlar + varsayılan köy
+  db/players.ts        PlayerStore: misafir bul/oluştur, profil, köy
   db/seed.ts           geliştirme verisi (3 oyuncu)
   rooms/MatchRoom.ts   1v1 oda
   rooms/MatchState.ts  oda durumu (Colyseus schema, shared MatchStateShape karşılığı)
