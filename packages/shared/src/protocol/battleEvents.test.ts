@@ -1,0 +1,24 @@
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { SimEvent, SimFrame } from '../types/sim.js';
+import { ServerMessage, type BattleEvent, type ServerMessagePayloads } from './index.js';
+
+// expectTypeOf denetimleri `pnpm typecheck` sırasında çalışır.
+describe('battleEvents', () => {
+  it("olay tipi sim'in step() olaylarının alt kümesidir", () => {
+    expectTypeOf<BattleEvent>().toExtend<SimFrame['events'][number]>();
+    expectTypeOf<BattleEvent['type']>().toEqualTypeOf<'meteor' | 'death' | 'buildingDestroyed'>();
+    expectTypeOf<Extract<BattleEvent, { type: 'meteor' }>['phase']>().toEqualTypeOf<
+      'cast' | 'impact'
+    >();
+    expectTypeOf<BattleEvent['tick']>().toEqualTypeOf<number>();
+    expectTypeOf<Extract<SimEvent, { type: 'damage' }>>().not.toExtend<BattleEvent>();
+    expectTypeOf<Extract<SimEvent, { type: 'loot' }>>().not.toExtend<BattleEvent>();
+  });
+
+  it('mesaj adı ve yükü eşleşir', () => {
+    expect(ServerMessage.BattleEvents).toBe('battleEvents');
+    expectTypeOf<ServerMessagePayloads[typeof ServerMessage.BattleEvents]>().toEqualTypeOf<{
+      events: BattleEvent[];
+    }>();
+  });
+});

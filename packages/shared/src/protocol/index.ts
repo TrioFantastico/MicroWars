@@ -7,6 +7,7 @@ import type {
   Placement,
   RaidInput,
   RaidResult,
+  SimEvent,
   Squad,
   Team,
   TransitionResult,
@@ -97,6 +98,7 @@ export interface ClientMessagePayloads {
 
 export const ServerMessage = {
   OpponentPlacements: 'opponentPlacements',
+  BattleEvents: 'battleEvents',
   BattleResult: 'battleResult',
   Transition: 'transition',
   RaidStart: 'raidStart',
@@ -104,6 +106,12 @@ export const ServerMessage = {
   Error: 'error',
 } as const;
 export type ServerMessageType = (typeof ServerMessage)[keyof typeof ServerMessage];
+
+/**
+ * İstemciye iletilen savaş olayları: meteor (phase: cast | impact), birim ölümü, bina yıkılması.
+ * Sim'in step() olaylarının alt kümesidir; her olay kendi tick'ini taşır.
+ */
+export type BattleEvent = Extract<SimEvent, { type: 'meteor' | 'death' | 'buildingDestroyed' }>;
 
 export interface MatchReport {
   winner: Team;
@@ -119,6 +127,8 @@ export interface MatchReport {
 export interface ServerMessagePayloads {
   /** Yerleşim geri sayımı bitince rakibin dizilimi açılır. */
   opponentPlacements: { team: Team; placements: Placement[] };
+  /** Son yayından beri biriken olaylar, tick sırasıyla. Olay yoksa mesaj gönderilmez. */
+  battleEvents: { events: BattleEvent[] };
   battleResult: BattleResult;
   transition: TransitionResult;
   raidStart: RaidInput;
