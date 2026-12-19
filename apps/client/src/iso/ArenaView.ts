@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Team, Vec2 } from '@microwars/shared';
-import { Colors, mixColor, TEAM_COLORS } from '../ui/theme';
+import { SIDE_COLORS } from '../ui/side';
+import { Colors, mixColor } from '../ui/theme';
 import { depthFromScreenY, DepthLayer } from './depth';
 import { worldToScreen } from './projection';
 import { zoneOf, type ArenaZones, type Zone } from './zones';
@@ -13,8 +14,8 @@ const ENEMY_DARKEN = 0.35;
 const TILE_LINE_ALPHA = 0.25;
 
 /**
- * İzometrik arena zemini: karo ızgara, kendi yarı takım renginde hafif vurgulu,
- * rakip yarı farklı tonda, ortada tarafsız bant. Tanıtım, Yerleşim ve Savaş ortak kullanır.
+ * * İzometrik arena zemini: karo ızgara, kendi yarı her zaman yeşil vurgulu,
+ * * rakip yarı kırmızı tonda (bakış açısına göre), ortada tarafsız bant. Tanıtım, Yerleşim ve Savaş ortak kullanır.
  * Geçici şekiller; sprite yok.
  */
 export class ArenaView extends Phaser.GameObjects.Container {
@@ -75,14 +76,13 @@ export class ArenaView extends Phaser.GameObjects.Container {
 
   private tileColor(i: number, j: number): number {
     const base = (i + j) % 2 === 0 ? Colors.groundA : Colors.groundB;
-    const enemyTeam: Team = this.team === 0 ? 1 : 0;
     switch (zoneOf(j + 0.5, this.team, this.arena)) {
       case 'own':
-        return mixColor(base, TEAM_COLORS[this.team], OWN_TINT);
+        return mixColor(base, SIDE_COLORS.own.ground, OWN_TINT);
       case 'enemy':
         return mixColor(
           mixColor(base, Colors.enemyGround, ENEMY_DARKEN),
-          TEAM_COLORS[enemyTeam],
+          SIDE_COLORS.enemy.ground,
           ENEMY_TINT,
         );
       case 'neutral':

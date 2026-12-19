@@ -19,7 +19,8 @@ import {
 } from '../placement/draft';
 import { groupScreenRadii, groupWorldRadius } from '../placement/groupShape';
 import { Button } from '../ui/Button';
-import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TEAM_COLORS, TextColors } from '../ui/theme';
+import { SIDE_COLORS } from '../ui/side';
+import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TextColors } from '../ui/theme';
 import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
 
 /** Girdi eşikleri (oyun değeri değil). */
@@ -90,6 +91,8 @@ export class PlacementScene extends PhaseScene {
   private press: Press | null = null;
   private drag: Drag | null = null;
   private ghost!: Phaser.GameObjects.Graphics;
+  /** İlk başarılı yerleştirmeden sonra gizlenir. */
+  private hint!: Phaser.GameObjects.Text;
   /** Her yenilemede yeniden kurulan arena nesneleri (gruplar ve varsayılan önizleme). */
   private groupObjects: Phaser.GameObjects.GameObject[] = [];
   private locked = false;
@@ -121,14 +124,13 @@ export class PlacementScene extends PhaseScene {
     this.arenaView.add(this.ghost);
     this.buildOpponentSlots();
     this.buildSplitPanel();
-    this.ui.add(
-      this.addText(
-        HINT.x,
-        HINT.y,
-        "Askerleri yeşil alana sürükle. Grubu ayırmak için Böl'e bas.",
-        FontSize.tiny,
-      ).setOrigin(0, 0.5),
-    );
+    this.hint = this.addText(
+      HINT.x,
+      HINT.y,
+      "Askerleri yeşil alana sürükle. Grubu ayırmak için Böl'e bas.",
+      FontSize.tiny,
+    ).setOrigin(0, 0.5);
+    this.ui.add(this.hint);
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
@@ -150,7 +152,7 @@ export class PlacementScene extends PhaseScene {
       const x = this.cardCenterX(slot);
       const bg = this.add
         .rectangle(x, CARD.y, CARD.width, CARD.height, Colors.panel)
-        .setStrokeStyle(2, TEAM_COLORS[session.team]);
+        .setStrokeStyle(2, SIDE_COLORS.own.unit);
       const name = this.addText(x, CARD.y + CARD_NAME_DY, championId, FontSize.small);
       const count = this.addText(x, CARD.y + CARD_COUNT_DY, '', FontSize.small);
       const splitButton = new Button(
@@ -177,12 +179,11 @@ export class PlacementScene extends PhaseScene {
   private buildOpponentSlots(): void {
     getSession().opponentSquad.forEach((championId, i) => {
       const x = OPPONENT.left + OPPONENT.width / 2 + i * (OPPONENT.width + OPPONENT.gap);
-      const enemyTeam = getSession().team === 0 ? 1 : 0;
       const capacity = balance.champions[championId]?.capacity ?? 0;
       this.ui.add([
         this.add
           .rectangle(x, OPPONENT.y, OPPONENT.width, OPPONENT.height, Colors.panel)
-          .setStrokeStyle(2, TEAM_COLORS[enemyTeam]),
+          .setStrokeStyle(2, SIDE_COLORS.enemy.unit),
         this.addText(x, OPPONENT.y, `${championId}\n${capacity}`, FontSize.tiny),
       ]);
     });
@@ -292,7 +293,9 @@ export class PlacementScene extends PhaseScene {
         ? withdrawGroup(this.draft, drag.id)
         : moveGroup(this.draft, drag.id, this.toWorld(p));
     } else if (!overBar) {
+      const before = this.draft;
       this.draft = addGroup(this.draft, drag.slot, this.toWorld(p), drag.count);
+      if (this.draft !== before) this.hint.setVisible(false);
     }
     // Sürükleme bitince bölme paneli kapanır.
     this.split = null;
@@ -415,7 +418,7 @@ export class PlacementScene extends PhaseScene {
     const s = this.arenaView.toScreen(pos);
     const { rx, ry } = groupScreenRadii(groupWorldRadius(count, balance.battle.unitRadius));
     const shape = this.add.graphics();
-    shape.fillStyle(TEAM_COLORS[session.team], alpha);
+    shape.fillStyle(SIDE_COLORS.own.unit, alpha);
     shape.fillEllipse(s.x, s.y, rx * 2, ry * 2);
     shape.lineStyle(2, Colors.accent, alpha * GROUP_STROKE_ALPHA);
     shape.strokeEllipse(s.x, s.y, rx * 2, ry * 2);
