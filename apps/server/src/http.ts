@@ -1,10 +1,21 @@
 import { randomInt } from 'node:crypto';
 import express, { type Application, type NextFunction, type Request, type Response } from 'express';
 import { signToken, verifyToken } from './auth/token.js';
-import type { PlayerStore } from './db/players.js';
+import type { PlayerProfile, PlayerStore, UnlockFailure } from './db/players.js';
 
 const MAX_DEVICE_ID_LENGTH = 128;
 const MAX_NAME_LENGTH = 20;
+
+const UNLOCK_ERRORS: Record<UnlockFailure, { status: number; code: string; message: string }> = {
+  unknownChampion: { status: 400, code: 'unknownChampion', message: 'Bilinmeyen şampiyon' },
+  alreadyUnlocked: { status: 409, code: 'alreadyUnlocked', message: 'Şampiyon zaten açık' },
+  insufficientGold: { status: 400, code: 'insufficientGold', message: 'Altın yetmiyor' },
+  playerNotFound: {
+    status: 401,
+    code: 'unauthorized',
+    message: 'Oyuncu bulunamadı, yeniden giriş yap',
+  },
+};
 
 function sendError(res: Response, status: number, code: string, message: string): void {
   res.status(status).json({ error: { code, message } });
@@ -18,6 +29,12 @@ function readText(value: unknown, maxLength: number): string | null {
 }
 
 const randomGuestName = (): string => `Misafir-${randomInt(1000, 10000)}`;
+
+/** İstemciye dönen profil; /auth/guest, /me ve /champions/unlock aynı biçimi kullanır. */
+const toPlayerResponse = (player: PlayerProfile) => ({
+  ...player,
+  unlockedChampions: player.champions.map((c) => c.championId),
+});
 
 /** Bearer token'daki oyuncu; geçersizse 401 yazar ve null döner. */
 function authenticate(req: Request, res: Response): string | null {
@@ -46,7 +63,7 @@ export function registerHttpRoutes(app: Application, players: PlayerStore): void
       return;
     }
     const player = await players.findOrCreateGuest({ deviceId, name });
-    res.json({ token: signToken(player.id), player });
+    res.json({ token: signToken(player.id), player: toPlayerResponse(player) });
   });
 
   app.get('/me', async (req, res) => {
@@ -54,7 +71,7 @@ export function registerHttpRoutes(app: Application, players: PlayerStore): void
     if (!playerId) return;
     const player = await players.getProfile(playerId);
     // İmza geçerli ama oyuncu silinmiş: istemci yeniden giriş yapmalı.
-    if (player) res.json(player);
+    if (player) res.json(toPlayerResponse(player));
     else sendError(res, 401, 'unauthorized', 'Oyuncu bulunamadı, yeniden giriş yap');
   });
 
@@ -66,9 +83,25 @@ export function registerHttpRoutes(app: Application, players: PlayerStore): void
     else sendError(res, 401, 'unauthorized', 'Oyuncu bulunamadı, yeniden giriş yap');
   });
 
+  app.post('/champions/unlock', express.json({ limit: '10kb' }), async (req, res) => {
+    const playerId = authenticate(req, res);
+    if (!playerId) return;
+    const { championId } = (req.body ?? {}) as { championId?: unknown };
+    const result =
+      typeof championId === 'string'
+        ? await players.unlockChampion(playerId, championId)
+        : ({ ok: false, error: 'unknownChampion' } as const);
+    if (result.ok) {
+      res.json(toPlayerResponse(result.player));
+      return;
+    }
+    const { status, code, message } = UNLOCK_ERRORS[result.error];
+    sendError(res, status, code, message);
+  });
+
   // Express hata işleyicisini dört parametresinden tanır.
   app.use(
-    ['/auth', '/me'],
+    ['/auth', '/me', '/champions'],
     (error: { status?: number }, _req: Request, res: Response, next: NextFunction) => {
       if (res.headersSent) {
         next(error);

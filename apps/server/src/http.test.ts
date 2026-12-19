@@ -1,51 +1,60 @@
 import type { AddressInfo } from 'node:net';
 import { balance, createDefaultVillage } from '@microwars/shared';
 import express from 'express';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signToken } from './auth/token.js';
 import { config } from './config.js';
 import { newPlayerData } from './db/newPlayer.js';
-import type { PlayerProfile, PlayerStore } from './db/players.js';
+import type { PlayerProfile, PlayerStore, UnlockResult } from './db/players.js';
 import { registerHttpRoutes } from './http.js';
 
 /** Bellek içi depo; gerçek Postgres deposu db/players.test.ts'te sınanır. */
-function createMemoryStore(players: Map<string, PlayerProfile>): PlayerStore {
+function createMemoryStore(
+  players: Map<string, PlayerProfile>,
+  unlockChampion: PlayerStore['unlockChampion'],
+): PlayerStore {
   const byId = (id: string) => [...players.values()].find((p) => p.id === id) ?? null;
   return {
     async findOrCreateGuest(input) {
       const existing = players.get(input.deviceId);
       if (existing) return existing;
+      const { name, gold, champions } = newPlayerData(input, balance);
       const player: PlayerProfile = {
         id: `player-${players.size + 1}`,
-        name: input.name,
-        gold: 0,
+        name,
+        gold,
         wood: 0,
-        champions: newPlayerData(input, balance).champions.create,
+        champions: champions.create,
       };
       players.set(input.deviceId, player);
       return player;
     },
     getProfile: async (id) => byId(id),
     getVillage: async (id) => (byId(id) ? createDefaultVillage(balance) : null),
+    unlockChampion,
   };
 }
 
 describe('HTTP', () => {
   const players = new Map<string, PlayerProfile>();
+  const unlockChampion = vi.fn<PlayerStore['unlockChampion']>();
   let server: ReturnType<ReturnType<typeof express>['listen']>;
   let baseUrl: string;
 
   beforeAll(async () => {
     config.sessionSecret = 'test-secret';
     const app = express();
-    registerHttpRoutes(app, createMemoryStore(players));
+    registerHttpRoutes(app, createMemoryStore(players, unlockChampion));
     await new Promise<void>((resolve) => {
       server = app.listen(0, () => resolve());
     });
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
 
-  beforeEach(() => players.clear());
+  beforeEach(() => {
+    players.clear();
+    unlockChampion.mockReset();
+  });
 
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -72,7 +81,12 @@ describe('HTTP', () => {
   it('yeni cihaz oyuncu oluşturur', async () => {
     const { token, player } = await login({ deviceId: 'd1', name: ' Ayşe ' });
     expect(token).toEqual(expect.any(String));
-    expect(player).toMatchObject({ name: 'Ayşe', gold: 0, wood: 0 });
+    expect(player).toMatchObject({
+      name: 'Ayşe',
+      gold: balance.economy.startingGold,
+      wood: 0,
+      unlockedChampions: ['barbar', 'okcu', 'goblin'],
+    });
     expect(player).not.toHaveProperty('deviceId');
     expect(players.size).toBe(1);
   });
@@ -112,6 +126,61 @@ describe('HTTP', () => {
     const village = await get('/me/village', `Bearer ${token}`);
     expect(village.status).toBe(200);
     expect(await village.json()).toEqual(createDefaultVillage(balance));
+  });
+
+  describe('/champions/unlock', () => {
+    const unlock = (body: string, authorization?: string) =>
+      fetch(`${baseUrl}/champions/unlock`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(authorization ? { authorization } : {}),
+        },
+        body,
+      });
+
+    it('açınca güncel profili döner', async () => {
+      const { token, player } = await login({ deviceId: 'd1' });
+      unlockChampion.mockResolvedValue({
+        ok: true,
+        player: {
+          ...player,
+          gold: 0,
+          champions: [...player.champions, { championId: 'dev', level: 1 }],
+        },
+      });
+      const res = await unlock('{"championId":"dev"}', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        id: player.id,
+        gold: 0,
+        unlockedChampions: ['barbar', 'okcu', 'goblin', 'dev'],
+      });
+      expect(unlockChampion).toHaveBeenCalledWith(player.id, 'dev');
+    });
+
+    it.each([
+      ['alreadyUnlocked', 409, 'alreadyUnlocked'],
+      ['insufficientGold', 400, 'insufficientGold'],
+      ['unknownChampion', 400, 'unknownChampion'],
+      ['playerNotFound', 401, 'unauthorized'],
+    ] as const)('%s: %i', async (error, status, code) => {
+      const { token } = await login({ deviceId: 'd1' });
+      unlockChampion.mockResolvedValue({ ok: false, error } satisfies UnlockResult);
+      const res = await unlock('{"championId":"dev"}', `Bearer ${token}`);
+      expect(res.status).toBe(status);
+      expect(await res.json()).toHaveProperty('error.code', code);
+    });
+
+    it('geçersiz gövde 400, geçersiz token 401; depoya ulaşmaz', async () => {
+      const { token } = await login({ deviceId: 'd1' });
+      for (const body of ['{}', '{"championId":5}', '{']) {
+        expect((await unlock(body, `Bearer ${token}`)).status, body).toBe(400);
+      }
+      expect((await unlock('{"championId":"dev"}')).status).toBe(401);
+      expect((await unlock('{"championId":"dev"}', 'Bearer bozuk')).status).toBe(401);
+      expect(unlockChampion).not.toHaveBeenCalled();
+    });
   });
 
   describe.each(['/me', '/me/village'])('%s 401', (path) => {
