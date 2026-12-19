@@ -15,6 +15,7 @@ import {
   type Team,
   type Tick,
 } from '@microwars/shared';
+import { createRng } from '../rng.js';
 import { createUnits, type BattleUnit } from './units.js';
 
 const TICK_SECONDS = TICK_MS / 1000;
@@ -47,8 +48,8 @@ interface BattleState {
   pending: PendingAbility[];
   /** "takım:yetenek" -> kullanılan hak. */
   abilityUses: Map<string, number>;
-  /** "İlk hasar" kuralı için: ilk hasarı veren takım, hasar anında kaydedilir. */
-  firstDamageTeam: Team | null;
+  /** "İlk hasar" kuralı için: ilk hasarın verildiği tick ve o tick'te hasar veren takımlar. */
+  firstDamage: { tick: Tick; teams: Set<Team> } | null;
   outcome: Outcome | null;
 }
 
@@ -272,7 +273,8 @@ export function createBattleEngine(balance: Balance): BattleEngine {
       const amount = Math.min(h.amount, h.target.hp);
       if (amount <= 0) continue;
       h.target.hp -= amount;
-      if (s.firstDamageTeam === null) s.firstDamageTeam = h.sourceTeam;
+      if (!s.firstDamage) s.firstDamage = { tick: s.tick, teams: new Set() };
+      if (s.firstDamage.tick === s.tick) s.firstDamage.teams.add(h.sourceTeam);
       events.push({
         type: 'damage',
         tick: s.tick,
@@ -309,12 +311,25 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     return score;
   }
 
+  /**
+   * İlk hasarı tek takım verdiyse o kazanır (firstDamage). Belirleyici değilse (hiç hasar yok ya da
+   * iki takım ilk hasarı aynı tick'te verdi) kazanan maçın tohumuyla (MatchInput.seed) seçilir (tiebreak).
+   */
+  function tiedOutcome(s: BattleState): Outcome {
+    const teams = s.firstDamage?.teams;
+    if (teams?.size === 1) {
+      return { winner: teams.values().next().value!, reason: 'firstDamage', endTick: s.tick };
+    }
+    const winner = createRng(s.input.seed).int(0, 1) as Team;
+    return { winner, reason: 'tiebreak', endTick: s.tick };
+  }
+
   function checkOutcome(s: BattleState): Outcome | null {
     const alive = [false, false];
     for (const u of s.units) if (u.state !== 'dead') alive[u.team] = true;
     if (alive[0] && !alive[1]) return { winner: 0, reason: 'elimination', endTick: s.tick };
     if (alive[1] && !alive[0]) return { winner: 1, reason: 'elimination', endTick: s.tick };
-    // İki takım aynı tick'te tükenirse de süre dolmuş gibi can oranı / ilk hasar uygulanır.
+    // İki takım aynı tick'te tükenirse de süre dolmuş gibi can oranı / ilk hasar / tiebreak uygulanır.
     if (alive[0] && s.tick < maxTicks) return null;
 
     const score0 = hpRatioScore(s, 0);
@@ -322,8 +337,7 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     if (score0 !== score1) {
       return { winner: score0 > score1 ? 0 : 1, reason: 'timeoutHpRatio', endTick: s.tick };
     }
-    // Hiç hasar verilmemişse (pratikte olmaz) beraberlik olmasın diye takım 0.
-    return { winner: s.firstDamageTeam ?? 0, reason: 'firstDamage', endTick: s.tick };
+    return tiedOutcome(s);
   }
 
   function frame(s: BattleState, events: SimEvent[]): SimFrame {
@@ -371,7 +385,7 @@ export function createBattleEngine(balance: Balance): BattleEngine {
         tick: 0,
         pending: [],
         abilityUses: new Map(),
-        firstDamageTeam: null,
+        firstDamage: null,
         outcome: null,
       };
     },

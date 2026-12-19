@@ -5,10 +5,16 @@ import { newPlayerData } from './newPlayer.js';
 describe('newPlayerData', () => {
   const data = newPlayerData({ deviceId: 'd1', name: 'Test' }, balance);
 
-  it('balance içindeki tüm şampiyonları seviye 1 verir', () => {
-    expect(data.champions.create).toEqual(
-      Object.keys(balance.champions).map((championId) => ({ championId, level: 1 })),
-    );
+  it('başlangıç altınını balance değerinden verir', () => {
+    expect(data.gold).toBe(balance.economy.startingGold);
+  });
+
+  it('yalnızca bedelsiz şampiyonları seviye 1 verir', () => {
+    expect(data.champions.create).toEqual([
+      { championId: 'barbar', level: 1 },
+      { championId: 'okcu', level: 1 },
+      { championId: 'goblin', level: 1 },
+    ]);
   });
 
   it('varsayılan köyü yapı kaybetmeden binalara ve savunmalara ayırır', () => {

@@ -13,13 +13,16 @@ export function splitVillage(structures: readonly VillageStructure[], balance: B
   };
 }
 
-/** Yeni oyuncunun Prisma create verisi: tüm şampiyonlar seviye 1, varsayılan köy. */
+/** Yeni oyuncunun Prisma create verisi: başlangıç altını, bedelsiz şampiyonlar seviye 1, varsayılan köy. */
 export function newPlayerData({ deviceId, name }: NewPlayerInput, balance: Balance) {
   return {
     deviceId,
     name,
+    gold: balance.economy.startingGold,
     champions: {
-      create: Object.keys(balance.champions).map((championId) => ({ championId, level: 1 })),
+      create: Object.entries(balance.champions)
+        .filter(([, champion]) => champion.unlockCost === 0)
+        .map(([championId]) => ({ championId, level: 1 })),
     },
     village: { create: splitVillage(createDefaultVillage(balance).structures, balance) },
   };

@@ -12,11 +12,26 @@ export interface PlayerProfile {
   champions: { championId: string; level: number }[];
 }
 
+export type UnlockFailure =
+  'unknownChampion' | 'alreadyUnlocked' | 'insufficientGold' | 'playerNotFound';
+
+export type UnlockResult =
+  { ok: true; player: PlayerProfile } | { ok: false; error: UnlockFailure };
+
 export interface PlayerStore {
   /** Cihazın oyuncusunu döner, yoksa oluşturur. Var olan oyuncunun adı değişmez. */
   findOrCreateGuest(input: NewPlayerInput): Promise<PlayerProfile>;
   getProfile(playerId: string): Promise<PlayerProfile | null>;
   getVillage(playerId: string): Promise<VillageLayout | null>;
+  /** Bedeli (balance unlockCost) düşer ve şampiyonu ekler; ikisi birden olur ya da hiçbiri olmaz. */
+  unlockChampion(playerId: string, championId: string): Promise<UnlockResult>;
+}
+
+/** Transaction'ı geri aldırmak için fırlatılır. */
+class UnlockRejected extends Error {
+  constructor(readonly reason: UnlockFailure) {
+    super(reason);
+  }
 }
 
 const profileSelect = {
@@ -56,6 +71,39 @@ export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
       const defenses = village.defenses as unknown as VillageStructure[];
       const { width, height } = balance.village;
       return { width, height, structures: [...buildings, ...defenses] };
+    },
+
+    async unlockChampion(playerId, championId) {
+      const champion = Object.hasOwn(balance.champions, championId)
+        ? balance.champions[championId]
+        : undefined;
+      if (!champion) return { ok: false, error: 'unknownChampion' };
+      const { unlockCost } = champion;
+      try {
+        const player = await db.$transaction(async (tx) => {
+          // Önce ekleme: eşzamanlı aynı istek birincil anahtarda bekler, altın iki kez düşmez.
+          const added = await tx.ownedChampion.createMany({
+            data: { playerId, championId, level: 1 },
+            skipDuplicates: true,
+          });
+          if (added.count === 0) throw new UnlockRejected('alreadyUnlocked');
+          // Bakiye koşulu güncellemenin içinde: farklı şampiyonlar aynı anda açılırsa altın eksiye düşmez.
+          const paid = await tx.player.updateMany({
+            where: { id: playerId, gold: { gte: unlockCost } },
+            data: { gold: { decrement: unlockCost } },
+          });
+          if (paid.count === 0) throw new UnlockRejected('insufficientGold');
+          return tx.player.findUniqueOrThrow({ where: { id: playerId }, select: profileSelect });
+        });
+        return { ok: true, player };
+      } catch (error) {
+        if (error instanceof UnlockRejected) return { ok: false, error: error.reason };
+        // Yabancı anahtar: oyuncu silinmiş.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+          return { ok: false, error: 'playerNotFound' };
+        }
+        throw error;
+      }
     },
   };
 }

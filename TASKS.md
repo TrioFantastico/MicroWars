@@ -25,7 +25,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] CLI (fixture çalıştırma + özet)
 - [x] Eşzamanlı tick (karar → hasar → ölüm) + simetri testi, CLI --balance
 - [x] Şampiyon kilidi: balance.json `unlockCost` + `economy.startingGold`, şampiyon yükseltme bedeli kaldırıldı
-- [ ] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hasar, hak, arena dışı), barbar pasifi, ilk hasar eşitliğinde RNG
+- [x] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hasar, hak, dost ateşi, arena dışı), barbar pasifi, ilk hasar belirleyici değilse tohumlu RNG
+- [ ] Sonuç nedeni `tiebreak` (shared `BattleEndReason`; Kutay ve Burak onayı bekleniyor)
 
 ### B — client
 
@@ -43,7 +44,9 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
 - [x] 20 tick/sn sunucu döngüsü (gerçek motorla), 10 Hz durum, battleEvents, maç kaydı
 - [x] Bağlantı kopması: 30 sn yeniden bağlanma, iki oyuncu da koparsa savaşı bitirip kaydetme
-- [ ] Görsel pipeline görevi (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı
+- [x] Şampiyon kilidi: başlangıç altını, `POST /champions/unlock`, `ENFORCE_CHAMPION_LOCKS`
+- [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
+- [ ] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar)
 
 ## Blok 2 (saat 10-20)
 

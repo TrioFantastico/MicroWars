@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), PR 5 (yeniden bağlanma)
+**Son güncelleme:** 2026-12-20, Burak (C), PR 6 (şampiyon kilidi)
 
 ## Bitenler
 
@@ -13,6 +13,8 @@
 - İstemci bağlantısı: açan `client.create(ROOM_NAME, { token, squad })`, kod `room.roomId` (ve `state.code`); katılan `client.joinById(code, { token, squad })`.
 - Savaş (`src/rooms/BattleRunner.ts`, `MatchRoom.ts`): `createEngine()` (`src/engine.ts`), 20 tick/sn, `state.units` + `battleTick` 10 Hz, `ability` mesajı, `battleEvents`, `battleResult`, `winner` ve Match kaydı (`src/db/matches.ts`).
 - Yeniden bağlanma (`MatchRoom.ts`: `onDrop`, `onReconnect`, `finishIfAbandoned`): koltuk 30 sn tutulur, savaş durmaz; bağlı oyuncu kalmazsa savaş hemen sonuçlanıp kaydedilir, oda kapanır.
+- Şampiyon kilidi: `POST /champions/unlock { championId }` (Bearer token) → güncel profil. Hatalar: 409 `alreadyUnlocked`, 400 `insufficientGold` / `unknownChampion`, 401. Profil yanıtlarında (`/auth/guest`, `/me`, unlock) `unlockedChampions: string[]` var.
+- `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -22,7 +24,7 @@
 
 1. Geçiş ve baskın: `TransitionFn` sim'de hazır olunca `transition` / `raidStart`, baskın doğrulama (Blok 2).
 2. Ekonomi: zafer/yenilgi ödülü, ganimet, fetih bonusu, savunmacı kaybı (Blok 2).
-3. `assets/CODEX_TASK.md` (Blender render hattı görevi).
+3. Görsel hat: `assets/CODEX_TASK.md` hazır, kullanıcı isteyince Codex'e verilecek (ilk çıktı barbar). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
 ## Bilinen buglar
 
@@ -44,7 +46,8 @@
 - Prisma 7'de `migrate dev` client üretmez. Client `postinstall`'da, ayrıca `db:migrate` sonunda üretilir; typecheck/test/build üretmez, paralel çalışabilir.
 - Village iki JSON alanı tutar: `buildings` (sabit) ve `defenses` (taşınabilir, seviyeli). Alan ölçüsü balance'tan okunur.
 - Match.seed Postgres Int olduğu için 31 bit üretilmeli.
-- Yeni oyuncu: tüm şampiyonlar seviye 1, 0 altın, 0 odun. Seed tekrar çalıştırılabilir, var olan oyuncuya dokunmaz.
+- Yeni oyuncu: `economy.startingGold` altın, 0 odun, yalnızca `unlockCost` 0 olan şampiyonlar seviye 1 (`newPlayerData`; seed de bunu kullanır). Seed tekrar çalıştırılabilir, var olan oyuncuya dokunmaz: kilitten önce oluşan yerel oyuncularda 5 şampiyon açık ve 0 altın kalır.
+- Kilit açma tek transaction: önce `OwnedChampion` eklenir, sonra altın bakiye koşuluyla düşülür; eşzamanlı istekler iki kez ödemez, bakiye eksiye inmez.
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
 - CORS başlıklarını Colyseus ekler, ayrıca middleware yok.
