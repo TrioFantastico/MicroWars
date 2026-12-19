@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — CLI
 
 ## Bitenler
 
@@ -14,6 +14,8 @@
   - Meteor: takım başına `charges` hak, `delay` sonra `radius` içindeki düşmanlara `damage`.
   - Zafer: yok etme → can oranı toplamı → ilk hasar.
 - Determinizm testi: aynı MatchInput + komutlar iki kez → aynı sonuç ve frame hash'i.
+- `runBattle(balance, input, commands)` (`src/battle/run.ts`): savaşı baştan sona çalıştırır (CLI ve testler kullanır).
+- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -21,7 +23,7 @@
 
 ## Sıradaki 3 iş
 
-1. CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json` + örnek fixture'lar (`feat/sim-cli`).
+1. Hiç hasar verilmemişse kazananı tohumlu RNG ile seç (deterministik yazı tura) + testi (`feat/sim-testler`).
 2. Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hak + dost ateşi yok), barbar pasifi (`feat/sim-testler`).
 3. Geçiş (`TransitionFn`): %30 iyileşme, ölenlerin %25'i %40 canla döner (`feat/sim-gecis`).
 
@@ -34,6 +36,7 @@
 - `pnpm --filter @microwars/sim test`
 - `pnpm --filter @microwars/sim typecheck`
 - Lint: kökte `pnpm lint`
+- Örnek maç: `pnpm --filter @microwars/sim run sim fixtures/ayna.json`
 
 ## Verilmiş kararlar ve nedenleri
 
@@ -48,6 +51,8 @@
 - Hedef her tick yeniden seçilir (en yakın canlı düşman, mesafe² ile, eşitlikte küçük id). Saldırılar anında isabet eder (mermi yok). Menzile giren birim o tick saldırmaz, sonraki tick saldırır; ilk saldırı beklemesizdir.
 - Aynı tick'teki yetenek komutları varış sırasından bağımsız olsun diye takıma göre sıralanır.
 - `step()` önce tick'i artırır; frame.tick işlenen tick'tir (1'den başlar). Savaş bittikten sonra `step()` hata fırlatır.
+- Tick teyidi: ilk `step()` tick 1'i işler; bir komut, tick'i `frame.tick`'e eşit olan adımın başında uygulanır (ilk adımda uygulanan komutun tick'i 1). `runBattle` da komutları bu kurala göre dağıtır.
+- CLI `cli/` altında (src dışında, `node:fs` kullanır), `tsx --conditions=source` ile çalışır; `cli/tsconfig.json` node tipleriyle ayrı typecheck edilir. Savaş bittikten sonraya düşen komutlar için uyarı yazar.
 - İki takım aynı tick'te tükenirse süre dolmuş gibi karar verilir (oranlar 0 = eşit → ilk hasar). Hiç hasar verilmemişse (pratikte olmaz) takım 0 kazanır.
 - Baskına özel trait'ler (prioritizeDefenses, resourceDamage, resourceApproachSpeed) meydanda etkisizdir.
 - Oyuncu yerleşiminde slot kapasitesini aşan sayı kırpılır, geçersiz slot yok sayılır (asıl doğrulama sunucuda).
