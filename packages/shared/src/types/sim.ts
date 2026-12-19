@@ -1,6 +1,7 @@
 import type { Resources } from '../balance/schema.js';
 
-// Simülasyon sözleşmesi. Koordinatlar 2D mantıksal birimdir (arena 40x24).
+// Simülasyon sözleşmesi. Koordinatlar 2D mantıksal birimdir (arena 40x24, köy 30x20).
+// Orijin sol üst: x sağa, y aşağı doğru artar.
 // Takım 0 alt yarı, takım 1 üst yarı. İzometrik çizim yalnızca istemcinin işidir.
 
 /** balance.json'daki şampiyon anahtarı (ör. "barbar"). Yeni şampiyon = yeni anahtar, kod değişmez. */
@@ -33,8 +34,19 @@ export interface Placement {
 /** Uzunluğu slotCount olan kadro; aynı şampiyon en fazla maxSameChampion kez. */
 export type Squad = readonly ChampionId[];
 
+/** Yükseltme seviyesi, 1..balance.upgrades.maxLevel. Alan yoksa 1 sayılır. */
+export type Level = number;
+
+/** Maç girdisindeki kadro slotu. Seviye istemciden değil, sunucunun kaydından gelir. */
+export interface SquadSlot {
+  championId: ChampionId;
+  /** Yoksa 1. */
+  level?: Level;
+}
+
 export interface PlayerSetup {
-  squad: Squad;
+  /** Slot sırasına göre; uzunluğu slotCount. */
+  squad: readonly SquadSlot[];
   placements: readonly Placement[];
 }
 
@@ -110,6 +122,8 @@ export interface UnitHealth {
 export interface SlotSurvivors {
   slot: SlotIndex;
   championId: ChampionId;
+  /** MatchInput'taki seviye (baskında hasar hesabı için taşınır). */
+  level: Level;
   startCount: number;
   /** Ölenler. */
   dead: number;
@@ -132,6 +146,7 @@ export interface TransitionResult {
   slots: {
     slot: SlotIndex;
     championId: ChampionId;
+    level: Level;
     /** İyileşen sağ kalanlar + geri dönenler. */
     units: UnitHealth[];
     revived: number;
@@ -143,6 +158,8 @@ export interface VillageStructure {
   type: StructureTypeId;
   x: number;
   y: number;
+  /** Yalnızca savunmalar için anlamlı; sabit binaların seviyesi yoktur. Yoksa 1. */
+  level?: Level;
 }
 
 /** Savunmacının kayıtlı köyü. Giriş şeridi solda. */

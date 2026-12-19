@@ -7,6 +7,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 - [x] Monorepo iskeleti, sözleşmeler (shared), balance.json, dokümanlar, CI, main koruması
 - [ ] Ekip kurulum PR'ını birlikte inceler ve merge eder
+- [x] Açık sorular kapatıldı: ganimet, köy, yükseltmeler, varsayılan yerleşim (PROJECT.md)
 
 ## Blok 1 (saat 2-10)
 
