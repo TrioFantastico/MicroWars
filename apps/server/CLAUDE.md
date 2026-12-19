@@ -13,13 +13,16 @@ prisma.config.ts       Prisma 7 ayarı (DATABASE_URL kök .env'den)
 src/
   index.ts             Colyseus Server + WebSocketTransport, oda tanımı
   config.ts            .env yükleme, PORT
+  engine.ts            createEngine(): motor seçiminin tek yeri
   http.ts              Express uçları (/health, /auth/guest, /me, /me/village)
   auth/token.ts        oturum token'ı: signToken, verifyToken (tek doğrulama noktası)
   db/client.ts         Prisma Client + pg adapter (createDb)
   db/newPlayer.ts      yeni oyuncu verisi: şampiyonlar + varsayılan köy
   db/players.ts        PlayerStore: misafir bul/oluştur, profil, köy
+  db/matches.ts        MatchStore: maç kaydı
   db/seed.ts           geliştirme verisi (3 oyuncu)
-  rooms/MatchRoom.ts   1v1 oda: createMatchRoom({ players, balance }); onAuth, aşamalar, yerleşim, hazır
+  rooms/MatchRoom.ts   1v1 oda: createMatchRoom({ players, matches, balance }); onAuth, aşamalar, yerleşim, savaş
+  rooms/BattleRunner.ts motoru tick tick sürer: komut kuyruğu, yayınlanacak olaylar
   rooms/phases.ts      aşama sırası ve süreleri (balance.timings)
   rooms/MatchState.ts  oda durumu (Colyseus schema, shared MatchStateShape karşılığı)
 ```
@@ -34,7 +37,7 @@ src/
 
 ## Sınırlar
 
-- Oyun kuralını kendisi yazmaz; motoru `@microwars/sim`'den kullanır (Blok 1'de sahte motor, `BattleEngine` arayüzüyle).
+- Oyun kuralını kendisi yazmaz; motoru `@microwars/sim`'den kullanır (`createEngine()`, `BattleEngine` arayüzüyle).
 - İstemciden gelen her mesaj doğrulanır (aşama, takım, slot, koordinat sınırı, yetenek hakkı); güvenilmez girdi.
 - Ekonomi değerleri `balance.economy`'den; kazanç ve gerçek kayıp ayrı raporlanır.
 - Oda durum alanı eklerken `@microwars/shared` protokolünü de güncellemek gerekir: önce kullanıcıya sor.

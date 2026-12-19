@@ -3,6 +3,7 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { balance, ROOM_NAME } from '@microwars/shared';
 import { config } from './config.js';
 import { createDb } from './db/client.js';
+import { createMatchStore } from './db/matches.js';
 import { createPlayerStore } from './db/players.js';
 import { registerHttpRoutes } from './http.js';
 import { createMatchRoom } from './rooms/MatchRoom.js';
@@ -13,14 +14,16 @@ if (!config.sessionSecret) {
   );
 }
 
-const players = createPlayerStore(createDb(), balance);
+const db = createDb();
+const players = createPlayerStore(db, balance);
+const matches = createMatchStore(db);
 
 const server = new Server({
   transport: new WebSocketTransport(),
   express: (app) => registerHttpRoutes(app, players),
 });
 
-server.define(ROOM_NAME, createMatchRoom({ players, balance }));
+server.define(ROOM_NAME, createMatchRoom({ players, matches, balance }));
 
 await server.listen(config.port);
 console.log(`MicroWars sunucusu: http://localhost:${config.port}/health`);

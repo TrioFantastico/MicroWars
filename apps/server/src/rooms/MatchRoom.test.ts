@@ -8,12 +8,17 @@ import {
   ROOM_NAME,
   ServerMessage,
   type Balance,
+  type BattleEvent,
+  type BattleResult,
+  type MatchInput,
   type Placement,
   type ServerMessagePayloads,
 } from '@microwars/shared';
+import { runBattle } from '@microwars/sim';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { signToken } from '../auth/token.js';
 import { config } from '../config.js';
+import type { MatchRecord } from '../db/matches.js';
 import type { PlayerProfile } from '../db/players.js';
 import { createMatchRoom } from './MatchRoom.js';
 import type { MatchState } from './MatchState.js';
@@ -35,6 +40,22 @@ const testBalance: Balance = {
   },
 };
 
+/** Hızlı ve yok etmeyle biten savaş: birlikler güçlü, meteor çabuk düşer. */
+const battleBalance: Balance = {
+  ...testBalance,
+  timings: { ...testBalance.timings, battleMaxSeconds: 20 },
+  champions: Object.fromEntries(
+    Object.entries(balance.champions).map(([id, c]) => [
+      id,
+      { ...c, damage: c.damage * 5, speed: c.speed * 3 },
+    ]),
+  ),
+  abilities: Object.fromEntries(
+    Object.entries(balance.abilities).map(([id, a]) => [id, { ...a, delay: 0.5 }]),
+  ),
+};
+const BATTLE_ROOM = 'battle-test';
+
 const profiles = new Map<string, PlayerProfile>(
   ['p0', 'p1', 'p2'].map((id) => [
     id,
@@ -54,6 +75,8 @@ describe('MatchRoom', () => {
   let server: Server;
   let endpoint: string;
   const open: Room[] = [];
+  const saved: MatchRecord[] = [];
+  let failSave = false;
 
   beforeAll(async () => {
     config.sessionSecret = 'test-secret';
@@ -63,7 +86,14 @@ describe('MatchRoom', () => {
       gracefullyShutdown: false,
     });
     const players = { getProfile: async (id: string) => profiles.get(id) ?? null };
-    server.define(ROOM_NAME, createMatchRoom({ players, balance: testBalance }));
+    const matches = {
+      saveMatch: async (record: MatchRecord) => {
+        if (failSave) throw new Error('veritabanı yok');
+        saved.push(record);
+      },
+    };
+    server.define(ROOM_NAME, createMatchRoom({ players, matches, balance: testBalance }));
+    server.define(BATTLE_ROOM, createMatchRoom({ players, matches, balance: battleBalance }));
     const port = await freePort();
     await server.listen(port);
     endpoint = `ws://localhost:${port}`;
@@ -71,6 +101,10 @@ describe('MatchRoom', () => {
 
   afterEach(async () => {
     await Promise.all(open.splice(0).map((room) => room.leave().catch(() => undefined)));
+    saved.length = 0;
+    failSave = false;
+    config.isProduction = false;
+    vi.restoreAllMocks();
   });
 
   afterAll(() => server.gracefullyShutdown(false));
@@ -87,18 +121,27 @@ describe('MatchRoom', () => {
     const reveals: ServerMessagePayloads['opponentPlacements'][] = [];
     room.onMessage(ServerMessage.Error, (m: ServerMessagePayloads['error']) => errors.push(m.code));
     room.onMessage(ServerMessage.OpponentPlacements, (m) => reveals.push(m));
-    return { room, errors, reveals, state: () => room.state as unknown as MatchState };
+    const batches: { events: BattleEvent[]; stateTick: number }[] = [];
+    const results: { result: BattleResult; batchesBefore: number }[] = [];
+    const state = () => room.state as unknown as MatchState;
+    room.onMessage(ServerMessage.BattleEvents, (m: ServerMessagePayloads['battleEvents']) =>
+      batches.push({ events: m.events, stateTick: state().battleTick }),
+    );
+    room.onMessage(ServerMessage.BattleResult, (result: BattleResult) =>
+      results.push({ result, batchesBefore: batches.length }),
+    );
+    return { room, errors, reveals, batches, results, state };
   };
-  const create = async (overrides?: object) =>
-    track(await new Client(endpoint).create(ROOM_NAME, options('p0', overrides)));
+  const create = async (overrides?: object, roomName: string = ROOM_NAME) =>
+    track(await new Client(endpoint).create(roomName, options('p0', overrides)));
   const join = async (code: string, playerId = 'p1', overrides?: object) =>
     track(await new Client(endpoint).joinById(code, options(playerId, overrides)));
   const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 10 });
   type Tracked = Awaited<ReturnType<typeof create>>;
   const untilPhase = (p: Tracked, phase: string) =>
     until(() => expect(p.state().phase).toBe(phase));
-  const startMatch = async () => {
-    const a = await create();
+  const startMatch = async (roomName?: string) => {
+    const a = await create({}, roomName);
     const b = await join(a.room.roomId);
     await Promise.all([untilPhase(a, 'placement'), untilPhase(b, 'placement')]);
     return { a, b };
@@ -218,5 +261,109 @@ describe('MatchRoom', () => {
     a.room.send(ClientMessage.Ready, {});
     await until(() => expect(a.reveals).toHaveLength(1));
     expect(a.reveals[0]!.placements).toContainEqual(valid);
+  });
+
+  it('savaş: birimler, olaylar, sonuç ve maç kaydı motorla birebir aynıdır', async () => {
+    const { a, b } = await startMatch(BATTLE_ROOM);
+    expect(a.state().units.size).toBe(0);
+    const placement: Placement = { slot: 0, x: 20, y: 15, count: 10 };
+    a.room.send(ClientMessage.Place, { placements: [placement] });
+    a.room.send(ClientMessage.Ready, {});
+    b.room.send(ClientMessage.Ready, {});
+    const target = { abilityId: 'meteor', x: 20, y: 7 };
+    await until(() => expect(a.state().battleTick).toBeGreaterThan(3));
+    a.room.send(ClientMessage.Ability, target);
+
+    const capacity = squad.reduce((sum, id) => sum + balance.champions[id]!.capacity, 0);
+    expect(a.state().units.size).toBe(2 * capacity);
+    await vi.waitFor(() => expect(a.results).toHaveLength(1), { timeout: 20_000, interval: 10 });
+    await until(() => expect(b.results).toHaveLength(1));
+
+    const { result, batchesBefore } = a.results[0]!;
+    expect(b.results[0]!.result).toEqual(result);
+    expect(result.reason).toBe('elimination');
+    expect(a.state().winner).toBe(result.winner);
+    expect(a.state().battleTick).toBe(result.endTick);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ playerIds: ['p0', 'p1'], result });
+
+    // Olaylar: boş mesaj yok, tick sıralı, durumdan ileride değil ve sonuçtan önce tamam.
+    expect(b.batches.map((x) => x.events)).toEqual(a.batches.map((x) => x.events));
+    expect(batchesBefore).toBe(a.batches.length);
+    for (const { events, stateTick } of a.batches) {
+      expect(events.length).toBeGreaterThan(0);
+      for (const event of events) expect(event.tick).toBeLessThanOrEqual(stateTick);
+    }
+    const events = a.batches.flatMap((x) => x.events);
+    const cast = events.find((e) => e.type === 'meteor' && e.phase === 'cast')!;
+
+    // Aynı girdi + cast tick'indeki komut sim'de yeniden çalıştırılınca aynı savaş çıkar.
+    const slots = squad.map((championId) => ({
+      championId,
+      level: championId === 'barbar' ? 2 : 1,
+    }));
+    const input: MatchInput = {
+      seed: saved[0]!.seed,
+      arenaId: Object.keys(balance.arenas)[0]!,
+      players: [
+        { squad: slots, placements: [placement] },
+        { squad: slots, placements: [] },
+      ],
+    };
+    const replay = runBattle(battleBalance, input, [
+      { type: 'ability', tick: cast.tick, team: 0, ...target },
+    ]);
+    expect(replay.result).toEqual(result);
+    const relayed = replay.frames
+      .flatMap((frame) => frame.events)
+      .filter((e) => e.type === 'meteor' || e.type === 'death');
+    expect(events).toEqual(relayed);
+    expect(events.filter((e) => e.type === 'meteor')).toHaveLength(2);
+    expect(events.some((e) => e.type === 'death')).toBe(true);
+  }, 30_000);
+
+  it('biçimsiz veya savaş dışı yetenek komutu reddedilir', async () => {
+    const { a, b } = await startMatch(BATTLE_ROOM);
+    const valid = { abilityId: 'meteor', x: 20, y: 7 };
+    a.room.send(ClientMessage.Ability, valid);
+    await until(() => expect(a.errors).toEqual(['wrongPhase']));
+    a.room.send(ClientMessage.Ready, {});
+    b.room.send(ClientMessage.Ready, {});
+    await untilPhase(a, 'battle');
+    a.room.send(ClientMessage.Ability);
+    a.room.send(ClientMessage.Ability, { ...valid, abilityId: 'constructor' });
+    a.room.send(ClientMessage.Ability, { ...valid, x: NaN });
+    a.room.send(ClientMessage.Ability, { ...valid, y: '7' });
+    await until(() =>
+      expect(a.errors).toEqual(['wrongPhase', ...Array<string>(4).fill('invalidAbility')]),
+    );
+  });
+
+  it('olay olmayan savaşta battleEvents gelmez; kayıt hatası maçı durdurmaz', async () => {
+    failSave = true;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { a, b } = await startMatch();
+    a.room.send(ClientMessage.Ready, {});
+    b.room.send(ClientMessage.Ready, {});
+    await untilPhase(a, 'result');
+    expect(a.results).toHaveLength(1);
+    expect(a.batches).toEqual([]);
+    expect(log).toHaveBeenCalledOnce();
+  });
+
+  it('yayında aynı oyuncu ikinci koltuğu alamaz, geliştirmede alabilir', async () => {
+    config.isProduction = true;
+    const a = await create();
+    await expect(join(a.room.roomId, 'p0')).rejects.toThrow('ikinci kez');
+    expect(a.state().phase).toBe('waiting');
+    const b = await join(a.room.roomId, 'p1');
+    await until(() => expect(b.state().players.size).toBe(2));
+
+    config.isProduction = false;
+    const c = await create();
+    await join(c.room.roomId, 'p0');
+    await until(() =>
+      expect([...c.state().players.values()].map((p) => p.team).sort()).toEqual([0, 1]),
+    );
   });
 });
