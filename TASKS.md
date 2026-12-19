@@ -24,6 +24,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Determinizm testi (aynı girdi → aynı hash)
 - [x] CLI (fixture çalıştırma + özet)
 - [x] Eşzamanlı tick (karar → hasar → ölüm) + simetri testi, CLI --balance
+- [x] Şampiyon kilidi: balance.json `unlockCost` + `economy.startingGold`, şampiyon yükseltme bedeli kaldırıldı
 - [ ] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hasar, hak, arena dışı), barbar pasifi, ilk hasar eşitliğinde RNG
 
 ### B — client
@@ -71,7 +72,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ## Blok 3 (saat 20-30)
 
-- [ ] Köy ekranı (bakiye, savunma taşıma, 1 yükseltme)
+- [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme)
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
 - [ ] Denge turu
 - [ ] Efekt ve ses

@@ -101,10 +101,10 @@ describe('yükseltmeler', () => {
     expect(() => upgradeStatMultiplier(0, balance)).toThrow();
   });
 
-  it('şampiyon altınla, savunma odunla; seviye 2: 1500, seviye 3: 3000', () => {
-    expect(upgradeCost('champion', 2, balance)).toEqual({ resource: 'gold', amount: 1500 });
+  it('savunma odunla; seviye 2: 1500, seviye 3: 3000', () => {
+    expect(upgradeCost('defense', 2, balance)).toEqual({ resource: 'wood', amount: 1500 });
     expect(upgradeCost('defense', 3, balance)).toEqual({ resource: 'wood', amount: 3000 });
-    expect(() => upgradeCost('champion', 1, balance)).toThrow();
+    expect(() => upgradeCost('defense', 1, balance)).toThrow();
   });
 });
 
