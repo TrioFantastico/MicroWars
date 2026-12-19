@@ -5,7 +5,7 @@ import { config } from './config.js';
 import { createDb } from './db/client.js';
 import { createPlayerStore } from './db/players.js';
 import { registerHttpRoutes } from './http.js';
-import { MatchRoom } from './rooms/MatchRoom.js';
+import { createMatchRoom } from './rooms/MatchRoom.js';
 
 if (!config.sessionSecret) {
   throw new Error(
@@ -20,7 +20,7 @@ const server = new Server({
   express: (app) => registerHttpRoutes(app, players),
 });
 
-server.define(ROOM_NAME, MatchRoom);
+server.define(ROOM_NAME, createMatchRoom({ players, balance }));
 
 await server.listen(config.port);
 console.log(`MicroWars sunucusu: http://localhost:${config.port}/health`);

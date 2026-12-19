@@ -22,7 +22,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Meteor (2 sn gecikme, alan hasarı)
 - [x] Zafer: yok etme, süre dolunca can oranı, ilk hasar
 - [x] Determinizm testi (aynı girdi → aynı hash)
-- [ ] CLI (fixture çalıştırma + özet)
+- [x] CLI (fixture çalıştırma + özet)
+- [x] Eşzamanlı tick (karar → hasar → ölüm) + simetri testi, CLI --balance
 - [ ] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor, barbar pasifi
 
 ### B — client
@@ -37,8 +38,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 - [x] Docker + Prisma migrate (Player, OwnedChampion, Village, Match) + seed
 - [x] Misafir girişi (cihaz kimliği)
-- [ ] Oda kodu ile oda açma/katılma, kadro doğrulama
-- [ ] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
+- [x] Oda kodu ile oda açma/katılma, kadro doğrulama
+- [x] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
 - [ ] Sahte motorla 20 tick/sn sunucu döngüsü, 10 Hz durum
 - [ ] Görsel pipeline görevi (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı
 
