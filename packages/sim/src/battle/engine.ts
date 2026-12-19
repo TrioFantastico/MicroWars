@@ -18,6 +18,11 @@ import {
 import { createUnits, type BattleUnit } from './units.js';
 
 const TICK_SECONDS = TICK_MS / 1000;
+/**
+ * Kayan nokta toleransı (oyun değeri değil). Menzil sınırına tam yürüyen birim ve eşit mesafe
+ * karşılaştırmaları, aynalı konumlardaki yuvarlama farkı yüzünden iki takımda farklı sonuç vermesin.
+ */
+const EPSILON = 1e-9;
 
 interface PendingAbility {
   impactTick: Tick;
@@ -47,6 +52,21 @@ interface BattleState {
   outcome: Outcome | null;
 }
 
+/** Tick başındaki görüntü; units ile aynı sırada. Tüm kararlar bundan okunur. */
+interface Snapshot {
+  x: number;
+  y: number;
+  alive: boolean;
+}
+
+/** Karar aşamasında toplanan, tick sonunda hep birlikte uygulanan hasar. */
+interface Hit {
+  sourceTeam: Team;
+  sourceId: number | string;
+  target: BattleUnit;
+  amount: number;
+}
+
 /** Meydan savaşı motoru. Sunucu init -> her tick step -> isFinished -> result akışıyla kullanır. */
 export function createBattleEngine(balance: Balance): BattleEngine {
   const radius = balance.battle.unitRadius;
@@ -58,32 +78,20 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     return state;
   }
 
-  function dealDamage(
+  /** Bir noktanın çevresindeki (görüntüde) canlı düşmanlar, id sırasıyla. */
+  function enemiesWithin(
     s: BattleState,
-    events: SimEvent[],
-    sourceTeam: Team,
-    sourceId: number | string,
-    target: BattleUnit,
-    rawAmount: number,
-  ): void {
-    const amount = Math.min(rawAmount, target.hp);
-    if (amount <= 0) return;
-    target.hp -= amount;
-    if (s.firstDamageTeam === null) s.firstDamageTeam = sourceTeam;
-    events.push({ type: 'damage', tick: s.tick, sourceId, targetId: target.id, amount });
-    if (target.hp <= 0) {
-      target.hp = 0;
-      target.state = 'dead';
-      events.push({ type: 'death', tick: s.tick, unitId: target.id });
-    }
-  }
-
-  /** Bir noktanın çevresindeki canlı düşmanlar, id sırasıyla. */
-  function enemiesWithin(s: BattleState, team: Team, x: number, y: number, r: number) {
-    return s.units.filter((u) => {
-      if (u.state === 'dead' || u.team === team) return false;
-      const dx = u.x - x;
-      const dy = u.y - y;
+    snap: readonly Snapshot[],
+    team: Team,
+    x: number,
+    y: number,
+    r: number,
+  ): BattleUnit[] {
+    return s.units.filter((u, i) => {
+      const p = snap[i]!;
+      if (!p.alive || u.team === team) return false;
+      const dx = p.x - x;
+      const dy = p.y - y;
       return dx * dx + dy * dy <= r * r;
     });
   }
@@ -96,6 +104,8 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     for (const c of abilityCommands) {
       const ability = balance.abilities[c.abilityId];
       if (!ability) continue;
+      // Arena dışına hedeflenen komut yok sayılır ve hak tüketmez.
+      if (c.x < 0 || c.x > s.arena.width || c.y < 0 || c.y > s.arena.height) continue;
       const key = `${c.team}:${c.abilityId}`;
       const used = s.abilityUses.get(key) ?? 0;
       if (used >= ability.charges) continue;
@@ -111,11 +121,16 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     }
   }
 
-  function resolveImpacts(s: BattleState, events: SimEvent[]) {
+  function collectImpacts(
+    s: BattleState,
+    snap: readonly Snapshot[],
+    hits: Hit[],
+    events: SimEvent[],
+  ) {
     for (const p of s.pending.filter((p) => p.impactTick === s.tick)) {
       events.push({ type: 'meteor', tick: s.tick, phase: 'impact', team: p.team, x: p.x, y: p.y });
-      for (const target of enemiesWithin(s, p.team, p.x, p.y, p.ability.radius)) {
-        dealDamage(s, events, p.team, 'meteor', target, p.ability.damage);
+      for (const target of enemiesWithin(s, snap, p.team, p.x, p.y, p.ability.radius)) {
+        hits.push({ sourceTeam: p.team, sourceId: 'meteor', target, amount: p.ability.damage });
       }
     }
     s.pending = s.pending.filter((p) => p.impactTick > s.tick);
@@ -131,21 +146,30 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     return secondsToTicks(unit.stats.attackInterval / (1 + bonus));
   }
 
-  function attack(s: BattleState, events: SimEvent[], unit: BattleUnit, target: BattleUnit) {
+  function attackHits(
+    s: BattleState,
+    snap: readonly Snapshot[],
+    unit: BattleUnit,
+    targetIndex: number,
+  ): Hit[] {
+    const target = s.units[targetIndex]!;
+    const hit = (victim: BattleUnit): Hit => ({
+      sourceTeam: unit.team,
+      sourceId: unit.id,
+      target: victim,
+      amount: unit.stats.damage,
+    });
     const behavior = unit.stats.behavior;
     switch (behavior) {
       case 'melee':
       case 'ranged':
       case 'tank':
       case 'raider':
-        dealDamage(s, events, unit.team, unit.id, target, unit.stats.damage);
-        return;
+        return [hit(target)];
       case 'aoe': {
+        const center = snap[targetIndex]!;
         const splash = unit.stats.splashRadius ?? 0;
-        for (const victim of enemiesWithin(s, unit.team, target.x, target.y, splash)) {
-          dealDamage(s, events, unit.team, unit.id, victim, unit.stats.damage);
-        }
-        return;
+        return enemiesWithin(s, snap, unit.team, center.x, center.y, splash).map(hit);
       }
       default: {
         const unknown: never = behavior;
@@ -154,62 +178,69 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     }
   }
 
-  /** En yakın canlı düşman; eşit mesafede küçük id (units id sıralı olduğundan ilk bulunan). */
-  function nearestEnemy(s: BattleState, unit: BattleUnit): BattleUnit | null {
-    let best: BattleUnit | null = null;
+  /** En yakın (görüntüde) canlı düşmanın sırası; eşit mesafede küçük id (ilk bulunan). */
+  function nearestEnemy(s: BattleState, snap: readonly Snapshot[], index: number): number {
+    const self = snap[index]!;
+    const team = s.units[index]!.team;
+    let best = -1;
     let bestDist = 0;
-    for (const other of s.units) {
-      if (other.state === 'dead' || other.team === unit.team) continue;
-      const dx = other.x - unit.x;
-      const dy = other.y - unit.y;
+    s.units.forEach((other, j) => {
+      const p = snap[j]!;
+      if (!p.alive || other.team === team) return;
+      const dx = p.x - self.x;
+      const dy = p.y - self.y;
       const dist = dx * dx + dy * dy;
-      if (best === null || dist < bestDist) {
-        best = other;
+      if (best === -1 || dist < bestDist - EPSILON) {
+        best = j;
         bestDist = dist;
       }
-    }
+    });
     return best;
   }
 
-  function actUnits(s: BattleState, events: SimEvent[]) {
-    for (const unit of s.units) {
-      if (unit.state === 'dead') continue;
+  /** Aşama 1: her birim görüntüye göre hedef seçer, yürür veya saldırı kararı verir. */
+  function decideUnits(s: BattleState, snap: readonly Snapshot[], hits: Hit[]) {
+    s.units.forEach((unit, i) => {
+      const self = snap[i]!;
+      if (!self.alive) return;
       if (unit.cooldown > 0) unit.cooldown -= 1;
-      const target = nearestEnemy(s, unit);
-      if (!target) {
+      const targetIndex = nearestEnemy(s, snap, i);
+      if (targetIndex === -1) {
         unit.state = 'idle';
-        continue;
+        return;
       }
-      const dx = target.x - unit.x;
-      const dy = target.y - unit.y;
+      const target = snap[targetIndex]!;
+      const dx = target.x - self.x;
+      const dy = target.y - self.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
       // Menzil kenardan kenara ölçülür.
       const gap = dist - 2 * radius;
-      if (gap <= unit.stats.range) {
+      if (gap <= unit.stats.range + EPSILON) {
         unit.state = 'attacking';
         if (unit.cooldown <= 0) {
-          attack(s, events, unit, target);
+          hits.push(...attackHits(s, snap, unit, targetIndex));
           unit.cooldown = attackTicks(unit);
         }
       } else {
         unit.state = 'moving';
         const move = Math.min(unit.stats.speed * TICK_SECONDS, gap - unit.stats.range);
-        unit.x += (dx / dist) * move;
-        unit.y += (dy / dist) * move;
+        unit.x = self.x + (dx / dist) * move;
+        unit.y = self.y + (dy / dist) * move;
       }
-    }
+    });
   }
 
-  /** Üst üste binen canlı birimleri fark vektörü boyunca eşit iter. */
-  function separate(s: BattleState) {
+  /** Görüntüde üst üste binen canlı birimleri fark vektörü boyunca eşit iter. */
+  function separate(s: BattleState, snap: readonly Snapshot[]) {
     const minDist = 2 * radius;
-    const alive = s.units.filter((u) => u.state !== 'dead');
-    for (let i = 0; i < alive.length; i++) {
-      const a = alive[i]!;
-      for (let j = i + 1; j < alive.length; j++) {
-        const b = alive[j]!;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
+    for (let i = 0; i < s.units.length; i++) {
+      const pa = snap[i]!;
+      if (!pa.alive) continue;
+      for (let j = i + 1; j < s.units.length; j++) {
+        const pb = snap[j]!;
+        if (!pb.alive) continue;
+        const dx = pb.x - pa.x;
+        const dy = pb.y - pa.y;
         const distSq = dx * dx + dy * dy;
         if (distSq >= minDist * minDist) continue;
         const dist = Math.sqrt(distSq);
@@ -217,6 +248,8 @@ export function createBattleEngine(balance: Balance): BattleEngine {
         const nx = dist === 0 ? 1 : dx / dist;
         const ny = dist === 0 ? 0 : dy / dist;
         const push = (minDist - dist) / 2;
+        const a = s.units[i]!;
+        const b = s.units[j]!;
         a.x -= nx * push;
         a.y -= ny * push;
         b.x += nx * push;
@@ -230,6 +263,33 @@ export function createBattleEngine(balance: Balance): BattleEngine {
       if (u.state === 'dead') continue;
       u.x = Math.min(s.arena.width - radius, Math.max(radius, u.x));
       u.y = Math.min(s.arena.height - radius, Math.max(radius, u.y));
+    }
+  }
+
+  /** Aşama 2: toplanan tüm hasarlar aynı anda uygulanır. */
+  function applyHits(s: BattleState, hits: readonly Hit[], events: SimEvent[]) {
+    for (const h of hits) {
+      const amount = Math.min(h.amount, h.target.hp);
+      if (amount <= 0) continue;
+      h.target.hp -= amount;
+      if (s.firstDamageTeam === null) s.firstDamageTeam = h.sourceTeam;
+      events.push({
+        type: 'damage',
+        tick: s.tick,
+        sourceId: h.sourceId,
+        targetId: h.target.id,
+        amount,
+      });
+    }
+  }
+
+  /** Aşama 3: ölümler en sonda, id sırasıyla. */
+  function resolveDeaths(s: BattleState, events: SimEvent[]) {
+    for (const u of s.units) {
+      if (u.state === 'dead' || u.hp > 0) continue;
+      u.hp = 0;
+      u.state = 'dead';
+      events.push({ type: 'death', tick: s.tick, unitId: u.id });
     }
   }
 
@@ -316,16 +376,24 @@ export function createBattleEngine(balance: Balance): BattleEngine {
       };
     },
 
+    // Eşzamanlı tick: kararlar tick başı görüntüsünden verilir (işleme sırası sonucu etkilemez),
+    // hasarlar birlikte uygulanır, ölümler en sonda işlenir.
     step(commands) {
       const s = current();
       if (s.outcome) throw new Error('savaş bitti: step çağrılamaz');
       s.tick += 1;
       const events: SimEvent[] = [];
       handleCommands(s, commands, events);
-      resolveImpacts(s, events);
-      actUnits(s, events);
-      separate(s);
+
+      const snap: Snapshot[] = s.units.map((u) => ({ x: u.x, y: u.y, alive: u.state !== 'dead' }));
+      const hits: Hit[] = [];
+      collectImpacts(s, snap, hits, events);
+      decideUnits(s, snap, hits);
+      separate(s, snap);
       clampToArena(s);
+
+      applyHits(s, hits, events);
+      resolveDeaths(s, events);
       s.outcome = checkOutcome(s);
       return frame(s, events);
     },
