@@ -21,7 +21,7 @@ src/
   db/players.ts        PlayerStore: misafir bul/oluştur, profil, köy
   db/matches.ts        MatchStore: maç kaydı
   db/seed.ts           geliştirme verisi (3 oyuncu)
-  rooms/MatchRoom.ts   1v1 oda: createMatchRoom({ players, matches, balance }); onAuth, aşamalar, yerleşim, savaş
+  rooms/MatchRoom.ts   1v1 oda: createMatchRoom({ players, matches, balance }); onAuth, aşamalar, yerleşim, savaş, yeniden bağlanma
   rooms/BattleRunner.ts motoru tick tick sürer: komut kuyruğu, yayınlanacak olaylar
   rooms/phases.ts      aşama sırası ve süreleri (balance.timings)
   rooms/MatchState.ts  oda durumu (Colyseus schema, shared MatchStateShape karşılığı)
