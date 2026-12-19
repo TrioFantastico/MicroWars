@@ -1,0 +1,176 @@
+import type { Resources } from '../balance/schema.js';
+
+// Simülasyon sözleşmesi. Koordinatlar 2D mantıksal birimdir (arena 40x24).
+// Takım 0 alt yarı, takım 1 üst yarı. İzometrik çizim yalnızca istemcinin işidir.
+
+/** balance.json'daki şampiyon anahtarı (ör. "barbar"). Yeni şampiyon = yeni anahtar, kod değişmez. */
+export type ChampionId = string;
+/** balance.json'daki savunma veya bina anahtarı (ör. "okcu_kulesi", "belediye"). */
+export type StructureTypeId = string;
+export type AbilityId = string;
+
+/** 0 = odayı açan oyuncu (alt yarı), 1 = katılan oyuncu (üst yarı). */
+export type Team = 0 | 1;
+/** Kadro slotu, 0..slotCount-1. */
+export type SlotIndex = number;
+/** Sabit adım sayacı; 1 tick = 50 ms. */
+export type Tick = number;
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+/** Bir slotun bir grubunun yerleşimi. Slot birden çok gruba bölünebilir. */
+export interface Placement {
+  slot: SlotIndex;
+  x: number;
+  y: number;
+  /** Bu gruptaki asker sayısı. Yerleşmeyen askerler varsayılan sıraya konur. */
+  count: number;
+}
+
+/** Uzunluğu slotCount olan kadro; aynı şampiyon en fazla maxSameChampion kez. */
+export type Squad = readonly ChampionId[];
+
+export interface PlayerSetup {
+  squad: Squad;
+  placements: readonly Placement[];
+}
+
+/** Meydan savaşının tüm girdisi. Aynı girdi + aynı komutlar = aynı sonuç. */
+export interface MatchInput {
+  seed: number;
+  arenaId: string;
+  players: readonly [PlayerSetup, PlayerSetup];
+}
+
+/** Simülasyona giren oyuncu komutları; hepsi uygulanacakları tick ile işaretlidir. */
+export type Command =
+  | { type: 'ability'; tick: Tick; team: Team; abilityId: AbilityId; x: number; y: number }
+  | { type: 'raidDrop'; tick: Tick; slot: SlotIndex; x: number; y: number }
+  | { type: 'raidOrder'; tick: Tick; slot: SlotIndex; target: RaidOrderTarget }
+  | { type: 'raidRetreat'; tick: Tick };
+
+export type RaidOrderTarget =
+  { kind: 'position'; x: number; y: number } | { kind: 'structure'; structureId: string };
+
+export type UnitState = 'idle' | 'moving' | 'attacking' | 'dead';
+
+export interface FrameUnit {
+  /** Maç içinde benzersiz, artan sırada. İşleme sırası id sırasıdır. */
+  id: number;
+  team: Team;
+  slot: SlotIndex;
+  championId: ChampionId;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  state: UnitState;
+}
+
+export interface FrameStructure {
+  id: string;
+  type: StructureTypeId;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
+}
+
+export type SimEvent =
+  | {
+      type: 'damage';
+      tick: Tick;
+      sourceId: number | string;
+      targetId: number | string;
+      amount: number;
+    }
+  | { type: 'death'; tick: Tick; unitId: number }
+  | { type: 'meteor'; tick: Tick; phase: 'cast' | 'impact'; team: Team; x: number; y: number }
+  | { type: 'buildingDestroyed'; tick: Tick; structureId: string; structureType: StructureTypeId }
+  | { type: 'loot'; tick: Tick; structureId: string; amount: Resources };
+
+/** Bir tick sonundaki görüntü. events yalnızca bu tick'te olanlardır. */
+export interface SimFrame {
+  tick: Tick;
+  units: FrameUnit[];
+  /** Yalnızca baskında dolu. */
+  structures: FrameStructure[];
+  events: SimEvent[];
+}
+
+export interface UnitHealth {
+  hp: number;
+  maxHp: number;
+}
+
+export interface SlotSurvivors {
+  slot: SlotIndex;
+  championId: ChampionId;
+  startCount: number;
+  /** Ölenler. */
+  dead: number;
+  survivors: UnitHealth[];
+}
+
+export type BattleEndReason = 'elimination' | 'timeoutHpRatio' | 'firstDamage';
+
+export interface BattleResult {
+  winner: Team;
+  reason: BattleEndReason;
+  endTick: Tick;
+  /** Takım sırasına göre (0, 1), her biri slot sırasına göre. */
+  slots: readonly [SlotSurvivors[], SlotSurvivors[]];
+}
+
+/** Geçiş yalnızca kazanana uygulanır; sonuç baskın kadrosudur. */
+export interface TransitionResult {
+  team: Team;
+  slots: {
+    slot: SlotIndex;
+    championId: ChampionId;
+    /** İyileşen sağ kalanlar + geri dönenler. */
+    units: UnitHealth[];
+    revived: number;
+  }[];
+}
+
+export interface VillageStructure {
+  id: string;
+  type: StructureTypeId;
+  x: number;
+  y: number;
+}
+
+/** Savunmacının kayıtlı köyü. Giriş şeridi solda. */
+export interface VillageLayout {
+  width: number;
+  height: number;
+  structures: VillageStructure[];
+}
+
+export interface RaidInput {
+  seed: number;
+  attacker: TransitionResult;
+  village: VillageLayout;
+}
+
+export type RaidEndReason = 'attackersDead' | 'retreat' | 'timeout' | 'allDestroyed';
+
+/**
+ * Ham baskın sonucu. Ekonomi (gerçek transfer, %5 sınırı, fetih bonusu)
+ * sunucuda balance.economy ile hesaplanır; sim savunmacının kasasını bilmez.
+ */
+export interface RaidResult {
+  endTick: Tick;
+  reason: RaidEndReason;
+  /** Yapı id -> verilen toplam hasar. */
+  structureDamage: Record<string, number>;
+  destroyedStructureIds: string[];
+  townHallDestroyed: boolean;
+  /** Tesis hasarıyla orantılı toplam ganimet. */
+  loot: Resources;
+}
