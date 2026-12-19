@@ -13,7 +13,7 @@ import { championLook } from '../battle/championLook';
 import { battleSecondsLeft, FrameBuffer } from '../battle/frameBuffer';
 import { LocalSimSource } from '../battle/LocalSimSource';
 import { buildLocalMatchInput } from '../battle/matchInput';
-import { teamSummary } from '../battle/summary';
+import { slotStartHp, teamSummary } from '../battle/summary';
 import { UnitView } from '../battle/UnitView';
 import { getSession, SceneKey, updateSession } from '../flow/session';
 import { groupScreenRadii } from '../placement/groupShape';
@@ -35,8 +35,12 @@ const SLOT_COUNT_DY = 12;
 
 interface SideBar {
   counts: Phaser.GameObjects.Text[];
+  /** Slot başına başlangıç toplam canı; ilk kareden bir kez alınır. */
+  startHp: number[] | null;
   hpFill: Phaser.GameObjects.Rectangle;
 }
+
+const otherTeam = (team: Team): Team => (team === 0 ? 1 : 0);
 
 /**
  * Meydan savaşı: kaynaktan gelen kareleri tampona alır, bir kare aralığı geriden ara
@@ -81,7 +85,10 @@ export class BattleScene extends PhaseScene {
       }),
     );
     this.buffer = new FrameBuffer(this.source.frameIntervalMs);
-    this.source.onFrame((f) => this.buffer.pushFrame(f));
+    this.source.onFrame((f) => {
+      this.captureStartHp(f.units);
+      this.buffer.pushFrame(f);
+    });
     this.source.onEvents((e) => this.buffer.pushEvents(e));
     this.source.onEnd((r) => this.finish(r));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
@@ -137,7 +144,7 @@ export class BattleScene extends PhaseScene {
     let view = this.views.get(u.id);
     if (!view) {
       view = new UnitView(this, {
-        radius: groupScreenRadii(balance.battle.unitRadius).rx,
+        radius: groupScreenRadii(balance.battle.unitRadius, this.arenaView.iso).rx,
         ring: teamPalette(u.team, getSession().team).unit,
         look: championLook(u.championId, Object.keys(balance.champions)),
         forward: this.forward[u.team],
@@ -148,12 +155,20 @@ export class BattleScene extends PhaseScene {
     return view;
   }
 
+  private captureStartHp(units: readonly FrameUnit[]): void {
+    const team = getSession().team;
+    for (const t of [team, otherTeam(team)]) {
+      const bar = this.bars[sideOf(t, team)];
+      bar.startHp ??= slotStartHp(units, t, bar.counts.length);
+    }
+  }
+
   private updateBars(units: readonly FrameUnit[]): void {
     const team = getSession().team;
-    const enemy: Team = team === 0 ? 1 : 0;
-    for (const t of [team, enemy]) {
+    for (const t of [team, otherTeam(team)]) {
       const bar = this.bars[sideOf(t, team)];
-      const summary = teamSummary(units, t, bar.counts.length);
+      if (!bar.startHp) continue;
+      const summary = teamSummary(units, t, bar.startHp);
       bar.counts.forEach((text, slot) => text.setText(String(summary.alive[slot] ?? 0)));
       bar.hpFill.setScale(summary.hpRatio, 1);
     }
@@ -194,7 +209,7 @@ export class BattleScene extends PhaseScene {
         0.5,
       ),
     ]);
-    return { counts, hpFill };
+    return { counts, startHp: null, hpFill };
   }
 
   /** Takımın rakip tarafa doğru ekran yönü (ileri atılma için). */
