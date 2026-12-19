@@ -1,0 +1,20 @@
+{
+  "name": "Ayna maç + takım 0 tick 100 meteor (rakip kalabalığının merkezi)",
+  "input": {
+    "seed": 1,
+    "arenaId": "acik_ova",
+    "players": [
+      {
+        "squad": [{ "championId": "barbar" }, { "championId": "okcu" }, { "championId": "dev" }],
+        "placements": []
+      },
+      {
+        "squad": [{ "championId": "barbar" }, { "championId": "okcu" }, { "championId": "dev" }],
+        "placements": []
+      }
+    ]
+  },
+  "commands": [
+    { "type": "ability", "tick": 100, "team": 0, "abilityId": "meteor", "x": 19.9, "y": 9 }
+  ]
+}
