@@ -3,3 +3,4 @@
 export { createRng, type Rng } from './rng.js';
 export { stableHash } from './hash.js';
 export { createBattleEngine } from './battle/engine.js';
+export { validatePlacements, validateSquad, type ValidationResult } from './validate.js';
