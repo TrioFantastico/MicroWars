@@ -24,21 +24,31 @@ import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
 
 /** Girdi eşikleri (oyun değeri değil). */
 const LONG_PRESS_MS = 350;
+/** Ekran (CSS) pikseli; oyun pikseline displayScale ile çevrilir. */
 const DRAG_THRESHOLD_PX = 10;
+/** Bölmek için slotta kalması gereken en az asker. */
+const MIN_SPLIT = 2;
 
 /** Alt çubuk yerleşimi (px). */
-const CARD = { width: 160, height: 112, gap: 16, left: 40, y: 648 } as const;
+const CARD = { width: 160, height: 136, gap: 16, left: 40, y: 648 } as const;
 const ACTION_BUTTON_WIDTH = 150;
 const UNDO_X = 1000;
 const READY_X = 1170;
-const CARD_NAME_DY = -30;
-const CARD_COUNT_DY = 2;
-const CARD_SPLIT_DY = 34;
+const CARD_NAME_DY = -50;
+const CARD_COUNT_DY = -20;
+/** Kartın alt kısmındaki Böl butonu (yükseklik Button'da en az MIN_TOUCH). */
+const SPLIT_BUTTON_DY = 34;
+const SPLIT_BUTTON_WIDTH = 120;
 
 /** Bölme paneli: seçili kartın üstünde. */
-const SPLIT = { width: 340, height: 72, gapAboveBar: 48, step: 72 } as const;
+const SPLIT = { width: 340, height: 72, gapAboveCard: 4 } as const;
 const SPLIT_BUTTON = 64;
 const SPLIT_HALF_WIDTH = 110;
+/** Panel içi yatay konumlar (panel merkezine göre): "-", sayı, "+", "Yarısı". */
+const SPLIT_X = { minus: -138, label: -66, plus: 6, half: 107 } as const;
+
+/** İpucu: üst şeridin altında, arenanın sol üst boşluğunda. */
+const HINT = { x: 24, y: 84 } as const;
 
 /** Rakip slotları: üst sol. */
 const OPPONENT = { left: 16, y: 32, width: 68, height: 48, gap: 6 } as const;
@@ -59,7 +69,7 @@ type Drag = { kind: 'new'; slot: SlotIndex; count: number } | { kind: 'move'; id
 interface CardView {
   bg: Phaser.GameObjects.Rectangle;
   count: Phaser.GameObjects.Text;
-  split: Phaser.GameObjects.Text;
+  splitButton: Button;
 }
 
 /**
@@ -111,6 +121,14 @@ export class PlacementScene extends PhaseScene {
     this.arenaView.add(this.ghost);
     this.buildOpponentSlots();
     this.buildSplitPanel();
+    this.ui.add(
+      this.addText(
+        HINT.x,
+        HINT.y,
+        "Askerleri yeşil alana sürükle. Grubu ayırmak için Böl'e bas.",
+        FontSize.tiny,
+      ).setOrigin(0, 0.5),
+    );
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
@@ -134,10 +152,17 @@ export class PlacementScene extends PhaseScene {
         .rectangle(x, CARD.y, CARD.width, CARD.height, Colors.panel)
         .setStrokeStyle(2, TEAM_COLORS[session.team]);
       const name = this.addText(x, CARD.y + CARD_NAME_DY, championId, FontSize.small);
-      const count = this.addText(x, CARD.y + CARD_COUNT_DY, '', FontSize.body);
-      const split = this.addText(x, CARD.y + CARD_SPLIT_DY, '', FontSize.tiny, TextColors.muted);
-      this.ui.add([bg, name, count, split]);
-      this.cards.push({ bg, count, split });
+      const count = this.addText(x, CARD.y + CARD_COUNT_DY, '', FontSize.small);
+      const splitButton = new Button(
+        this,
+        x,
+        CARD.y + SPLIT_BUTTON_DY,
+        'Böl',
+        () => this.openSplit(slot),
+        { width: SPLIT_BUTTON_WIDTH, fontSize: FontSize.small },
+      );
+      this.ui.add([bg, name, count, splitButton]);
+      this.cards.push({ bg, count, splitButton });
     });
     this.undoButton = new Button(this, UNDO_X, CARD.y, 'Geri Al', () => this.applyUndo(), {
       width: ACTION_BUTTON_WIDTH,
@@ -168,24 +193,13 @@ export class PlacementScene extends PhaseScene {
       .rectangle(0, 0, SPLIT.width, SPLIT.height, Colors.panel)
       .setStrokeStyle(2, Colors.accent);
     const small = { width: SPLIT_BUTTON, height: SPLIT_BUTTON };
-    const minus = new Button(
-      this,
-      -SPLIT.step * 2 + SPLIT_BUTTON / 2,
-      0,
-      '-',
-      () => this.changeSplit(-1),
-      small,
-    );
-    this.splitLabel = this.addText(-SPLIT.step + SPLIT_BUTTON / 2, 0, '', FontSize.body);
-    const plus = new Button(this, SPLIT_BUTTON / 2, 0, '+', () => this.changeSplit(1), small);
-    const half = new Button(
-      this,
-      SPLIT.width / 2 - SPLIT_HALF_WIDTH / 2 - LABEL_GAP * 2,
-      0,
-      'Yarısı',
-      () => this.setSplitHalf(),
-      { width: SPLIT_HALF_WIDTH, height: SPLIT_BUTTON },
-    );
+    const minus = new Button(this, SPLIT_X.minus, 0, '-', () => this.changeSplit(-1), small);
+    this.splitLabel = this.addText(SPLIT_X.label, 0, '', FontSize.body);
+    const plus = new Button(this, SPLIT_X.plus, 0, '+', () => this.changeSplit(1), small);
+    const half = new Button(this, SPLIT_X.half, 0, 'Yarısı', () => this.setSplitHalf(), {
+      width: SPLIT_HALF_WIDTH,
+      height: SPLIT_BUTTON,
+    });
     this.splitPanel = this.add.container(0, 0, [bg, minus, this.splitLabel, plus, half]);
     this.splitPanel.setVisible(false);
     this.ui.add(this.splitPanel);
@@ -196,9 +210,13 @@ export class PlacementScene extends PhaseScene {
   private onDown(pointer: Phaser.Input.Pointer): void {
     if (this.locked || this.press || this.drag) return;
     const p = { x: pointer.x, y: pointer.y };
-    if (this.splitPanel.visible && this.splitPanel.getBounds().contains(p.x, p.y)) return;
+    // Butonlar (Böl, panel) tıklamayı kendileri alır; arkadaki kart sürükleme başlatmaz.
+    if (this.splitButtonAt(p) !== null) return;
+    if (this.split && this.inSplitPanel(p)) return;
 
     const slot = this.cardAt(p);
+    // Panelin dışına basmak paneli kapatır; aynı karttan sürükleme seçili sayıyı korur.
+    if (this.split && slot !== this.split.slot) this.closeSplit();
     if (slot !== null) {
       const timer = this.time.delayedCall(LONG_PRESS_MS, () => this.onLongPress(slot));
       this.press = { kind: 'card', slot, start: p, timer };
@@ -212,11 +230,14 @@ export class PlacementScene extends PhaseScene {
     if (this.locked) return;
     const p = { x: pointer.x, y: pointer.y };
     if (this.press && !this.drag) {
-      if (
-        Phaser.Math.Distance.Between(p.x, p.y, this.press.start.x, this.press.start.y) <=
-        DRAG_THRESHOLD_PX
-      )
-        return;
+      const gameDistance = Phaser.Math.Distance.Between(
+        p.x,
+        p.y,
+        this.press.start.x,
+        this.press.start.y,
+      );
+      // FIT ölçeklemede oyun pikseli ekran pikselinden küçük/büyük olabilir.
+      if (gameDistance / this.scale.displayScale.x <= DRAG_THRESHOLD_PX) return;
       this.startDrag(this.press);
       this.clearPress();
     }
@@ -229,16 +250,21 @@ export class PlacementScene extends PhaseScene {
       this.drop({ x: pointer.x, y: pointer.y });
       return;
     }
-    // Kısa dokunma bölme panelini kapatır.
-    if (this.press?.kind === 'card') this.closeSplit();
+    // Basılı tutma bırakılınca panel açık kalır; kısa dokunma bir şey değiştirmez.
     this.clearPress();
   }
 
   private onLongPress(slot: SlotIndex): void {
     if (this.press?.kind !== 'card' || this.press.slot !== slot || this.drag) return;
     this.press = null;
+    this.openSplit(slot);
+  }
+
+  /** Bölme panelini kartın üstünde açar; varsayılan sayı kalanın yarısı. */
+  private openSplit(slot: SlotIndex): void {
+    if (this.locked || this.drag) return;
     const left = remaining(this.draft, slot);
-    if (left < 1) return;
+    if (left < MIN_SPLIT) return;
     this.split = { slot, count: halfOf(left) };
     this.refresh();
   }
@@ -266,10 +292,10 @@ export class PlacementScene extends PhaseScene {
         ? withdrawGroup(this.draft, drag.id)
         : moveGroup(this.draft, drag.id, this.toWorld(p));
     } else if (!overBar) {
-      const next = addGroup(this.draft, drag.slot, this.toWorld(p), drag.count);
-      if (next !== this.draft) this.split = null;
-      this.draft = next;
+      this.draft = addGroup(this.draft, drag.slot, this.toWorld(p), drag.count);
     }
+    // Sürükleme bitince bölme paneli kapanır.
+    this.split = null;
     // Geçersiz bırakmada taslak değişmez; grup eski yerinde yeniden çizilir.
     this.refresh();
   }
@@ -319,8 +345,15 @@ export class PlacementScene extends PhaseScene {
   private refreshCards(): void {
     this.cards.forEach((card, slot) => {
       const left = remaining(this.draft, slot);
-      card.count.setText(`${left}/${this.draft.capacities[slot] ?? 0}`);
-      card.split.setText(this.split?.slot === slot ? `Bırakılacak: ${this.split.count}` : '');
+      const selected = this.split?.slot === slot ? this.split.count : null;
+      card.count
+        .setText(
+          selected === null
+            ? `${left} / ${this.draft.capacities[slot] ?? 0}`
+            : `${selected} / ${left} sürüklenecek`,
+        )
+        .setFontSize(selected === null ? FontSize.small : FontSize.tiny);
+      card.splitButton.setEnabled(left >= MIN_SPLIT && !this.locked);
       card.bg.setFillStyle(left > 0 ? Colors.panel : Colors.panelDisabled);
       card.bg.setAlpha(left > 0 ? 1 : CARD_EMPTY_ALPHA);
     });
@@ -331,14 +364,26 @@ export class PlacementScene extends PhaseScene {
       this.splitPanel.setVisible(false);
       return;
     }
-    const { width, height } = this.scale;
-    const x = Phaser.Math.Clamp(
-      this.cardCenterX(this.split.slot),
-      SPLIT.width / 2 + LABEL_GAP,
-      width - SPLIT.width / 2 - LABEL_GAP,
-    );
-    this.splitPanel.setPosition(x, height - BOTTOM_BAR_HEIGHT - SPLIT.gapAboveBar).setVisible(true);
+    const c = this.splitPanelCenter(this.split.slot);
+    this.splitPanel.setPosition(c.x, c.y).setVisible(true);
     this.splitLabel.setText(String(this.split.count));
+  }
+
+  /** Panel kartın hemen üstünde; ekran dışına taşmaz. */
+  private splitPanelCenter(slot: SlotIndex): Vec2 {
+    const x = Phaser.Math.Clamp(
+      this.cardCenterX(slot),
+      SPLIT.width / 2 + LABEL_GAP,
+      this.scale.width - SPLIT.width / 2 - LABEL_GAP,
+    );
+    const cardTop = CARD.y - CARD.height / 2;
+    return { x, y: cardTop - SPLIT.gapAboveCard - SPLIT.height / 2 };
+  }
+
+  private inSplitPanel(p: Vec2): boolean {
+    if (!this.split) return false;
+    const c = this.splitPanelCenter(this.split.slot);
+    return Math.abs(p.x - c.x) <= SPLIT.width / 2 && Math.abs(p.y - c.y) <= SPLIT.height / 2;
   }
 
   /** Yerleşmiş gruplar ve yerleşmeyenlerin varsayılan önizlemesi; derinliğe göre sıralanır. */
@@ -419,6 +464,15 @@ export class PlacementScene extends PhaseScene {
       const dx = Math.abs(p.x - this.cardCenterX(slot));
       const dy = Math.abs(p.y - CARD.y);
       if (dx <= CARD.width / 2 && dy <= CARD.height / 2) return slot;
+    }
+    return null;
+  }
+
+  /** Noktanın üstünde olduğu Böl butonunun slotu. */
+  private splitButtonAt(p: Vec2): SlotIndex | null {
+    for (let slot = 0; slot < this.cards.length; slot++) {
+      const b = this.cards[slot]!.splitButton;
+      if (Math.abs(p.x - b.x) <= b.width / 2 && Math.abs(p.y - b.y) <= b.height / 2) return slot;
     }
     return null;
   }

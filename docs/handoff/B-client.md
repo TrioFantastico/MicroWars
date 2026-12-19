@@ -9,7 +9,7 @@
 - Kurulum: Phaser + Vite iskeleti.
 - Sahne akışı: Boot → Menu (Oda aç / Kodla katıl / Antrenman) → Squad → Intro → Placement → Battle → Result. Süreler balance.timings, kadro kuralları balance.squad. Oda kodu ekran tuş takımı + klavye.
 - İzometrik arena (PR 2): `src/iso/` saf fonksiyonlar (`worldToScreen`/`screenToWorld` takım parametreli, `isInOwnHalf`/`zoneOf`, `depthFromScreenY`) + testler; `ArenaView` (karo zemin, kendi yarı takım renginde, rakip yarı koyu ton, tarafsız bant). Tanıtım/Yerleşim/Savaş aynı ArenaView'i kullanır. Tanıtımda kamera turu (1.8x kendi yarı → rakip yarı → 1x tam görünüm, toplam introSeconds).
-- Yerleşim (PR 3): saf taslak `src/placement/draft.ts` (slot başına kalan, ekle/taşı/geri çek, Geri Al, `toPlacements`) + testler; `PlacementScene` (alt çubukta 5 slot kartı + Geri Al + Hazır; karttan sürükle = kalanların hepsi tek grup; 350 ms basılı tut (<10 px) = bölme paneli (-/+/Yarısı); yerleşmiş grup taşınır, alt çubuğa bırakılırsa slota döner; kendi yarıda yeşil / dışında kırmızı gölge; yerleşmeyenler `defaultPlacements` ile yarı saydam önizleme; üst solda rakibin 5 slotu). Hazır veya süre bitince `session.placements`'a yazılır, Savaş'a geçilir.
+- Yerleşim (PR 3): saf taslak `src/placement/draft.ts` (slot başına kalan, ekle/taşı/geri çek, Geri Al, `toPlacements`) + testler; `PlacementScene` (alt çubukta 5 slot kartı + Geri Al + Hazır; karttan sürükle = kalanların hepsi tek grup; kartın Böl butonu veya 350 ms basılı tut (<10 ekran px) = kartın üstünde bölme paneli (-/+/Yarısı; dışına basınca veya sürükleme bitince kapanır); yerleşmiş grup taşınır, alt çubuğa bırakılırsa slota döner; kendi yarıda yeşil / dışında kırmızı gölge; yerleşmeyenler `defaultPlacements` ile yarı saydam önizleme; üst solda rakibin 5 slotu). Hazır veya süre bitince `session.placements`'a yazılır, Savaş'a geçilir.
 - Küçük düzeltmeler: rakip yarı rakip rengine daha belirgin, üst 64 / alt 144 px yarı saydam UI şeritleri, metinlerde PR numarası yok.
 - `src/flow/` (oturum durumu, kadro taslağı, `PHASE_SCENE` eşlemesi, `secondsLeft`) + testler; `src/ui/` (Button, Countdown, tema).
 
@@ -51,4 +51,5 @@
 - Sayaç: online ve `session.phaseEndsAt` varsa ona, yoksa yerel süreye göre (PhaseScene).
 - `session.placements` yalnızca oyuncunun yerleştirdiklerini tutar; kalanları sim varsayılan sıraya koyar.
 - Arena nesneleri `arenaView`'e, UI `this.ui`'a eklenir; container çocukları depth'e göre sıralanmadığından yenilemede `arenaView.sort('depth')`.
-- Yerleşim girdisi sahne düzeyi pointer olaylarıyla elle isabet testi yapar (kart dikdörtgeni, grup elipsi; dokunma alanı en az MIN_TOUCH).
+- Yerleşim girdisi sahne düzeyi pointer olaylarıyla elle isabet testi yapar (kart dikdörtgeni, grup elipsi; dokunma alanı en az MIN_TOUCH). Böl butonu ve panel alanındaki basışlar sahne işleyicisinde atlanır, yoksa arkadaki kart sürükleme başlatır.
+- Sürükleme eşiği ekran pikselidir (`pointer` oyun pikseli verir, `scale.displayScale` ile çevrilir). Neden: küçük ekranda 10 oyun px ≈ 6 ekran px; basılı tutarken parmak titremesi sürükleme sayılıyor, bölme paneli açılmıyordu.
