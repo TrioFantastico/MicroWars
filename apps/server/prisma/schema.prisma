@@ -1,0 +1,20 @@
+// Prisma şeması. Misafir girişi, köy ve maç kayıtları Blok 1-2'de eklenecek (parça C).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Player {
+  id        String   @id @default(uuid())
+  /// Misafir girişi: cihaz kimliği.
+  deviceId  String   @unique
+  gold      Int      @default(0)
+  wood      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

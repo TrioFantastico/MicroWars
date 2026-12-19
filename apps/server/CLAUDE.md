@@ -1,0 +1,32 @@
+# apps/server — Colyseus sunucusu (Parça C)
+
+## Sorumluluk
+
+Oda kodu ile 1v1 oda yönetimi, aşama döngüsü (bekleme → tanıtım → yerleşim → savaş → geçiş → baskın → sonuç), sunucu otoriter meydan savaşı (20 tick/sn, durum 10 Hz), baskın doğrulama (aynı sim'i yeniden çalıştırma), ekonomi ve kayıt (PostgreSQL + Prisma), misafir girişi.
+
+## Klasör yapısı
+
+```
+prisma/schema.prisma   veritabanı şeması (generated client: src/generated, git'e girmez)
+prisma.config.ts       Prisma 7 ayarı (DATABASE_URL kök .env'den)
+src/
+  index.ts             Colyseus Server + WebSocketTransport, oda tanımı
+  config.ts            .env yükleme, PORT
+  http.ts              Express uçları (/health)
+  rooms/MatchRoom.ts   1v1 oda
+  rooms/MatchState.ts  oda durumu (Colyseus schema, shared MatchStateShape karşılığı)
+```
+
+## Komutlar
+
+- Veritabanı: kökte `docker compose up -d` (Postgres 5432, Adminer http://localhost:8080)
+- `pnpm --filter @microwars/server dev` → http://localhost:2567/health
+- `pnpm --filter @microwars/server db:migrate` / `db:generate` / `db:studio`
+- `pnpm --filter @microwars/server test` / `typecheck` / `build` / `start`
+
+## Sınırlar
+
+- Oyun kuralını kendisi yazmaz; motoru `@microwars/sim`'den kullanır (Blok 1'de sahte motor, `BattleEngine` arayüzüyle).
+- İstemciden gelen her mesaj doğrulanır (aşama, takım, slot, koordinat sınırı, yetenek hakkı); güvenilmez girdi.
+- Ekonomi değerleri `balance.economy`'den; kazanç ve gerçek kayıp ayrı raporlanır.
+- Oda durum alanı eklerken `@microwars/shared` protokolünü de güncellemek gerekir: önce kullanıcıya sor.
