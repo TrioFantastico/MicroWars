@@ -167,7 +167,7 @@ describe('zafer', () => {
       const b = testBalance(maxSeconds(2));
       for (const seed of seeds) {
         const { result } = runBattle(b, { ...farDevs, seed });
-        expect(result).toMatchObject({ winner: expected(seed), reason: 'firstDamage' });
+        expect(result).toMatchObject({ winner: expected(seed), reason: 'tiebreak' });
       }
     });
 
@@ -176,7 +176,7 @@ describe('zafer', () => {
       const commands = [meteor(1, 0, 20, 2), meteor(1, 1, 20, 22)];
       for (const seed of seeds) {
         const { result } = runBattle(b, { ...farDevs, seed }, commands);
-        expect(result).toMatchObject({ winner: expected(seed), reason: 'firstDamage' });
+        expect(result).toMatchObject({ winner: expected(seed), reason: 'tiebreak' });
       }
     });
   });

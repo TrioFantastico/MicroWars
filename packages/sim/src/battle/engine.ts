@@ -312,13 +312,16 @@ export function createBattleEngine(balance: Balance): BattleEngine {
   }
 
   /**
-   * İlk hasarı tek takım verdiyse o kazanır. Belirleyici değilse (hiç hasar yok ya da iki takım ilk
-   * hasarı aynı tick'te verdi) kazanan maçın tohumuyla (MatchInput.seed) deterministik seçilir.
+   * İlk hasarı tek takım verdiyse o kazanır (firstDamage). Belirleyici değilse (hiç hasar yok ya da
+   * iki takım ilk hasarı aynı tick'te verdi) kazanan maçın tohumuyla (MatchInput.seed) seçilir (tiebreak).
    */
-  function firstDamageWinner(s: BattleState): Team {
+  function tiedOutcome(s: BattleState): Outcome {
     const teams = s.firstDamage?.teams;
-    if (teams?.size === 1) return teams.values().next().value!;
-    return createRng(s.input.seed).int(0, 1) as Team;
+    if (teams?.size === 1) {
+      return { winner: teams.values().next().value!, reason: 'firstDamage', endTick: s.tick };
+    }
+    const winner = createRng(s.input.seed).int(0, 1) as Team;
+    return { winner, reason: 'tiebreak', endTick: s.tick };
   }
 
   function checkOutcome(s: BattleState): Outcome | null {
@@ -326,7 +329,7 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     for (const u of s.units) if (u.state !== 'dead') alive[u.team] = true;
     if (alive[0] && !alive[1]) return { winner: 0, reason: 'elimination', endTick: s.tick };
     if (alive[1] && !alive[0]) return { winner: 1, reason: 'elimination', endTick: s.tick };
-    // İki takım aynı tick'te tükenirse de süre dolmuş gibi can oranı / ilk hasar uygulanır.
+    // İki takım aynı tick'te tükenirse de süre dolmuş gibi can oranı / ilk hasar / tiebreak uygulanır.
     if (alive[0] && s.tick < maxTicks) return null;
 
     const score0 = hpRatioScore(s, 0);
@@ -334,7 +337,7 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     if (score0 !== score1) {
       return { winner: score0 > score1 ? 0 : 1, reason: 'timeoutHpRatio', endTick: s.tick };
     }
-    return { winner: firstDamageWinner(s), reason: 'firstDamage', endTick: s.tick };
+    return tiedOutcome(s);
   }
 
   function frame(s: BattleState, events: SimEvent[]): SimFrame {
