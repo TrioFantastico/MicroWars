@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { balance, TICK_MS } from '@microwars/shared';
 import { createRng } from './rng.js';
 import { stableHash } from './hash.js';
-import { createBattleEngine } from './battle/engine.js';
-import type { Command, MatchInput, SimFrame } from '@microwars/shared';
+import { runBattle } from './battle/run.js';
+import type { Command, MatchInput } from '@microwars/shared';
 
 describe('rng', () => {
   it('aynı tohum aynı diziyi verir', () => {
@@ -62,16 +62,7 @@ describe('determinizm', () => {
     { type: 'ability', tick: 200, team: 0, abilityId: 'meteor', x: 20, y: 8 },
   ];
 
-  function run() {
-    const engine = createBattleEngine(balance);
-    engine.init(input);
-    const frames: SimFrame[] = [];
-    while (!engine.isFinished()) {
-      const tick = frames.length + 1;
-      frames.push(engine.step(commands.filter((c) => c.tick === tick)));
-    }
-    return { result: engine.result(), frames };
-  }
+  const run = () => runBattle(balance, input, commands);
 
   it("aynı girdi iki çalıştırmada aynı sonuç hash'ini verir", () => {
     const a = run();

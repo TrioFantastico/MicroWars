@@ -22,12 +22,12 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Meteor (2 sn gecikme, alan hasarı)
 - [x] Zafer: yok etme, süre dolunca can oranı, ilk hasar
 - [x] Determinizm testi (aynı girdi → aynı hash)
-- [ ] CLI (fixture çalıştırma + özet)
+- [x] CLI (fixture çalıştırma + özet)
 - [ ] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor, barbar pasifi
 
 ### B — client
 
-- [ ] Sahne akışı: Menü (oda aç / kodla katıl), Kadro, Tanıtım, Yerleşim, Savaş, Sonuç
+- [x] Sahne akışı: Menü (oda aç / kodla katıl / antrenman), Kadro, Tanıtım, Yerleşim, Savaş, Sonuç (iskelet)
 - [ ] İzometrik arena çizimi
 - [ ] Yerleşim ekranı (kendi yarı alan, slot gruplara bölme, 30 sn sayaç)
 - [ ] Sahte SimFrame verisiyle savaş oynatma (ara değerleme ile 10 Hz → akıcı çizim)

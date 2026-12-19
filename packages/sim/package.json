@@ -12,10 +12,14 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p cli",
+    "sim": "tsx --conditions=source cli/run.ts",
     "test": "vitest run"
   },
   "dependencies": {
     "@microwars/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16"
   }
 }

@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
+import { MenuScene } from './scenes/MenuScene';
+import { BattleScene, IntroScene, PlacementScene } from './scenes/phases';
+import { ResultScene } from './scenes/ResultScene';
+import { SquadScene } from './scenes/SquadScene';
 
 // Yatay ekran, mantıksal çözünürlük 1280x720; FIT ile web ve Android'e ölçeklenir.
 new Phaser.Game({
@@ -13,5 +17,7 @@ new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene],
+  // Fare + dokunmatik birlikte; çoklu dokunma (ör. kamera + sürükleme) için 2 parmak.
+  input: { activePointers: 2 },
+  scene: [BootScene, MenuScene, SquadScene, IntroScene, PlacementScene, BattleScene, ResultScene],
 });
