@@ -1,13 +1,23 @@
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { ROOM_NAME } from '@microwars/shared';
+import { balance, ROOM_NAME } from '@microwars/shared';
 import { config } from './config.js';
+import { createDb } from './db/client.js';
+import { createPlayerStore } from './db/players.js';
 import { registerHttpRoutes } from './http.js';
 import { MatchRoom } from './rooms/MatchRoom.js';
 
+if (!config.sessionSecret) {
+  throw new Error(
+    'SESSION_SECRET tanımlı değil: .env.example dosyasındaki satırı .env dosyana ekle',
+  );
+}
+
+const players = createPlayerStore(createDb(), balance);
+
 const server = new Server({
   transport: new WebSocketTransport(),
-  express: registerHttpRoutes,
+  express: (app) => registerHttpRoutes(app, players),
 });
 
 server.define(ROOM_NAME, MatchRoom);
