@@ -86,6 +86,8 @@ export const AbilityStatsSchema = z.strictObject({
   delay: nonNegative,
   radius: positive,
   damage: positive,
+  /** Bir savaşta takım başına kullanım hakkı; fazla komut yok sayılır. */
+  charges: z.number().int().positive(),
 });
 export type AbilityStats = z.infer<typeof AbilityStatsSchema>;
 
@@ -138,6 +140,10 @@ export const BalanceSchema = z
     squad: z.strictObject({
       slotCount: z.number().int().positive(),
       maxSameChampion: z.number().int().positive(),
+    }),
+    battle: z.strictObject({
+      /** Birim çarpışma yarıçapı; ayrışma ve menzil (kenardan kenara) bununla hesaplanır. */
+      unitRadius: positive,
     }),
     arenas: z.record(z.string(), ArenaSchema),
     champions: z.record(z.string(), ChampionStatsSchema),

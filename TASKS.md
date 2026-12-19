@@ -15,13 +15,15 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ### A — sim
 
-- [ ] MatchInput'tan birim oluşturma (yerleşim grupları + varsayılan sıra)
-- [ ] Hedefleme (en yakın düşman, eşitlikte küçük id) ve hareket
-- [ ] Saldırı, hasar, ölüm; davranışlar: melee, ranged, tank, raider, aoe
-- [ ] Barbar pasifi (düşük canda saldırı hızı)
-- [ ] Meteor (2 sn gecikme, alan hasarı)
-- [ ] Zafer: yok etme, süre dolunca can oranı, ilk hasar
-- [ ] Determinizm testi (aynı girdi → aynı hash)
+- [x] MatchInput'tan birim oluşturma (yerleşim grupları + varsayılan sıra)
+- [x] Hedefleme (en yakın düşman, eşitlikte küçük id) ve hareket
+- [x] Saldırı, hasar, ölüm; davranışlar: melee, ranged, tank, raider, aoe
+- [x] Barbar pasifi (düşük canda saldırı hızı)
+- [x] Meteor (2 sn gecikme, alan hasarı)
+- [x] Zafer: yok etme, süre dolunca can oranı, ilk hasar
+- [x] Determinizm testi (aynı girdi → aynı hash)
+- [ ] CLI (fixture çalıştırma + özet)
+- [ ] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor, barbar pasifi
 
 ### B — client
 
@@ -33,8 +35,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ### C — server
 
-- [ ] Docker + Prisma migrate (Player)
-- [ ] Misafir girişi (cihaz kimliği)
+- [x] Docker + Prisma migrate (Player, OwnedChampion, Village, Match) + seed
+- [x] Misafir girişi (cihaz kimliği)
 - [ ] Oda kodu ile oda açma/katılma, kadro doğrulama
 - [ ] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
 - [ ] Sahte motorla 20 tick/sn sunucu döngüsü, 10 Hz durum
