@@ -1,5 +1,5 @@
 import { createServer, type AddressInfo } from 'node:net';
-import { Server } from '@colyseus/core';
+import { matchMaker, Server } from '@colyseus/core';
 import { Client, type Room } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import {
@@ -55,6 +55,9 @@ const battleBalance: Balance = {
   ),
 };
 const BATTLE_ROOM = 'battle-test';
+/** Aynı savaş, yeniden bağlanma süresi kısa. */
+const IMPATIENT_ROOM = 'impatient-test';
+const RECONNECT_SECONDS = 0.4;
 
 const profiles = new Map<string, PlayerProfile>(
   ['p0', 'p1', 'p2'].map((id) => [
@@ -94,6 +97,15 @@ describe('MatchRoom', () => {
     };
     server.define(ROOM_NAME, createMatchRoom({ players, matches, balance: testBalance }));
     server.define(BATTLE_ROOM, createMatchRoom({ players, matches, balance: battleBalance }));
+    server.define(
+      IMPATIENT_ROOM,
+      createMatchRoom({
+        players,
+        matches,
+        balance: battleBalance,
+        reconnectSeconds: RECONNECT_SECONDS,
+      }),
+    );
     const port = await freePort();
     await server.listen(port);
     endpoint = `ws://localhost:${port}`;
@@ -101,6 +113,8 @@ describe('MatchRoom', () => {
 
   afterEach(async () => {
     await Promise.all(open.splice(0).map((room) => room.leave().catch(() => undefined)));
+    // Terk edilen savaşlar kapanırken kaydedilir; sonraki teste sızmasın.
+    await until(() => expect(matchMaker.stats.local.roomCount).toBe(0));
     saved.length = 0;
     failSave = false;
     config.isProduction = false;
@@ -117,6 +131,8 @@ describe('MatchRoom', () => {
   /** Odayı izler: durum + gelen hata ve rakip dizilimi mesajları. */
   const track = (room: Room) => {
     open.push(room);
+    // Testler kopmayı ve dönüşü kendileri yönetir.
+    room.reconnection.enabled = false;
     const errors: string[] = [];
     const reveals: ServerMessagePayloads['opponentPlacements'][] = [];
     room.onMessage(ServerMessage.Error, (m: ServerMessagePayloads['error']) => errors.push(m.code));
@@ -365,5 +381,168 @@ describe('MatchRoom', () => {
     await until(() =>
       expect([...c.state().players.values()].map((p) => p.team).sort()).toEqual([0, 1]),
     );
+  });
+
+  describe('bağlantı kopması', () => {
+    const startBattle = async (roomName = BATTLE_ROOM) => {
+      const { a, b } = await startMatch(roomName);
+      a.room.send(ClientMessage.Ready, {});
+      b.room.send(ClientMessage.Ready, {});
+      await Promise.all(
+        [a, b].map((p) => until(() => expect(p.state().battleTick).toBeGreaterThan(0))),
+      );
+      return { a, b };
+    };
+    /** İstemci isteği olmadan bağlantıyı keser; dönüş anahtarını verir. */
+    const drop = (p: Tracked) => {
+      const token = p.room.reconnectionToken;
+      void p.room.leave(false);
+      return token;
+    };
+    const reconnect = async (token: string) => track(await new Client(endpoint).reconnect(token));
+    const connected = (viewer: Tracked, p: Tracked) =>
+      viewer.state().players.get(p.room.sessionId)?.connected;
+    const untilResult = (p: Tracked) =>
+      vi.waitFor(() => expect(p.results).toHaveLength(1), { timeout: 20_000, interval: 10 });
+    const meteors = (p: Tracked) =>
+      p.batches.flatMap((x) => x.events).filter((e) => e.type === 'meteor');
+
+    it('savaş sürer; dönen oyuncu güncel durumu alır, kaçırdığı olayları almaz', async () => {
+      const { a, b } = await startBattle();
+      const token = drop(a);
+      await until(() => expect(connected(b, a)).toBe(false));
+      const droppedAt = b.state().battleTick;
+      // Cast ve impact, a kopukken gerçekleşir.
+      b.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: 20, y: 17 });
+      await until(() => expect(meteors(b)).toHaveLength(2));
+
+      const back = await reconnect(token);
+      expect(back.room.sessionId).toBe(a.room.sessionId);
+      await until(() => expect(back.state().battleTick).toBeGreaterThan(droppedAt));
+      const returnedAt = back.state().battleTick;
+      expect(back.state().phase).toBe('battle');
+      expect(back.state().units.size).toBe(b.state().units.size);
+      await until(() => expect(connected(b, a)).toBe(true));
+
+      // Aynı takımla oynamaya devam eder.
+      back.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: 20, y: 7 });
+      await until(() => expect(meteors(b)).toHaveLength(3));
+      expect(meteors(b)[2]).toMatchObject({ phase: 'cast', team: 0 });
+
+      await Promise.all([untilResult(back), untilResult(b)]);
+      expect(back.results[0]!.result).toEqual(b.results[0]!.result);
+      expect(meteors(back).every((e) => e.team === 0)).toBe(true);
+      // Dönüş anındaki yayın en fazla iki tick taşır; daha eskisi gelmez.
+      for (const event of back.batches.flatMap((x) => x.events)) {
+        expect(event.tick).toBeGreaterThan(returnedAt - 2);
+      }
+      expect(saved).toHaveLength(1);
+    }, 30_000);
+
+    it('süre dolunca dönülemez; savaş diğer oyuncuyla sonuna kadar sürer', async () => {
+      const { a, b } = await startBattle(IMPATIENT_ROOM);
+      const token = drop(a);
+      await until(() => expect(connected(b, a)).toBe(false));
+      await new Promise((resolve) => setTimeout(resolve, RECONNECT_SECONDS * 1000 + 100));
+      await expect(reconnect(token)).rejects.toThrow();
+      expect(b.state().phase).toBe('battle');
+
+      await untilResult(b);
+      expect(connected(b, a)).toBe(false);
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({
+        playerIds: ['p0', 'p1'],
+        result: b.results[0]!.result,
+      });
+    }, 30_000);
+
+    /** Komutsuz, varsayılan yerleşimli savaşın sim'deki sonucu. */
+    const expectedResult = () => {
+      const slots = squad.map((championId) => ({
+        championId,
+        level: championId === 'barbar' ? 2 : 1,
+      }));
+      const setup = { squad: slots, placements: [] };
+      const arenaId = Object.keys(balance.arenas)[0]!;
+      return runBattle(battleBalance, {
+        seed: saved[0]!.seed,
+        arenaId,
+        players: [setup, setup],
+      }).result;
+    };
+    const expectClosed = async (code: string, token: string) => {
+      await until(() => expect(matchMaker.stats.local.roomCount).toBe(0));
+      await expect(join(code)).rejects.toThrow();
+      await expect(reconnect(token)).rejects.toThrow();
+    };
+
+    it('ikisi de kopunca savaş beklemeden biter, kaydedilir ve oda kapanır', async () => {
+      const { a, b } = await startBattle();
+      const startedAt = Date.now();
+      const token = drop(a);
+      await until(() => expect(connected(b, a)).toBe(false));
+      drop(b);
+      await until(() => expect(saved).toHaveLength(1));
+      const elapsed = Date.now() - startedAt;
+
+      const { playerIds, result } = saved[0]!;
+      expect(playerIds).toEqual(['p0', 'p1']);
+      expect(result).toEqual(expectedResult());
+      // Gerçek zamanda oynansaydı en az endTick * 50 ms sürerdi.
+      expect(elapsed).toBeLessThan((result.endTick * 1000) / 20 / 2);
+      await expectClosed(a.room.roomId, token);
+      expect(saved).toHaveLength(1);
+    });
+
+    it('biri çıkıp diğeri koparsa da savaş kaydedilir', async () => {
+      const { a, b } = await startBattle();
+      await a.room.leave();
+      const token = drop(b);
+      await until(() => expect(saved).toHaveLength(1));
+      await expectClosed(a.room.roomId, token);
+    });
+
+    it('yerleşimde ikisi de koparsa savaş başlar başlamaz sonuçlanır', async () => {
+      const { a, b } = await startMatch(BATTLE_ROOM);
+      const token = drop(a);
+      drop(b);
+      await until(() => expect(saved).toHaveLength(1));
+      expect(saved[0]!.result).toEqual(expectedResult());
+      await expectClosed(a.room.roomId, token);
+    });
+
+    it('kopukken biten savaşın sonucu dönünce bir kez gelir', async () => {
+      const { a, b } = await startMatch();
+      a.room.send(ClientMessage.Ready, {});
+      b.room.send(ClientMessage.Ready, {});
+      await untilPhase(b, 'battle');
+      const token = drop(a);
+      await untilResult(b);
+      const back = await reconnect(token);
+      await untilResult(back);
+      expect(back.results[0]!.result).toEqual(b.results[0]!.result);
+      await untilPhase(back, 'result');
+      expect(back.results).toHaveLength(1);
+      expect(back.state().winner).toBe(b.results[0]!.result.winner);
+    });
+
+    it('oda kurucusu beklerken kopup dönebilir; süresi dolarsa oda kapanır', async () => {
+      const a = await create({}, IMPATIENT_ROOM);
+      const back = await reconnect(drop(a));
+      expect(back.room.roomId).toBe(a.room.roomId);
+      const b = await join(a.room.roomId);
+      await until(() =>
+        expect([...b.state().players.values()].map((p) => [p.team, p.connected])).toEqual([
+          [0, true],
+          [1, true],
+        ]),
+      );
+
+      const lonely = await create({}, IMPATIENT_ROOM);
+      drop(lonely);
+      await until(() => expect(matchMaker.stats.local.roomCount).toBe(1));
+      await expect(join(lonely.room.roomId)).rejects.toThrow();
+      expect(saved).toEqual([]);
+    });
   });
 });
