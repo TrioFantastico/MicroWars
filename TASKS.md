@@ -40,7 +40,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Oda kodu ile oda açma/katılma, kadro doğrulama
 - [x] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
 - [ ] Sahte motorla 20 tick/sn sunucu döngüsü, 10 Hz durum
-- [ ] Görsel pipeline görevi (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı
+- [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
+- [ ] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar)
 
 ## Blok 2 (saat 10-20)
 

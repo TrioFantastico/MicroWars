@@ -20,7 +20,7 @@
 
 1. `createEngine()` factory'si (sim'deki `createBattleEngine`), 20 tick/sn savaş döngüsü, `units` durumu, yetenek komutu, maç kaydı.
 2. Bağlantı kopması: savaş sürer, `allowReconnection` 30 sn.
-3. `assets/CODEX_TASK.md` (Blender render hattı görevi).
+3. Görsel hat: `assets/CODEX_TASK.md` hazır, kullanıcı isteyince Codex'e verilecek (ilk çıktı barbar). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<indeks>`.
 
 ## Bilinen buglar
 
