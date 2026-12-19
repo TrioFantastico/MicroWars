@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { balance, TICK_MS } from '@microwars/shared';
 import { createRng } from './rng.js';
 import { stableHash } from './hash.js';
+import { createBattleEngine } from './battle/engine.js';
+import type { Command, MatchInput, SimFrame } from '@microwars/shared';
 
 describe('rng', () => {
   it('aynı tohum aynı diziyi verir', () => {
@@ -39,6 +41,43 @@ describe('determinizm', () => {
     expect(balance.champions['barbar']?.behavior).toBe('melee');
   });
 
-  // Parça A: aynı MatchInput + komutlar iki kez çalıştırılıp sonuç hash'leri karşılaştırılacak.
-  it.todo("aynı girdi iki çalıştırmada aynı sonuç hash'ini verir");
+  const input: MatchInput = {
+    seed: 7,
+    arenaId: 'acik_ova',
+    players: [
+      {
+        squad: ['barbar', 'okcu', 'dev', 'goblin', 'buyucu'].map((championId) => ({ championId })),
+        placements: [{ slot: 0, x: 10, y: 15, count: 4 }],
+      },
+      {
+        squad: ['dev', 'barbar', 'barbar', 'okcu', 'buyucu'].map((championId, i) => ({
+          championId,
+          level: i === 1 ? 3 : 1,
+        })),
+        placements: [],
+      },
+    ],
+  };
+  const commands: Command[] = [
+    { type: 'ability', tick: 200, team: 0, abilityId: 'meteor', x: 20, y: 8 },
+  ];
+
+  function run() {
+    const engine = createBattleEngine(balance);
+    engine.init(input);
+    const frames: SimFrame[] = [];
+    while (!engine.isFinished()) {
+      const tick = frames.length + 1;
+      frames.push(engine.step(commands.filter((c) => c.tick === tick)));
+    }
+    return { result: engine.result(), frames };
+  }
+
+  it("aynı girdi iki çalıştırmada aynı sonuç hash'ini verir", () => {
+    const a = run();
+    const b = run();
+    expect(stableHash(a.result)).toBe(stableHash(b.result));
+    expect(stableHash(a.frames)).toBe(stableHash(b.frames));
+    expect(a.frames.length).toBe(a.result.endTick);
+  });
 });
