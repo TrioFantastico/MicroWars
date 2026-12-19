@@ -7,7 +7,24 @@ export const Colors = {
   accent: 0xf4e3b2,
   team0: 0x4a90d9,
   team1: 0xd9534a,
+  groundA: 0x4f6b3a,
+  groundB: 0x587542,
+  enemyGround: 0x3e4a3a,
+  neutralBand: 0x8a7f62,
+  tileLine: 0x1b1f2a,
 } as const;
+
+export const TEAM_COLORS = [Colors.team0, Colors.team1] as const;
+
+/** İki rengi t oranında karıştırır (0 = a, 1 = b). */
+export function mixColor(a: number, b: number, t: number): number {
+  const channel = (shift: number) => {
+    const ca = (a >> shift) & 0xff;
+    const cb = (b >> shift) & 0xff;
+    return Math.round(ca + (cb - ca) * t) << shift;
+  };
+  return channel(16) | channel(8) | channel(0);
+}
 
 export const TextColors = {
   primary: '#f4e3b2',

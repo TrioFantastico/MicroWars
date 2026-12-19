@@ -39,6 +39,11 @@ export class Countdown {
     return new Countdown(scene, x, y, Date.now() + seconds * MS_PER_SECOND, onDone);
   }
 
+  /** Metin nesnesi; sahne bunu UI katmanına ekler. */
+  get gameObject(): Phaser.GameObjects.Text {
+    return this.text;
+  }
+
   setEndsAt(endsAt: number): void {
     this.endsAt = endsAt;
     this.tick();

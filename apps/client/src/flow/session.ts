@@ -1,4 +1,4 @@
-import type { ChampionId, MatchPhase, Team } from '@microwars/shared';
+import { balance, type ChampionId, type MatchPhase, type Team } from '@microwars/shared';
 
 /** Menüde seçilen oyun biçimi. Online bağlantı PR 6'da (ServerSource) gelir. */
 export type MatchIntent =
@@ -10,9 +10,20 @@ export interface ClientSession {
   squad: readonly ChampionId[];
   team: Team;
   winner: Team | -1;
+  /** balance.arenas anahtarı; online'da sunucudan gelir. */
+  arenaId: string;
 }
 
-let current: ClientSession = { intent: { kind: 'training' }, squad: [], team: 0, winner: -1 };
+/** Şimdilik tek arena: balance.json'daki ilk arena. */
+const DEFAULT_ARENA_ID = Object.keys(balance.arenas)[0] ?? '';
+
+let current: ClientSession = {
+  intent: { kind: 'training' },
+  squad: [],
+  team: 0,
+  winner: -1,
+  arenaId: DEFAULT_ARENA_ID,
+};
 
 export function getSession(): ClientSession {
   return current;
@@ -24,8 +35,15 @@ export function updateSession(patch: Partial<ClientSession>): ClientSession {
 }
 
 export function resetSession(intent: MatchIntent): ClientSession {
-  current = { intent, squad: [], team: 0, winner: -1 };
+  current = { intent, squad: [], team: 0, winner: -1, arenaId: DEFAULT_ARENA_ID };
   return current;
+}
+
+/** Oturumdaki arenanın balance.json kaydı. */
+export function currentArena() {
+  const arena = balance.arenas[current.arenaId];
+  if (!arena) throw new Error(`bilinmeyen arena: ${current.arenaId}`);
+  return arena;
 }
 
 /** Sahne anahtarları; main.ts'deki sahne listesiyle aynı. */
