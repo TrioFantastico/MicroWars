@@ -8,11 +8,15 @@ Oda kodu ile 1v1 oda yönetimi, aşama döngüsü (bekleme → tanıtım → yer
 
 ```
 prisma/schema.prisma   veritabanı şeması (generated client: src/generated, git'e girmez)
+prisma/migrations/     migration'lar (git'e girer, elle düzenlenmez)
 prisma.config.ts       Prisma 7 ayarı (DATABASE_URL kök .env'den)
 src/
   index.ts             Colyseus Server + WebSocketTransport, oda tanımı
   config.ts            .env yükleme, PORT
   http.ts              Express uçları (/health)
+  db/client.ts         Prisma Client + pg adapter (createDb)
+  db/newPlayer.ts      yeni oyuncu verisi: şampiyonlar + varsayılan köy
+  db/seed.ts           geliştirme verisi (3 oyuncu)
   rooms/MatchRoom.ts   1v1 oda
   rooms/MatchState.ts  oda durumu (Colyseus schema, shared MatchStateShape karşılığı)
 ```
@@ -21,7 +25,8 @@ src/
 
 - Veritabanı: kökte `docker compose up -d` (Postgres 5432, Adminer http://localhost:8080)
 - `pnpm --filter @microwars/server dev` → http://localhost:2567/health
-- `pnpm --filter @microwars/server db:migrate` / `db:generate` / `db:studio`
+- `pnpm --filter @microwars/server db:migrate` / `db:seed` / `db:generate` / `db:studio`
+- Prisma Client `pnpm install` sırasında üretilir (postinstall). Şema değişikliği çektiysen: `db:migrate`.
 - `pnpm --filter @microwars/server test` / `typecheck` / `build` / `start`
 
 ## Sınırlar

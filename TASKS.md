@@ -33,7 +33,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ### C — server
 
-- [ ] Docker + Prisma migrate (Player)
+- [x] Docker + Prisma migrate (Player, OwnedChampion, Village, Match) + seed
 - [ ] Misafir girişi (cihaz kimliği)
 - [ ] Oda kodu ile oda açma/katılma, kadro doğrulama
 - [ ] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
