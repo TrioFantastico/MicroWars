@@ -31,9 +31,9 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 - [x] Sahne akışı: Menü (oda aç / kodla katıl / antrenman), Kadro, Tanıtım, Yerleşim, Savaş, Sonuç (iskelet)
 - [x] İzometrik arena çizimi (2:1, takım parametreli dönüşüm, tanıtım kamerası)
-- [ ] Yerleşim ekranı (kendi yarı alan, slot gruplara bölme, 30 sn sayaç)
-- [ ] Sahte SimFrame verisiyle savaş oynatma (ara değerleme ile 10 Hz → akıcı çizim)
-- [ ] Colyseus istemci bağlantısı
+- [x] Yerleşim ekranı (kendi yarı alan, slot gruplara bölme, 30 sn sayaç)
+- [ ] Savaş oynatma + LocalSimSource (createBattleEngine, ara değerleme ile 10 Hz → akıcı çizim) — PR 4
+- [ ] Colyseus istemci bağlantısı — PR 5
 
 ### C — server
 
@@ -59,9 +59,9 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 ### B — client
 
 - [ ] Baskın sahnesi (yerel sim), slot bırakma, sancak, geri çekilme
-- [ ] Meteor hedefleme ve efekti
+- [ ] Meteor hedefleme ve efekti — PR 6
 - [ ] Geçiş ekranı
-- [ ] Gerçek sprite'lar (atlas yükleme, 5 yön + aynalama, takım rengi maskesi)
+- [ ] Gerçek sprite'lar — PR 7 asset yükleyici (atlas yükleme, 5 yön + aynalama, takım rengi maskesi)
 
 ### C — server
 

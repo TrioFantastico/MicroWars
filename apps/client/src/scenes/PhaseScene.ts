@@ -3,13 +3,19 @@ import { currentArena, getSession, type SceneKey } from '../flow/session';
 import { ArenaView } from '../iso/ArenaView';
 import { Button } from '../ui/Button';
 import { Countdown } from '../ui/Countdown';
+import { MS_PER_SECOND } from '../flow/time';
 import { addLabel, addTitle } from '../ui/text';
+import { Colors } from '../ui/theme';
 
 /** UI yerleşimi: üst 64 px başlık/sayaç, alt 144 px bilgi ve butonlar (arena y 64-576). */
 const TOP_BAR_Y = 32;
 const INFO_Y = 600;
 const NOTE_Y = 624;
 const BUTTON_Y = 672;
+/** Arenanın üst ve alt şeritleri (px); yazıların okunması için yarı saydam koyu zemin. */
+export const TOP_BAR_HEIGHT = 64;
+export const BOTTOM_BAR_HEIGHT = 144;
+const BAR_ALPHA = 0.85;
 
 /**
  * Süreli aşama sahnelerinin ortak iskeleti: arena, başlık, geri sayım, "İleri".
@@ -37,34 +43,47 @@ export abstract class PhaseScene extends Phaser.Scene {
     this.arenaView = new ArenaView(this, currentArena(), session.team);
 
     this.ui = this.add.container(0, 0);
-    this.countdown = Countdown.fromSeconds(
-      this,
-      width - 80,
-      TOP_BAR_Y,
-      this.durationSeconds(),
-      () => this.leave(),
-    );
+    // Şeritler önce eklenir: container çocukları ekleme sırasıyla çizilir, yazılar üstte kalır.
     this.ui.add([
-      addTitle(this, this.heading, TOP_BAR_Y),
-      this.countdown.gameObject,
-      addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.join(', ')}`),
-      new Button(this, width / 2, BUTTON_Y, 'İleri', () => this.leave()),
+      this.add.rectangle(0, 0, width, TOP_BAR_HEIGHT, Colors.background, BAR_ALPHA).setOrigin(0),
+      this.add
+        .rectangle(
+          0,
+          height - BOTTOM_BAR_HEIGHT,
+          width,
+          BOTTOM_BAR_HEIGHT,
+          Colors.background,
+          BAR_ALPHA,
+        )
+        .setOrigin(0),
     ]);
-    if (session.intent.kind !== 'training') {
-      this.ui.add(
-        addLabel(
-          this,
-          width / 2,
-          NOTE_Y,
-          'Online bağlantı henüz yok (PR 6); yerel akış oynatılıyor.',
-        ),
-      );
-    }
+    const endsAt =
+      session.intent.kind !== 'training' && session.phaseEndsAt !== undefined
+        ? session.phaseEndsAt
+        : Date.now() + this.durationSeconds() * MS_PER_SECOND;
+    this.countdown = new Countdown(this, width - 80, TOP_BAR_Y, endsAt, () => this.leave());
+    this.ui.add([addTitle(this, this.heading, TOP_BAR_Y), this.countdown.gameObject]);
+    this.buildBottomBar();
 
     this.uiCamera = this.cameras.add(0, 0, width, height);
     this.cameras.main.ignore(this.ui);
     this.uiCamera.ignore(this.arenaView);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.countdown?.stop());
+  }
+
+  /** Alt şerit içeriği: varsayılan kadro bilgisi ve "İleri". Yerleşim kendi çubuğunu kurar. */
+  protected buildBottomBar(): void {
+    const { width } = this.scale;
+    const session = getSession();
+    this.ui.add([
+      addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.join(', ')}`),
+      new Button(this, width / 2, BUTTON_Y, 'İleri', () => this.leave()),
+    ]);
+    if (session.intent.kind !== 'training') {
+      this.ui.add(
+        addLabel(this, width / 2, NOTE_Y, 'Online bağlantı henüz yok; yerel akış oynatılıyor.'),
+      );
+    }
   }
 
   protected leave(): void {

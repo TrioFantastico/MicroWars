@@ -12,6 +12,8 @@ export const Colors = {
   enemyGround: 0x3e4a3a,
   neutralBand: 0x8a7f62,
   tileLine: 0x1b1f2a,
+  dropValid: 0x5cd65c,
+  dropInvalid: 0xe05050,
 } as const;
 
 export const TEAM_COLORS = [Colors.team0, Colors.team1] as const;
@@ -39,6 +41,7 @@ export const FontSize = {
   heading: '36px',
   body: '24px',
   small: '18px',
+  tiny: '14px',
 } as const;
 
 /** Dokunmatik için en küçük rahat dokunma alanı (px). */

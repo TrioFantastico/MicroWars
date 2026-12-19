@@ -26,12 +26,10 @@ export class IntroScene extends PhaseScene {
   override create(): void {
     super.create();
     this.ui.add(
-      addLabel(
-        this,
-        HINT_X,
-        HINT_Y,
-        'Alttaki vurgulu alan senin yarın, üstteki rakibin.',
-      ).setOrigin(0, 0.5),
+      addLabel(this, HINT_X, HINT_Y, 'Sol alttaki alan senin, sağ üstteki rakibin.').setOrigin(
+        0,
+        0.5,
+      ),
     );
     this.playCameraTour();
   }
@@ -56,19 +54,6 @@ export class IntroScene extends PhaseScene {
   }
 }
 
-export class PlacementScene extends PhaseScene {
-  protected readonly heading = 'Yerleşim';
-  protected readonly next = SceneKey.Battle;
-
-  constructor() {
-    super(SceneKey.Placement);
-  }
-
-  protected durationSeconds(): number {
-    return balance.timings.placementSeconds;
-  }
-}
-
 export class BattleScene extends PhaseScene {
   protected readonly heading = 'Meydan Savaşı';
   protected readonly next = SceneKey.Result;
@@ -82,7 +67,7 @@ export class BattleScene extends PhaseScene {
   }
 
   protected override beforeLeave(): void {
-    // Kazananı sim/sunucu belirler (PR 4-6). Şimdilik sonuç ekranı için yer tutucu.
+    // Kazananı sim/sunucu belirler. Şimdilik sonuç ekranı için yer tutucu.
     updateSession({ winner: getSession().team });
   }
 }

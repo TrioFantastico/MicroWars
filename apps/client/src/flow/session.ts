@@ -1,4 +1,10 @@
-import { balance, type ChampionId, type MatchPhase, type Team } from '@microwars/shared';
+import {
+  balance,
+  type ChampionId,
+  type MatchPhase,
+  type Placement,
+  type Team,
+} from '@microwars/shared';
 
 /** Menüde seçilen oyun biçimi. Online bağlantı PR 6'da (ServerSource) gelir. */
 export type MatchIntent =
@@ -12,18 +18,42 @@ export interface ClientSession {
   winner: Team | -1;
   /** balance.arenas anahtarı; online'da sunucudan gelir. */
   arenaId: string;
+  /** Rakibin kadrosu (yalnızca slotlar; dizilimi gizli). Online'da sunucudan gelir. */
+  opponentSquad: readonly ChampionId[];
+  /** Oyuncunun kendi yerleşimi (dünya koordinatı); kalanlar varsayılan sıraya konur. */
+  placements: readonly Placement[];
+  /** Online'da sunucunun aşama bitiş zamanı (epoch ms); yoksa sayaç yereldir. */
+  phaseEndsAt?: number;
 }
 
 /** Şimdilik tek arena: balance.json'daki ilk arena. */
 const DEFAULT_ARENA_ID = Object.keys(balance.arenas)[0] ?? '';
 
-let current: ClientSession = {
-  intent: { kind: 'training' },
-  squad: [],
-  team: 0,
-  winner: -1,
-  arenaId: DEFAULT_ARENA_ID,
-};
+/** Antrenman rakibinin kadrosu: balance.json'daki ilk slotCount şampiyon. */
+export const TRAINING_OPPONENT_SQUAD: readonly ChampionId[] = Object.keys(balance.champions).slice(
+  0,
+  balance.squad.slotCount,
+);
+
+/** Yalnızca geliştirme modunda `?team=1` ile takım 1 görünümü denenir. */
+function initialTeam(): Team {
+  if (!import.meta.env.DEV || typeof location === 'undefined') return 0;
+  return new URLSearchParams(location.search).get('team') === '1' ? 1 : 0;
+}
+
+function freshSession(intent: MatchIntent): ClientSession {
+  return {
+    intent,
+    squad: [],
+    team: initialTeam(),
+    winner: -1,
+    arenaId: DEFAULT_ARENA_ID,
+    opponentSquad: TRAINING_OPPONENT_SQUAD,
+    placements: [],
+  };
+}
+
+let current: ClientSession = freshSession({ kind: 'training' });
 
 export function getSession(): ClientSession {
   return current;
@@ -35,7 +65,7 @@ export function updateSession(patch: Partial<ClientSession>): ClientSession {
 }
 
 export function resetSession(intent: MatchIntent): ClientSession {
-  current = { intent, squad: [], team: 0, winner: -1, arenaId: DEFAULT_ARENA_ID };
+  current = freshSession(intent);
   return current;
 }
 
