@@ -1,21 +1,92 @@
 import Phaser from 'phaser';
-import { getSession, SceneKey } from '../flow/session';
+import type { SlotSurvivors } from '@microwars/shared';
+import { endReasonText } from '../battle/resultText';
+import { getSession, resetSession, SceneKey } from '../flow/session';
 import { Button } from '../ui/Button';
+import { SIDE_COLORS, type Side } from '../ui/side';
 import { addLabel, addTitle } from '../ui/text';
+import { FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 
+/** Yerleşim (px). */
+const OUTCOME_Y = 150;
+const REASON_Y = 210;
+const COLUMN_DX = 240;
+const COLUMN_HEAD_Y = 280;
+const ROW_Y = 320;
+const ROW_GAP = 36;
+const BUTTON_Y = 640;
+const BUTTON_DX = 160;
+const BUTTON_WIDTH = 260;
+
+const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+
+/** Savaş sonucu: kazanan, bitiş nedeni ve iki tarafın slot başına sağ kalanları (sim'den). */
 export class ResultScene extends Phaser.Scene {
   constructor() {
     super(SceneKey.Result);
   }
 
   create(): void {
-    const { width, height } = this.scale;
-    const { winner, team } = getSession();
-    const text = winner === -1 ? 'Sonuç bekleniyor' : winner === team ? 'Zafer!' : 'Yenilgi';
+    const { width } = this.scale;
+    const session = getSession();
+    const result = session.battleResult;
 
-    addTitle(this, 'Sonuç');
-    addTitle(this, text, height / 2 - 40);
-    addLabel(this, width / 2, height / 2 + 20, '(yer tutucu: gerçek sonuç sim/sunucudan gelecek)');
-    new Button(this, width / 2, height - 120, 'Menüye Dön', () => this.scene.start(SceneKey.Menu));
+    addTitle(this, 'Sonuç', 64);
+    if (!result) {
+      addTitle(this, 'Sonuç bekleniyor', OUTCOME_Y);
+    } else {
+      const won = result.winner === session.team;
+      addTitle(this, won ? 'Zafer!' : 'Yenilgi', OUTCOME_Y);
+      addLabel(this, width / 2, REASON_Y, endReasonText(result.reason, won), TextColors.primary);
+      const enemy = session.team === 0 ? 1 : 0;
+      this.addColumn(width / 2 - COLUMN_DX, 'own', result.slots[session.team]);
+      this.addColumn(width / 2 + COLUMN_DX, 'enemy', result.slots[enemy]);
+    }
+
+    new Button(
+      this,
+      width / 2 - BUTTON_DX,
+      BUTTON_Y,
+      'Tekrar Oyna',
+      () => {
+        resetSession(session.intent);
+        this.scene.start(SceneKey.Squad);
+      },
+      { width: BUTTON_WIDTH },
+    );
+    new Button(
+      this,
+      width / 2 + BUTTON_DX,
+      BUTTON_Y,
+      'Menü',
+      () => this.scene.start(SceneKey.Menu),
+      { width: BUTTON_WIDTH },
+    );
+  }
+
+  private addColumn(x: number, side: Side, slots: readonly SlotSurvivors[]): void {
+    const style = (color: string) => ({
+      fontFamily: FONT_FAMILY,
+      fontSize: FontSize.body,
+      color,
+    });
+    this.add
+      .text(
+        x,
+        COLUMN_HEAD_Y,
+        side === 'own' ? 'Sen' : 'Rakip',
+        style(toCss(SIDE_COLORS[side].unit)),
+      )
+      .setOrigin(0.5);
+    slots.forEach((s, i) => {
+      this.add
+        .text(
+          x,
+          ROW_Y + i * ROW_GAP,
+          `${s.championId}: ${s.survivors.length} / ${s.startCount}`,
+          style(TextColors.primary),
+        )
+        .setOrigin(0.5);
+    });
   }
 }

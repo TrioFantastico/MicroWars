@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { MenuScene } from './scenes/MenuScene';
-import { BattleScene, IntroScene } from './scenes/phases';
+import { BattleScene } from './scenes/BattleScene';
+import { IntroScene } from './scenes/phases';
 import { PlacementScene } from './scenes/PlacementScene';
 import { ResultScene } from './scenes/ResultScene';
 import { SquadScene } from './scenes/SquadScene';

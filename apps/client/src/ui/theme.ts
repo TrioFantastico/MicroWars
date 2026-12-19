@@ -15,6 +15,8 @@ export const Colors = {
   tileLine: 0x1b1f2a,
   dropValid: 0x5cd65c,
   dropInvalid: 0xe05050,
+  flash: 0xffffff,
+  hpBack: 0x111111,
 } as const;
 
 /** İki rengi t oranında karıştırır (0 = a, 1 = b). */
