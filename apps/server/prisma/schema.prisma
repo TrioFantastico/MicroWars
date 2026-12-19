@@ -1,8 +1,9 @@
-// Prisma şeması. Misafir girişi, köy ve maç kayıtları Blok 1-2'de eklenecek (parça C).
+// Prisma şeması. Oyun değerleri burada değil, balance.json'dadır.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
 }
 
 datasource db {
@@ -13,8 +14,54 @@ model Player {
   id        String   @id @default(uuid())
   /// Misafir girişi: cihaz kimliği.
   deviceId  String   @unique
+  name      String
   gold      Int      @default(0)
   wood      Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  champions      OwnedChampion[]
+  village        Village?
+  matchesAsTeam0 Match[]         @relation("team0")
+  matchesAsTeam1 Match[]         @relation("team1")
+}
+
+model OwnedChampion {
+  playerId   String
+  /// balance.champions anahtarı.
+  championId String
+  level      Int    @default(1)
+  player     Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, championId])
+}
+
+model Village {
+  playerId  String   @id
+  /// Sabit binalar (VillageStructure[]); oyuncu taşıyamaz.
+  buildings Json
+  /// Savunma yerleşimi, seviyeleriyle (VillageStructure[]).
+  defenses  Json
+  updatedAt DateTime @updatedAt
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+}
+
+model Match {
+  id         String   @id @default(uuid())
+  /// Sim tohumu; Int'e sığması için 31 bit üretilir.
+  seed       Int
+  /// Odayı açan oyuncu.
+  player0Id  String
+  /// Katılan oyuncu.
+  player1Id  String
+  /// Kazanan takım: 0 veya 1.
+  winnerTeam Int
+  /// Savaş sonucu (shared BattleResult).
+  result     Json
+  createdAt  DateTime @default(now())
+  player0    Player   @relation("team0", fields: [player0Id], references: [id])
+  player1    Player   @relation("team1", fields: [player1Id], references: [id])
+
+  @@index([player0Id])
+  @@index([player1Id])
 }
