@@ -416,7 +416,10 @@ export class PlacementScene extends PhaseScene {
   private addGroupView(pos: Vec2, slot: SlotIndex, count: number, alpha: number): void {
     const session = getSession();
     const s = this.arenaView.toScreen(pos);
-    const { rx, ry } = groupScreenRadii(groupWorldRadius(count, balance.battle.unitRadius));
+    const { rx, ry } = groupScreenRadii(
+      groupWorldRadius(count, balance.battle.unitRadius),
+      this.arenaView.iso,
+    );
     const shape = this.add.graphics();
     shape.fillStyle(SIDE_COLORS.own.unit, alpha);
     shape.fillEllipse(s.x, s.y, rx * 2, ry * 2);
@@ -446,7 +449,10 @@ export class PlacementScene extends PhaseScene {
         : (this.draft.groups.find((g) => g.id === drag.id)?.count ?? 1);
     const world = this.toWorld(p);
     const valid = canDropAt(this.draft, world);
-    const { rx, ry } = groupScreenRadii(groupWorldRadius(count, balance.battle.unitRadius));
+    const { rx, ry } = groupScreenRadii(
+      groupWorldRadius(count, balance.battle.unitRadius),
+      this.arenaView.iso,
+    );
     this.ghost.clear();
     this.ghost.fillStyle(valid ? Colors.dropValid : Colors.dropInvalid, GHOST_ALPHA);
     this.ghost.fillEllipse(p.x, p.y, rx * 2, ry * 2);
@@ -455,7 +461,7 @@ export class PlacementScene extends PhaseScene {
   // ---- Yardımcılar ----
 
   private toWorld(p: Vec2): Vec2 {
-    return screenToWorld(p, getSession().team, currentArena());
+    return screenToWorld(p, getSession().team, currentArena(), this.arenaView.iso);
   }
 
   private cardCenterX(slot: SlotIndex): number {
@@ -485,7 +491,10 @@ export class PlacementScene extends PhaseScene {
     let best: { id: number; y: number } | null = null;
     for (const g of this.draft.groups) {
       const s = this.arenaView.toScreen(g);
-      const { rx, ry } = groupScreenRadii(groupWorldRadius(g.count, balance.battle.unitRadius));
+      const { rx, ry } = groupScreenRadii(
+        groupWorldRadius(g.count, balance.battle.unitRadius),
+        this.arenaView.iso,
+      );
       const hx = Math.max(rx, MIN_TOUCH / 2);
       const hy = Math.max(ry, MIN_TOUCH / 4);
       const inside = ((p.x - s.x) / hx) ** 2 + ((p.y - s.y) / hy) ** 2 <= 1;

@@ -3,7 +3,7 @@ import type { Team, Vec2 } from '@microwars/shared';
 import { SIDE_COLORS } from '../ui/side';
 import { Colors, mixColor } from '../ui/theme';
 import { depthFromScreenY, DepthLayer } from './depth';
-import { worldToScreen } from './projection';
+import { isoForArena, worldToScreen, type IsoConfig } from './projection';
 import { zoneOf, type ArenaZones, type Zone } from './zones';
 
 /** Görsel oranlar (oyun değeri değil). */
@@ -20,6 +20,8 @@ const TILE_LINE_ALPHA = 0.25;
  */
 export class ArenaView extends Phaser.GameObjects.Container {
   private readonly ground: Phaser.GameObjects.Graphics;
+  /** Arena ölçüsünden hesaplanan izdüşüm; birim ve grup boyutları da bunu kullanır. */
+  readonly iso: IsoConfig;
 
   constructor(
     scene: Phaser.Scene,
@@ -27,6 +29,7 @@ export class ArenaView extends Phaser.GameObjects.Container {
     readonly team: Team,
   ) {
     super(scene, 0, 0);
+    this.iso = isoForArena(arena);
     this.ground = scene.add.graphics();
     this.add(this.ground);
     this.setDepth(depthFromScreenY(0, DepthLayer.ground));
@@ -36,7 +39,7 @@ export class ArenaView extends Phaser.GameObjects.Container {
 
   /** Mantıksal nokta → ekran (bu oyuncunun bakışıyla). */
   toScreen(p: Vec2): Vec2 {
-    return worldToScreen(p, this.team, this.arena);
+    return worldToScreen(p, this.team, this.arena, this.iso);
   }
 
   /** Bölgenin ekrandaki orta noktası (kamera odakları için). */
