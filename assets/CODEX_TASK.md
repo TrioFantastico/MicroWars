@@ -50,7 +50,7 @@ Model ve animasyon Python koduyla kurulur; bu görevde `.blend` dosyası gerekme
 
 - Blender 1 birim = oyun 1 birim. Karakter orijinde, ayakları z = 0'da durur.
 - Doğrulama: oyun ekseni x+ ekranda (+16, +8) px, y+ ise (−16, +8) px. Oyunun y ekseni aşağı, Blender'ınki yukarı bakar: oyun (x, y) = Blender (x, −y).
-- Büyük karakterler (ör. dev) için modül `FRAME_SIZE = 96` verebilir; px / birim oranı değişmez, zemin noktası (kare / 2, kare × 0.75) olur.
+- Büyük karakterler (ör. dev) için modül `FRAME_SIZE = 96` verebilir; px / birim oranı değişmez, zemin noktası (kare / 2, kare × 0.75) olur (96 px'te (48, 72)). Bir şampiyonun tüm kareleri aynı boyuttadır ve ayak noktası hepsinde aynı pikseldedir.
 
 ## Yönler
 
@@ -64,7 +64,13 @@ Yönler **ekrana göredir**. Model varsayılan olarak Blender'da −Y'ye bakar; 
 | KD  | sağ üst          | 180°     |
 | K   | yukarı           | 225°     |
 
-GB, B ve KB üretilmez; istemci sırasıyla GD, D ve KD'yi yatay aynalar.
+Kalan 3 yön **üretilmez**; istemci aynı kareyi `flipX` ile çizer:
+
+| Yön | Ekranda bakış | Kaynak kare  |
+| --- | ------------- | ------------ |
+| GB  | sol alt       | GD + `flipX` |
+| B   | sol           | D + `flipX`  |
+| KB  | sol üst       | KD + `flipX` |
 
 ## Animasyonlar
 
@@ -81,14 +87,14 @@ GB, B ve KB üretilmez; istemci sırasıyla GD, D ve KD'yi yatay aynalar.
 
 ## Kare adları ve atlas
 
-Kare adı: `<animasyon>_<yön>_<indeks>`; indeks 0'dan başlar, sıfırla doldurulmaz. Örnek: `walk_GD_0` … `walk_GD_5`. Toplam 22 × 5 = **110 kare**.
+Kare adı: `<animasyon>_<yön>_<NN>`; `NN` 00'dan başlar ve her zaman 2 hanelidir. Örnek: `walk_GD_00` … `walk_GD_05`. Toplam 22 × 5 = **110 kare**.
 
 Yerleşim: satır = yön (G, GD, D, KD, K), sütun = idle, walk, attack, death kareleri sırayla. 64 px karede sheet 1408×320 px. Kırpma, döndürme ve boşluk yok.
 
 ```json
 {
   "frames": {
-    "idle_G_0": {
+    "idle_G_00": {
       "frame": { "x": 0, "y": 0, "w": 64, "h": 64 },
       "rotated": false,
       "trimmed": false,
@@ -124,7 +130,7 @@ this.load.atlas(
   'assets/champions/barbar/barbar_mask.png',
   'assets/champions/barbar/barbar.json',
 );
-this.anims.generateFrameNames('barbar', { prefix: 'walk_GD_', start: 0, end: 5 });
+this.anims.generateFrameNames('barbar', { prefix: 'walk_GD_', start: 0, end: 5, zeroPad: 2 });
 ```
 
 ## Takım rengi maskesi
