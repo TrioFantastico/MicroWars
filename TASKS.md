@@ -23,6 +23,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Zafer: yok etme, süre dolunca can oranı, ilk hasar
 - [x] Determinizm testi (aynı girdi → aynı hash)
 - [x] CLI (fixture çalıştırma + özet)
+- [x] Eşzamanlı tick (karar → hasar → ölüm) + simetri testi, CLI --balance
 - [ ] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor, barbar pasifi
 
 ### B — client

@@ -2,20 +2,21 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — CLI
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — eşzamanlı tick
 
 ## Bitenler
 
 - Kurulum: paket iskeleti, mulberry32 RNG, stableHash, determinizm lint kuralları.
 - Meydan motoru `createBattleEngine(balance)` (`src/battle/engine.ts`), `BattleEngine` arayüzünü uygular:
   - `src/battle/units.ts`: MatchInput → id sıralı birimler (oyuncu yerleşimi + `defaultPlacements`, `applyLevel`). Gruptaki askerler 2·unitRadius aralıklı ızgaraya açılır.
-  - Tick sırası: yetenek komutları → zamanı gelen meteorlar → birimler id sırasıyla (hedef, hareket/saldırı) → ayrışma → arena sınırı → zafer → SimFrame.
+  - Eşzamanlı tick: yetenek komutları → tick başı görüntüsü → (görüntüden) meteor isabetleri, birim kararları (hedef, hareket/saldırı), ayrışma → arena sınırı → tüm hasarlar birlikte → ölümler en sonda → zafer → SimFrame. İşleme sırası sonucu etkilemez.
   - Davranış `behavior` alanından: melee/ranged/tank/raider tek hedef, aoe `splashRadius` alanı. Barbar pasifi `lowHpAttackSpeed` trait'inden.
   - Meteor: takım başına `charges` hak, `delay` sonra `radius` içindeki düşmanlara `damage`.
   - Zafer: yok etme → can oranı toplamı → ilk hasar.
 - Determinizm testi: aynı MatchInput + komutlar iki kez → aynı sonuç ve frame hash'i.
+- Simetri testi (`src/battle/engine.test.ts`): y ekseninde aynalı ayna maç (elle ve varsayılan yerleşim) her tick iki takımda aynı sağ kalan sayısını verir.
 - `runBattle(balance, input, commands)` (`src/battle/run.ts`): savaşı baştan sona çalıştırır (CLI ve testler kullanır).
-- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç).
+- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -24,7 +25,7 @@
 ## Sıradaki 3 iş
 
 1. Hiç hasar verilmemişse kazananı tohumlu RNG ile seç (deterministik yazı tura) + testi (`feat/sim-testler`).
-2. Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hak + dost ateşi yok), barbar pasifi (`feat/sim-testler`).
+2. Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hak + dost ateşi yok + arena dışı komut hak tüketmez), barbar pasifi (`feat/sim-testler`).
 3. Geçiş (`TransitionFn`): %30 iyileşme, ölenlerin %25'i %40 canla döner (`feat/sim-gecis`).
 
 ## Bilinen buglar
@@ -37,6 +38,7 @@
 - `pnpm --filter @microwars/sim typecheck`
 - Lint: kökte `pnpm lint`
 - Örnek maç: `pnpm --filter @microwars/sim run sim fixtures/ayna.json`
+- Denge denemesi: `pnpm --filter @microwars/sim run sim fixtures/ayna.json --balance <dosya>.json` (zod ile doğrulanır, balance.json değişmez).
 
 ## Verilmiş kararlar ve nedenleri
 
@@ -54,5 +56,11 @@
 - Tick teyidi: ilk `step()` tick 1'i işler; bir komut, tick'i `frame.tick`'e eşit olan adımın başında uygulanır (ilk adımda uygulanan komutun tick'i 1). `runBattle` da komutları bu kurala göre dağıtır.
 - CLI `cli/` altında (src dışında, `node:fs` kullanır), `tsx --conditions=source` ile çalışır; `cli/tsconfig.json` node tipleriyle ayrı typecheck edilir. Savaş bittikten sonraya düşen komutlar için uyarı yazar.
 - İki takım aynı tick'te tükenirse süre dolmuş gibi karar verilir (oranlar 0 = eşit → ilk hasar). Hiç hasar verilmemişse (pratikte olmaz) takım 0 kazanır.
+- (2026-12-20, kullanıcı kararı) Eşzamanlı tick: kararlar tick başı görüntüsünden, hasarlar birlikte, ölümler en sonda. Neden: id sırasına göre işleme ayna maçta küçük id'li takıma avantaj veriyordu. Bu tick'te ölen birim de o tick'in saldırısını yapar.
+- Aynı tick'te iki takım ilk hasarı birlikte verirse `firstDamageTeam` hasar listesindeki ilk isabetin takımıdır (meteor önce, sonra id sırası → pratikte takım 0). Ayna maç bu yüzden `firstDamage` ile takım 0'a gidiyor.
+- `EPSILON` (1e-9) yalnızca kayan nokta toleransıdır: menzil sınırı ve eşit mesafe karşılaştırmasında aynalı konumların yuvarlama farkı sonucu bozmasın diye.
+- Takım 1'in grup ızgarası y'de ters açılır (ilk sıra altta); aynalı kadrolar id sırasında da aynalı olur.
+- (2026-12-20, kullanıcı kararı) Arena (0..width, 0..height) dışına hedeflenen yetenek komutu yok sayılır ve hak tüketmez. Arena içinde yarı alan kısıtı yok.
+- (2026-12-20, kullanıcı kararı) Meteor dengesi: hasar 75, yarıçap 2.0 (balance.json + PROJECT.md).
 - Baskına özel trait'ler (prioritizeDefenses, resourceDamage, resourceApproachSpeed) meydanda etkisizdir.
 - Oyuncu yerleşiminde slot kapasitesini aşan sayı kırpılır, geçersiz slot yok sayılır (asıl doğrulama sunucuda).
