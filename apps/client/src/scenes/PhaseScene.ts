@@ -3,6 +3,7 @@ import { currentArena, getSession, type SceneKey } from '../flow/session';
 import { ArenaView } from '../iso/ArenaView';
 import { Button } from '../ui/Button';
 import { Countdown } from '../ui/Countdown';
+import { MS_PER_SECOND } from '../flow/time';
 import { addLabel, addTitle } from '../ui/text';
 import { Colors } from '../ui/theme';
 
@@ -56,16 +57,25 @@ export abstract class PhaseScene extends Phaser.Scene {
         )
         .setOrigin(0),
     ]);
-    this.countdown = Countdown.fromSeconds(
-      this,
-      width - 80,
-      TOP_BAR_Y,
-      this.durationSeconds(),
-      () => this.leave(),
-    );
+    const endsAt =
+      session.intent.kind !== 'training' && session.phaseEndsAt !== undefined
+        ? session.phaseEndsAt
+        : Date.now() + this.durationSeconds() * MS_PER_SECOND;
+    this.countdown = new Countdown(this, width - 80, TOP_BAR_Y, endsAt, () => this.leave());
+    this.ui.add([addTitle(this, this.heading, TOP_BAR_Y), this.countdown.gameObject]);
+    this.buildBottomBar();
+
+    this.uiCamera = this.cameras.add(0, 0, width, height);
+    this.cameras.main.ignore(this.ui);
+    this.uiCamera.ignore(this.arenaView);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.countdown?.stop());
+  }
+
+  /** Alt şerit içeriği: varsayılan kadro bilgisi ve "İleri". Yerleşim kendi çubuğunu kurar. */
+  protected buildBottomBar(): void {
+    const { width } = this.scale;
+    const session = getSession();
     this.ui.add([
-      addTitle(this, this.heading, TOP_BAR_Y),
-      this.countdown.gameObject,
       addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.join(', ')}`),
       new Button(this, width / 2, BUTTON_Y, 'İleri', () => this.leave()),
     ]);
@@ -74,11 +84,6 @@ export abstract class PhaseScene extends Phaser.Scene {
         addLabel(this, width / 2, NOTE_Y, 'Online bağlantı henüz yok; yerel akış oynatılıyor.'),
       );
     }
-
-    this.uiCamera = this.cameras.add(0, 0, width, height);
-    this.cameras.main.ignore(this.ui);
-    this.uiCamera.ignore(this.arenaView);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.countdown?.stop());
   }
 
   protected leave(): void {

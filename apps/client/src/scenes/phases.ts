@@ -54,19 +54,6 @@ export class IntroScene extends PhaseScene {
   }
 }
 
-export class PlacementScene extends PhaseScene {
-  protected readonly heading = 'Yerleşim';
-  protected readonly next = SceneKey.Battle;
-
-  constructor() {
-    super(SceneKey.Placement);
-  }
-
-  protected durationSeconds(): number {
-    return balance.timings.placementSeconds;
-  }
-}
-
 export class BattleScene extends PhaseScene {
   protected readonly heading = 'Meydan Savaşı';
   protected readonly next = SceneKey.Result;

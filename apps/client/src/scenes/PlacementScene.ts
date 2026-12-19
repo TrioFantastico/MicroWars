@@ -1,0 +1,459 @@
+import Phaser from 'phaser';
+import { balance, defaultPlacements, type SlotIndex, type Vec2 } from '@microwars/shared';
+import { currentArena, getSession, SceneKey, updateSession } from '../flow/session';
+import { depthFromScreenY, DepthLayer } from '../iso/depth';
+import { screenToWorld } from '../iso/projection';
+import {
+  addGroup,
+  canDropAt,
+  canUndo,
+  clampSplit,
+  createDraft,
+  halfOf,
+  moveGroup,
+  remaining,
+  toPlacements,
+  undo,
+  withdrawGroup,
+  type PlacementDraft,
+} from '../placement/draft';
+import { groupScreenRadii, groupWorldRadius } from '../placement/groupShape';
+import { Button } from '../ui/Button';
+import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TEAM_COLORS, TextColors } from '../ui/theme';
+import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
+
+/** Girdi eşikleri (oyun değeri değil). */
+const LONG_PRESS_MS = 350;
+const DRAG_THRESHOLD_PX = 10;
+
+/** Alt çubuk yerleşimi (px). */
+const CARD = { width: 160, height: 112, gap: 16, left: 40, y: 648 } as const;
+const ACTION_BUTTON_WIDTH = 150;
+const UNDO_X = 1000;
+const READY_X = 1170;
+const CARD_NAME_DY = -30;
+const CARD_COUNT_DY = 2;
+const CARD_SPLIT_DY = 34;
+
+/** Bölme paneli: seçili kartın üstünde. */
+const SPLIT = { width: 340, height: 72, gapAboveBar: 48, step: 72 } as const;
+const SPLIT_BUTTON = 64;
+const SPLIT_HALF_WIDTH = 110;
+
+/** Rakip slotları: üst sol. */
+const OPPONENT = { left: 16, y: 32, width: 68, height: 48, gap: 6 } as const;
+
+/** Görsel saydamlıklar. */
+const DEFAULT_ALPHA = 0.35;
+const GHOST_ALPHA = 0.55;
+const DRAGGED_ALPHA = 0.25;
+const GROUP_STROKE_ALPHA = 0.9;
+const CARD_EMPTY_ALPHA = 0.5;
+const LABEL_GAP = 4;
+
+type Press =
+  | { kind: 'card'; slot: SlotIndex; start: Vec2; timer: Phaser.Time.TimerEvent }
+  | { kind: 'group'; id: number; start: Vec2 };
+type Drag = { kind: 'new'; slot: SlotIndex; count: number } | { kind: 'move'; id: number };
+
+interface CardView {
+  bg: Phaser.GameObjects.Rectangle;
+  count: Phaser.GameObjects.Text;
+  split: Phaser.GameObjects.Text;
+}
+
+/**
+ * Yerleşim: alt çubuktaki slot kartlarından arenaya sürükle-bırak, basılı tutarak böl,
+ * yerleşmiş grubu taşı veya alt çubuğa bırakıp geri çek, Geri Al, Hazır.
+ * Kurallar saf taslakta (placement/draft); bu sahne yalnızca girdi ve çizim yapar.
+ */
+export class PlacementScene extends PhaseScene {
+  protected readonly heading = 'Yerleşim';
+  protected readonly next = SceneKey.Battle;
+
+  private draft!: PlacementDraft;
+  private cards: CardView[] = [];
+  private undoButton!: Button;
+  private splitPanel!: Phaser.GameObjects.Container;
+  private splitLabel!: Phaser.GameObjects.Text;
+  private split: { slot: SlotIndex; count: number } | null = null;
+  private press: Press | null = null;
+  private drag: Drag | null = null;
+  private ghost!: Phaser.GameObjects.Graphics;
+  /** Her yenilemede yeniden kurulan arena nesneleri (gruplar ve varsayılan önizleme). */
+  private groupObjects: Phaser.GameObjects.GameObject[] = [];
+  private locked = false;
+
+  constructor() {
+    super(SceneKey.Placement);
+  }
+
+  protected durationSeconds(): number {
+    return balance.timings.placementSeconds;
+  }
+
+  override create(): void {
+    const session = getSession();
+    this.locked = false;
+    this.split = null;
+    this.press = null;
+    this.drag = null;
+    this.cards = [];
+    this.groupObjects = [];
+    this.draft = createDraft(
+      session.squad.map((id) => balance.champions[id]?.capacity ?? 0),
+      session.team,
+      currentArena(),
+    );
+    super.create();
+
+    this.ghost = this.add.graphics().setDepth(depthFromScreenY(0, DepthLayer.effect));
+    this.arenaView.add(this.ghost);
+    this.buildOpponentSlots();
+    this.buildSplitPanel();
+
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP, this.onUp, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
+      this.input.off(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
+      this.input.off(Phaser.Input.Events.POINTER_UP, this.onUp, this);
+      this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
+    });
+    this.refresh();
+  }
+
+  /** Alt çubuk: 5 slot kartı, sağda Geri Al ve Hazır. İleri yok. */
+  protected override buildBottomBar(): void {
+    const session = getSession();
+    session.squad.forEach((championId, slot) => {
+      const x = this.cardCenterX(slot);
+      const bg = this.add
+        .rectangle(x, CARD.y, CARD.width, CARD.height, Colors.panel)
+        .setStrokeStyle(2, TEAM_COLORS[session.team]);
+      const name = this.addText(x, CARD.y + CARD_NAME_DY, championId, FontSize.small);
+      const count = this.addText(x, CARD.y + CARD_COUNT_DY, '', FontSize.body);
+      const split = this.addText(x, CARD.y + CARD_SPLIT_DY, '', FontSize.tiny, TextColors.muted);
+      this.ui.add([bg, name, count, split]);
+      this.cards.push({ bg, count, split });
+    });
+    this.undoButton = new Button(this, UNDO_X, CARD.y, 'Geri Al', () => this.applyUndo(), {
+      width: ACTION_BUTTON_WIDTH,
+    });
+    const ready = new Button(this, READY_X, CARD.y, 'Hazır', () => this.leave(), {
+      width: ACTION_BUTTON_WIDTH,
+    });
+    this.ui.add([this.undoButton, ready]);
+  }
+
+  /** Rakibin slotları görünür, dizilimi gizli. */
+  private buildOpponentSlots(): void {
+    getSession().opponentSquad.forEach((championId, i) => {
+      const x = OPPONENT.left + OPPONENT.width / 2 + i * (OPPONENT.width + OPPONENT.gap);
+      const enemyTeam = getSession().team === 0 ? 1 : 0;
+      const capacity = balance.champions[championId]?.capacity ?? 0;
+      this.ui.add([
+        this.add
+          .rectangle(x, OPPONENT.y, OPPONENT.width, OPPONENT.height, Colors.panel)
+          .setStrokeStyle(2, TEAM_COLORS[enemyTeam]),
+        this.addText(x, OPPONENT.y, `${championId}\n${capacity}`, FontSize.tiny),
+      ]);
+    });
+  }
+
+  private buildSplitPanel(): void {
+    const bg = this.add
+      .rectangle(0, 0, SPLIT.width, SPLIT.height, Colors.panel)
+      .setStrokeStyle(2, Colors.accent);
+    const small = { width: SPLIT_BUTTON, height: SPLIT_BUTTON };
+    const minus = new Button(
+      this,
+      -SPLIT.step * 2 + SPLIT_BUTTON / 2,
+      0,
+      '-',
+      () => this.changeSplit(-1),
+      small,
+    );
+    this.splitLabel = this.addText(-SPLIT.step + SPLIT_BUTTON / 2, 0, '', FontSize.body);
+    const plus = new Button(this, SPLIT_BUTTON / 2, 0, '+', () => this.changeSplit(1), small);
+    const half = new Button(
+      this,
+      SPLIT.width / 2 - SPLIT_HALF_WIDTH / 2 - LABEL_GAP * 2,
+      0,
+      'Yarısı',
+      () => this.setSplitHalf(),
+      { width: SPLIT_HALF_WIDTH, height: SPLIT_BUTTON },
+    );
+    this.splitPanel = this.add.container(0, 0, [bg, minus, this.splitLabel, plus, half]);
+    this.splitPanel.setVisible(false);
+    this.ui.add(this.splitPanel);
+  }
+
+  // ---- Girdi ----
+
+  private onDown(pointer: Phaser.Input.Pointer): void {
+    if (this.locked || this.press || this.drag) return;
+    const p = { x: pointer.x, y: pointer.y };
+    if (this.splitPanel.visible && this.splitPanel.getBounds().contains(p.x, p.y)) return;
+
+    const slot = this.cardAt(p);
+    if (slot !== null) {
+      const timer = this.time.delayedCall(LONG_PRESS_MS, () => this.onLongPress(slot));
+      this.press = { kind: 'card', slot, start: p, timer };
+      return;
+    }
+    const id = this.groupAt(p);
+    if (id !== null) this.press = { kind: 'group', id, start: p };
+  }
+
+  private onMove(pointer: Phaser.Input.Pointer): void {
+    if (this.locked) return;
+    const p = { x: pointer.x, y: pointer.y };
+    if (this.press && !this.drag) {
+      if (
+        Phaser.Math.Distance.Between(p.x, p.y, this.press.start.x, this.press.start.y) <=
+        DRAG_THRESHOLD_PX
+      )
+        return;
+      this.startDrag(this.press);
+      this.clearPress();
+    }
+    if (this.drag) this.drawGhost(p);
+  }
+
+  private onUp(pointer: Phaser.Input.Pointer): void {
+    if (this.locked) return;
+    if (this.drag) {
+      this.drop({ x: pointer.x, y: pointer.y });
+      return;
+    }
+    // Kısa dokunma bölme panelini kapatır.
+    if (this.press?.kind === 'card') this.closeSplit();
+    this.clearPress();
+  }
+
+  private onLongPress(slot: SlotIndex): void {
+    if (this.press?.kind !== 'card' || this.press.slot !== slot || this.drag) return;
+    this.press = null;
+    const left = remaining(this.draft, slot);
+    if (left < 1) return;
+    this.split = { slot, count: halfOf(left) };
+    this.refresh();
+  }
+
+  private startDrag(press: Press): void {
+    if (press.kind === 'card') {
+      const left = remaining(this.draft, press.slot);
+      if (left < 1) return;
+      const count = this.split?.slot === press.slot ? clampSplit(this.split.count, left) : left;
+      this.drag = { kind: 'new', slot: press.slot, count };
+    } else {
+      this.drag = { kind: 'move', id: press.id };
+      this.refresh();
+    }
+  }
+
+  private drop(p: Vec2): void {
+    const drag = this.drag;
+    this.drag = null;
+    this.ghost.clear();
+    if (!drag) return;
+    const overBar = p.y >= this.scale.height - BOTTOM_BAR_HEIGHT;
+    if (drag.kind === 'move') {
+      this.draft = overBar
+        ? withdrawGroup(this.draft, drag.id)
+        : moveGroup(this.draft, drag.id, this.toWorld(p));
+    } else if (!overBar) {
+      const next = addGroup(this.draft, drag.slot, this.toWorld(p), drag.count);
+      if (next !== this.draft) this.split = null;
+      this.draft = next;
+    }
+    // Geçersiz bırakmada taslak değişmez; grup eski yerinde yeniden çizilir.
+    this.refresh();
+  }
+
+  private clearPress(): void {
+    if (this.press?.kind === 'card') this.press.timer.remove();
+    this.press = null;
+  }
+
+  // ---- Bölme ----
+
+  private changeSplit(delta: number): void {
+    if (!this.split) return;
+    const left = remaining(this.draft, this.split.slot);
+    this.split = { ...this.split, count: clampSplit(this.split.count + delta, left) };
+    this.refresh();
+  }
+
+  private setSplitHalf(): void {
+    if (!this.split) return;
+    this.split = { ...this.split, count: halfOf(remaining(this.draft, this.split.slot)) };
+    this.refresh();
+  }
+
+  private closeSplit(): void {
+    if (!this.split) return;
+    this.split = null;
+    this.refresh();
+  }
+
+  private applyUndo(): void {
+    if (this.locked || this.drag) return;
+    this.draft = undo(this.draft);
+    this.split = null;
+    this.refresh();
+  }
+
+  // ---- Çizim ----
+
+  private refresh(): void {
+    this.refreshCards();
+    this.refreshSplitPanel();
+    this.undoButton.setEnabled(canUndo(this.draft));
+    this.refreshGroups();
+  }
+
+  private refreshCards(): void {
+    this.cards.forEach((card, slot) => {
+      const left = remaining(this.draft, slot);
+      card.count.setText(`${left}/${this.draft.capacities[slot] ?? 0}`);
+      card.split.setText(this.split?.slot === slot ? `Bırakılacak: ${this.split.count}` : '');
+      card.bg.setFillStyle(left > 0 ? Colors.panel : Colors.panelDisabled);
+      card.bg.setAlpha(left > 0 ? 1 : CARD_EMPTY_ALPHA);
+    });
+  }
+
+  private refreshSplitPanel(): void {
+    if (!this.split) {
+      this.splitPanel.setVisible(false);
+      return;
+    }
+    const { width, height } = this.scale;
+    const x = Phaser.Math.Clamp(
+      this.cardCenterX(this.split.slot),
+      SPLIT.width / 2 + LABEL_GAP,
+      width - SPLIT.width / 2 - LABEL_GAP,
+    );
+    this.splitPanel.setPosition(x, height - BOTTOM_BAR_HEIGHT - SPLIT.gapAboveBar).setVisible(true);
+    this.splitLabel.setText(String(this.split.count));
+  }
+
+  /** Yerleşmiş gruplar ve yerleşmeyenlerin varsayılan önizlemesi; derinliğe göre sıralanır. */
+  private refreshGroups(): void {
+    for (const obj of this.groupObjects) obj.destroy();
+    this.groupObjects = [];
+    const session = getSession();
+    const placements = toPlacements(this.draft);
+    const defaults = defaultPlacements(
+      {
+        squad: session.squad.map((championId) => ({ championId })),
+        placements,
+        team: session.team,
+        arenaId: session.arenaId,
+      },
+      balance,
+    );
+    for (const d of defaults) this.addGroupView(d, d.slot, d.count, DEFAULT_ALPHA);
+    for (const g of this.draft.groups) {
+      const dragged = this.drag?.kind === 'move' && this.drag.id === g.id;
+      this.addGroupView(g, g.slot, g.count, dragged ? DRAGGED_ALPHA : 1);
+    }
+    // Container çocukları depth'e göre kendiliğinden sıralanmaz.
+    this.arenaView.sort('depth');
+  }
+
+  private addGroupView(pos: Vec2, slot: SlotIndex, count: number, alpha: number): void {
+    const session = getSession();
+    const s = this.arenaView.toScreen(pos);
+    const { rx, ry } = groupScreenRadii(groupWorldRadius(count, balance.battle.unitRadius));
+    const shape = this.add.graphics();
+    shape.fillStyle(TEAM_COLORS[session.team], alpha);
+    shape.fillEllipse(s.x, s.y, rx * 2, ry * 2);
+    shape.lineStyle(2, Colors.accent, alpha * GROUP_STROKE_ALPHA);
+    shape.strokeEllipse(s.x, s.y, rx * 2, ry * 2);
+    const label = this.addText(
+      s.x,
+      s.y - ry - LABEL_GAP,
+      `${session.squad[slot] ?? ''} ${count}`,
+      FontSize.tiny,
+    )
+      .setOrigin(0.5, 1)
+      .setAlpha(alpha);
+    const depth = depthFromScreenY(s.y, DepthLayer.unit);
+    shape.setDepth(depth);
+    label.setDepth(depth);
+    this.arenaView.add([shape, label]);
+    this.groupObjects.push(shape, label);
+  }
+
+  private drawGhost(p: Vec2): void {
+    const drag = this.drag;
+    if (!drag) return;
+    const count =
+      drag.kind === 'new'
+        ? drag.count
+        : (this.draft.groups.find((g) => g.id === drag.id)?.count ?? 1);
+    const world = this.toWorld(p);
+    const valid = canDropAt(this.draft, world);
+    const { rx, ry } = groupScreenRadii(groupWorldRadius(count, balance.battle.unitRadius));
+    this.ghost.clear();
+    this.ghost.fillStyle(valid ? Colors.dropValid : Colors.dropInvalid, GHOST_ALPHA);
+    this.ghost.fillEllipse(p.x, p.y, rx * 2, ry * 2);
+  }
+
+  // ---- Yardımcılar ----
+
+  private toWorld(p: Vec2): Vec2 {
+    return screenToWorld(p, getSession().team, currentArena());
+  }
+
+  private cardCenterX(slot: SlotIndex): number {
+    return CARD.left + CARD.width / 2 + slot * (CARD.width + CARD.gap);
+  }
+
+  private cardAt(p: Vec2): SlotIndex | null {
+    for (let slot = 0; slot < this.cards.length; slot++) {
+      const dx = Math.abs(p.x - this.cardCenterX(slot));
+      const dy = Math.abs(p.y - CARD.y);
+      if (dx <= CARD.width / 2 && dy <= CARD.height / 2) return slot;
+    }
+    return null;
+  }
+
+  /** Dokunma noktasındaki en öndeki grup (ekranda en aşağıdaki). */
+  private groupAt(p: Vec2): number | null {
+    let best: { id: number; y: number } | null = null;
+    for (const g of this.draft.groups) {
+      const s = this.arenaView.toScreen(g);
+      const { rx, ry } = groupScreenRadii(groupWorldRadius(g.count, balance.battle.unitRadius));
+      const hx = Math.max(rx, MIN_TOUCH / 2);
+      const hy = Math.max(ry, MIN_TOUCH / 4);
+      const inside = ((p.x - s.x) / hx) ** 2 + ((p.y - s.y) / hy) ** 2 <= 1;
+      if (inside && (!best || s.y > best.y)) best = { id: g.id, y: s.y };
+    }
+    return best?.id ?? null;
+  }
+
+  private addText(
+    x: number,
+    y: number,
+    text: string,
+    fontSize: string,
+    color: string = TextColors.primary,
+  ): Phaser.GameObjects.Text {
+    return this.add
+      .text(x, y, text, { fontFamily: FONT_FAMILY, fontSize, color, align: 'center' })
+      .setOrigin(0.5);
+  }
+
+  /** Hazır'a basınca veya süre bitince yerleşim kilitlenir ve oturuma yazılır. */
+  protected override beforeLeave(): void {
+    this.locked = true;
+    this.clearPress();
+    this.drag = null;
+    updateSession({ placements: toPlacements(this.draft) });
+  }
+}
