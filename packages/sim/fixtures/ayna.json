@@ -1,0 +1,18 @@
+{
+  "name": "Ayna maç: barbar + okçu + dev vs aynısı",
+  "input": {
+    "seed": 1,
+    "arenaId": "acik_ova",
+    "players": [
+      {
+        "squad": [{ "championId": "barbar" }, { "championId": "okcu" }, { "championId": "dev" }],
+        "placements": []
+      },
+      {
+        "squad": [{ "championId": "barbar" }, { "championId": "okcu" }, { "championId": "dev" }],
+        "placements": []
+      }
+    ]
+  },
+  "commands": []
+}
