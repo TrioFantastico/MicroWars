@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — eşzamanlı tick
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — #11 merge sonrası
 
 ## Bitenler
 
@@ -16,6 +16,7 @@
 - Determinizm testi: aynı MatchInput + komutlar iki kez → aynı sonuç ve frame hash'i.
 - Simetri testi (`src/battle/engine.test.ts`): y ekseninde aynalı ayna maç (elle ve varsayılan yerleşim) her tick iki takımda aynı sağ kalan sayısını verir.
 - `runBattle(balance, input, commands)` (`src/battle/run.ts`): savaşı baştan sona çalıştırır (CLI ve testler kullanır).
+- Not: C (Burak) #8 ile `src/validate.ts` ekledi (`validateSquad`, `validatePlacements`; istemci girdisinin kural denetimi, sunucu kullanır). Sim motoru bunlara bağlı değil.
 - CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
@@ -24,9 +25,9 @@
 
 ## Sıradaki 3 iş
 
-1. Hiç hasar verilmemişse kazananı tohumlu RNG ile seç (deterministik yazı tura) + testi (`feat/sim-testler`).
-2. Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hak + dost ateşi yok + arena dışı komut hak tüketmez), barbar pasifi (`feat/sim-testler`).
-3. Geçiş (`TransitionFn`): %30 iyileşme, ölenlerin %25'i %40 canla döner (`feat/sim-gecis`).
+1. PR 3 testleri (`feat/sim-testler`): hedefleme eşitliği, zaferin 3 durumu, meteor hasarı + hak sınırı + arena dışı komut, barbar pasifi, ilk hasar eşitliğinde RNG kuralı ve testi.
+2. Geçiş (`TransitionResult` / `TransitionFn`): %30 iyileşme, ölenlerin %25'i %40 canla döner (`feat/sim-gecis`).
+3. Blok 2 baskın hazırlığı (`RaidEngine`: slot bırakma, yapılar, savunma saldırıları, sancak, ganimet).
 
 ## Bilinen buglar
 
@@ -55,9 +56,11 @@
 - `step()` önce tick'i artırır; frame.tick işlenen tick'tir (1'den başlar). Savaş bittikten sonra `step()` hata fırlatır.
 - Tick teyidi: ilk `step()` tick 1'i işler; bir komut, tick'i `frame.tick`'e eşit olan adımın başında uygulanır (ilk adımda uygulanan komutun tick'i 1). `runBattle` da komutları bu kurala göre dağıtır.
 - CLI `cli/` altında (src dışında, `node:fs` kullanır), `tsx --conditions=source` ile çalışır; `cli/tsconfig.json` node tipleriyle ayrı typecheck edilir. Savaş bittikten sonraya düşen komutlar için uyarı yazar.
-- İki takım aynı tick'te tükenirse süre dolmuş gibi karar verilir (oranlar 0 = eşit → ilk hasar). Hiç hasar verilmemişse (pratikte olmaz) takım 0 kazanır.
+- İki takım aynı tick'te tükenirse süre dolmuş gibi karar verilir (oranlar 0 = eşit → ilk hasar). Hiç hasar verilmemişse şu an takım 0 kazanır (PR 3'te RNG'ye geçecek).
 - (2026-12-20, kullanıcı kararı) Eşzamanlı tick: kararlar tick başı görüntüsünden, hasarlar birlikte, ölümler en sonda. Neden: id sırasına göre işleme ayna maçta küçük id'li takıma avantaj veriyordu. Bu tick'te ölen birim de o tick'in saldırısını yapar.
-- Aynı tick'te iki takım ilk hasarı birlikte verirse `firstDamageTeam` hasar listesindeki ilk isabetin takımıdır (meteor önce, sonra id sırası → pratikte takım 0). Ayna maç bu yüzden `firstDamage` ile takım 0'a gidiyor.
+- Aynı tick'te iki takım ilk hasarı birlikte verirse şu an `firstDamageTeam` hasar listesindeki ilk isabetin takımıdır (pratikte takım 0); ayna maç bu yüzden takım 0'a gidiyor. PR 3'te değişecek (aşağıdaki karar).
+- (2026-12-20, kullanıcı kararı) "İlk hasar" belirleyici değilse (hiç hasar yok veya iki takım ilk hasarı aynı tick'te verdi) kazanan maçın tohumlu RNG'siyle (`MatchInput.seed`, mulberry32) seçilir. Uygulama ve testi PR 3'te.
+- Grup ızgarasını ters açma yalnızca sim'de (`src/battle/units.ts`); shared'daki `defaultPlacements` değişmedi.
 - `EPSILON` (1e-9) yalnızca kayan nokta toleransıdır: menzil sınırı ve eşit mesafe karşılaştırmasında aynalı konumların yuvarlama farkı sonucu bozmasın diye.
 - Takım 1'in grup ızgarası y'de ters açılır (ilk sıra altta); aynalı kadrolar id sırasında da aynalı olur.
 - (2026-12-20, kullanıcı kararı) Arena (0..width, 0..height) dışına hedeflenen yetenek komutu yok sayılır ve hak tüketmez. Arena içinde yarı alan kısıtı yok.
