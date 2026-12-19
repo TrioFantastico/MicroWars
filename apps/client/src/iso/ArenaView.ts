@@ -7,9 +7,9 @@ import { zoneOf, type ArenaZones, type Zone } from './zones';
 
 /** Görsel oranlar (oyun değeri değil). */
 const OWN_TINT = 0.22;
-const ENEMY_TINT = 0.1;
+const ENEMY_TINT = 0.4;
 const NEUTRAL_TINT = 0.6;
-const ENEMY_DARKEN = 0.6;
+const ENEMY_DARKEN = 0.35;
 const TILE_LINE_ALPHA = 0.25;
 
 /**

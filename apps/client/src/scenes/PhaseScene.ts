@@ -4,12 +4,17 @@ import { ArenaView } from '../iso/ArenaView';
 import { Button } from '../ui/Button';
 import { Countdown } from '../ui/Countdown';
 import { addLabel, addTitle } from '../ui/text';
+import { Colors } from '../ui/theme';
 
 /** UI yerleşimi: üst 64 px başlık/sayaç, alt 144 px bilgi ve butonlar (arena y 64-576). */
 const TOP_BAR_Y = 32;
 const INFO_Y = 600;
 const NOTE_Y = 624;
 const BUTTON_Y = 672;
+/** Arenanın üst ve alt şeritleri (px); yazıların okunması için yarı saydam koyu zemin. */
+export const TOP_BAR_HEIGHT = 64;
+export const BOTTOM_BAR_HEIGHT = 144;
+const BAR_ALPHA = 0.85;
 
 /**
  * Süreli aşama sahnelerinin ortak iskeleti: arena, başlık, geri sayım, "İleri".
@@ -37,6 +42,20 @@ export abstract class PhaseScene extends Phaser.Scene {
     this.arenaView = new ArenaView(this, currentArena(), session.team);
 
     this.ui = this.add.container(0, 0);
+    // Şeritler önce eklenir: container çocukları ekleme sırasıyla çizilir, yazılar üstte kalır.
+    this.ui.add([
+      this.add.rectangle(0, 0, width, TOP_BAR_HEIGHT, Colors.background, BAR_ALPHA).setOrigin(0),
+      this.add
+        .rectangle(
+          0,
+          height - BOTTOM_BAR_HEIGHT,
+          width,
+          BOTTOM_BAR_HEIGHT,
+          Colors.background,
+          BAR_ALPHA,
+        )
+        .setOrigin(0),
+    ]);
     this.countdown = Countdown.fromSeconds(
       this,
       width - 80,
@@ -52,12 +71,7 @@ export abstract class PhaseScene extends Phaser.Scene {
     ]);
     if (session.intent.kind !== 'training') {
       this.ui.add(
-        addLabel(
-          this,
-          width / 2,
-          NOTE_Y,
-          'Online bağlantı henüz yok (PR 6); yerel akış oynatılıyor.',
-        ),
+        addLabel(this, width / 2, NOTE_Y, 'Online bağlantı henüz yok; yerel akış oynatılıyor.'),
       );
     }
 
