@@ -29,3 +29,4 @@ Planlanan sahneler: Boot, Menü (oda aç / kodla katıl), Kadro, Tanıtım, Yerl
 - Simülasyon koordinatı 2D mantıksaldır (40x24); izometrik dönüşüm yalnızca burada yapılır. Takım 1 oyuncusu için alan çevrilerek gösterilir.
 - Ağ mesajları yalnızca `@microwars/shared` protokolündeki tiplerle gönderilir.
 - Android (Capacitor) Blok 3'te; şimdilik yalnızca web.
+- Phaser 4 kullanılıyor. Phaser 3 örneklerini kullanmadan önce Phaser 4 dokümantasyonundan doğrula.

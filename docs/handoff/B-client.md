@@ -31,3 +31,4 @@
 
 - Mantıksal çözünürlük 1280x720, `Scale.FIT`, `pixelArt: true`. Neden: yatay ekran, web + Android aynı oran, piksel sprite bulanıklaşmasın.
 - Workspace paketleri Vite içinde kaynaktan çözülür (`source` koşulu); önce build gerekmez.
+- Phaser 4 kullanılıyor; Phaser 3 örnekleri doğrulanmadan kullanılmaz.

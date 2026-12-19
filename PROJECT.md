@@ -19,7 +19,7 @@
 - **1 özel yetenek:** Meteor.
 - **Online 1v1:** oda kodu ile (biri oda açar, diğeri 6 haneli kodla katılır). Eşleştirme kuyruğu YOK.
 - **Baskın:** savunmacının kayıtlı köyüne. Savunmalar: Okçu kulesi, Havan, Barikat. Sabit binalar: Belediye, Altın madeni, Oduncu. Sancak: 2 emir hakkı.
-- **Ekonomi:** altın + odun. Misafir girişi (cihaz kimliği). Basit köy ekranı (bakiye, savunma taşıma, 1 yükseltme).
+- **Ekonomi:** altın + odun. Misafir girişi (cihaz kimliği). Basit köy ekranı (bakiye, savunma taşıma, yükseltme: şampiyon seviyesi ve savunma seviyesi).
 
 ## Kapsam dışı
 
@@ -39,7 +39,7 @@
 
 - Oyuncu kendi yarı alanına serbest yerleşir, bir slotun askerleri gruplara bölünebilir.
 - Rakibin 5 slotu görünür, dizilimi geri sayım bitene kadar gizlidir.
-- Yerleşmeyen birlikler varsayılan sıraya konur.
+- Yerleşmeyen birlikler varsayılan sıraya konur: tank en ön sıra, melee ikinci sıra, raider/aoe/ranged arka sıra. Her slotun kalan askerleri tek grup olur; her sıra oyuncunun yarı alanında genişlik boyunca eşit aralıkla ortalanır. Sıralar yarı alanın derinliğini 3 eşit banda böler (bant ortası). Uygulama: `defaultPlacements` (`packages/shared/src/rules`).
 
 ### Zafer
 
@@ -67,11 +67,26 @@
 ### Ekonomi (örnek değerler)
 
 - Meydan zaferi 1000 altın + 500 odun, yenilen 250 altın.
-- Baskın ganimeti tesise verilen hasarla orantılı.
+- Baskın ganimeti tesise verilen hasarla orantılı: altın madeni tam yıkımda 2000 altın, oduncu tam yıkımda 1500 odun; kısmi hasarda (verilen hasar / azami can) oranında.
+- Belediye ganimet vermez, yalnızca fetih bonusu verir.
 - Ganimetin %20'si savunmacıdan gerçek transfer, gerisini sistem üretir.
 - Savunmacı maç başına kasasının en fazla %5'ini kaybeder.
 - Fetih bonusu 500 altın + 250 odun (sistem).
 - Kazanç ve gerçek kayıp raporda ayrı gösterilir.
+
+### Köy
+
+- Alan 30x20 birim, giriş şeridi solda (x 0-3); şeride yapı konamaz.
+- Sabit binalar (taşınamaz): belediye (22,10), altin_madeni (14,5), oduncu (14,15).
+- Varsayılan savunmalar (taşınabilir): okcu_kulesi (16,7), havan (18,10), barikat (8,10).
+- Veri: `balance.json` → `village`; yeni köy: `createDefaultVillage`.
+
+### Yükseltmeler
+
+- Şampiyon seviyesi altınla, savunma seviyesi odunla yükselir.
+- Her seviye +%10 can ve hasar (toplamsal: seviye 2 = +%10, seviye 3 = +%20), en fazla seviye 3.
+- Bedel: seviye 2 için 1500, seviye 3 için 3000.
+- Veri: `balance.json` → `upgrades`; yardımcılar: `upgradeStatMultiplier`, `upgradeCost`.
 
 ### Şampiyonlar (çağ: kabile)
 
@@ -124,11 +139,18 @@ Davranış tipleri: `melee`, `ranged`, `tank`, `raider`, `aoe` (ileride `healer`
 - Aynı girdi her zaman aynı çıktıyı verir. Bunu bir test (sonuç hash karşılaştırması) garanti eder.
 - ESLint bu yasakları `packages/sim/src` içinde hata olarak yakalar.
 
+## Koordinat düzeni
+
+Orijin sol üst: x sağa, y aşağı doğru artar. Arenada takım 0 alt yarı (y 14-24), takım 1 üst yarı (y 0-10). Köyde giriş şeridi solda.
+
+## Kapatılan açık sorular (2026-12-20)
+
+1. **Baskın ganimeti:** tesis bazlı tam yıkım değeri (altın madeni 2000 altın, oduncu 1500 odun), hasarla orantılı. Belediye ganimet vermez, yalnızca fetih bonusu (500 altın + 250 odun, sistem). Gerçek transfer %20 ve %5 kasa koruması aynen.
+2. **Köy:** 30x20, giriş şeridi x 0-3, sabit binalar ve varsayılan savunma konumları yukarıda.
+3. **Yükseltmeler:** şampiyon (altın) ve savunma (odun) seviyesi; +%10 can ve hasar, en fazla seviye 3; bedel 1500 / 3000.
+4. **Varsayılan yerleşim sırası:** tank ön, melee orta, raider/aoe/ranged arka; genişlikte eşit aralıklı, ortalanmış.
+5. **Branch koruması:** GitHub ücretsiz planı özel repoda izin vermiyor. Hackathon sonunda repo public yapılınca açılacak. O zamana kadar tek koruma yerel pre-push hook'u.
+
 ## Açık sorular (karar bekliyor)
 
-Bu değerler `balance.json`'da **geçici** olarak duruyor ya da henüz tanımlı değil; ekip karar verene kadar uydurulmaz.
-
-1. **Baskın ganimet katsayısı:** `economy.raidLootAtFullDestruction` (tesis tamamen yıkılınca 400 altın / 400 odun) geçici bir değerdir. Belediyenin fetih bonusu dışında ganimet verip vermediği belirsiz.
-2. **Köy alanı ölçüleri ve giriş şeridi genişliği:** `VillageLayout` içinde taşınıyor; varsayılan köy yerleşimi ve ölçüleri tanımlı değil.
-3. **Yükseltme:** köy ekranındaki "1 yükseltme"nin neyi yükselttiği ve bedeli tanımlı değil.
-4. **Varsayılan sıra:** yerleşmeyen birliklerin "varsayılan sırası"nın geometrisi tanımlı değil.
+1. **Seviyelerin simülasyona taşınması:** şampiyon ve savunma seviyesinin `MatchInput` / `RaidInput` içinde nasıl taşınacağı (shared sözleşme değişikliği) köy ekranı işinde (Blok 3) netleşecek.
