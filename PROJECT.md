@@ -86,7 +86,8 @@
 - Şampiyon seviyesi altınla, savunma seviyesi odunla yükselir.
 - Her seviye +%10 can ve hasar (toplamsal: seviye 2 = +%10, seviye 3 = +%20), en fazla seviye 3.
 - Bedel: seviye 2 için 1500, seviye 3 için 3000.
-- Veri: `balance.json` → `upgrades`; yardımcılar: `upgradeStatMultiplier`, `upgradeCost`.
+- Veri: `balance.json` → `upgrades`; yardımcılar: `upgradeStatMultiplier`, `upgradeCost`, `applyLevel` (istatistiklere seviye uygular).
+- Seviyeler sim girdisinde taşınır: kadro slotu (`SquadSlot.level`) ve köy savunması (`VillageStructure.level`).
 
 ### Şampiyonlar (çağ: kabile)
 
@@ -150,7 +151,8 @@ Orijin sol üst: x sağa, y aşağı doğru artar. Arenada takım 0 alt yarı (y
 3. **Yükseltmeler:** şampiyon (altın) ve savunma (odun) seviyesi; +%10 can ve hasar, en fazla seviye 3; bedel 1500 / 3000.
 4. **Varsayılan yerleşim sırası:** tank ön, melee orta, raider/aoe/ranged arka; genişlikte eşit aralıklı, ortalanmış.
 5. **Branch koruması:** GitHub ücretsiz planı özel repoda izin vermiyor. Hackathon sonunda repo public yapılınca açılacak. O zamana kadar tek koruma yerel pre-push hook'u.
+6. **Seviyelerin simülasyona taşınması:** `MatchInput` içindeki her kadro slotu (`SquadSlot.level`) ve `RaidInput` köyündeki her savunma (`VillageStructure.level`) seviye taşır (1-3, yoksa 1). Seviye istemciden alınmaz, sunucu kayıttan doldurur. Baskın kadrosu için seviye `BattleResult` ve `TransitionResult` slotlarında da taşınır. Çarpan: `applyLevel`.
 
 ## Açık sorular (karar bekliyor)
 
-1. **Seviyelerin simülasyona taşınması:** şampiyon ve savunma seviyesinin `MatchInput` / `RaidInput` içinde nasıl taşınacağı (shared sözleşme değişikliği) köy ekranı işinde (Blok 3) netleşecek.
+Şu an yok.

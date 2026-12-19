@@ -35,3 +35,4 @@
 - Determinizm yasakları ESLint ile zorlanıyor (`eslint.config.js`).
 - Yerleşmeyen askerler için shared'daki `defaultPlacements` kullanılır; sim kendi varsayılan sırasını yazmaz.
 - Baskın ganimeti: kaynak tesisinde `min(hasar, azami can) / azami can * lootAtFullDestruction` (balance.buildings). Belediye ganimet vermez, düşünce `townHallDestroyed`.
+- Seviye: `MatchInput` slotlarında `level`, köy savunmalarında `level` (yoksa 1). İstatistikler her zaman `applyLevel(stats, level, balance)` ile alınır. `BattleResult`/`TransitionResult` slotlarına `level` yazılır.
