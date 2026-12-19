@@ -8,5 +8,6 @@ try {
 export const config = {
   port: Number(process.env.PORT ?? 2567),
   databaseUrl: process.env.DATABASE_URL ?? '',
+  isProduction: process.env.NODE_ENV === 'production',
   sessionSecret: process.env.SESSION_SECRET ?? '',
 };

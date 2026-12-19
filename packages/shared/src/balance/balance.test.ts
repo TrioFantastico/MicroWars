@@ -86,6 +86,31 @@ describe('köy', () => {
   });
 });
 
+describe('kilit açma', () => {
+  it('barbar, okçu, goblin başta açık; dev 1500, büyücü 3000 altın', () => {
+    const costs = Object.fromEntries(
+      Object.entries(balance.champions).map(([id, c]) => [id, c.unlockCost]),
+    );
+    expect(costs).toEqual({ barbar: 0, okcu: 0, goblin: 0, dev: 1500, buyucu: 3000 });
+  });
+
+  it('başlangıç altını 1500', () => {
+    expect(balance.economy.startingGold).toBe(1500);
+  });
+
+  it('unlockCost eksikse reddedilir', () => {
+    const b = draft();
+    delete b.champions.dev.unlockCost;
+    expect(() => parseBalance(b)).toThrow();
+  });
+
+  it('şampiyon yükseltme bedeli alanı artık yok', () => {
+    const b = draft();
+    b.upgrades.champion = { resource: 'gold', costByLevel: { '2': 1500, '3': 3000 } };
+    expect(() => parseBalance(b)).toThrow();
+  });
+});
+
 describe('yükseltme şeması', () => {
   it('seviye bedeli eksikse reddedilir', () => {
     const b = draft();
