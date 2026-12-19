@@ -1,0 +1,12 @@
+packages:
+  - packages/*
+  - apps/*
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: true
+  msgpackr-extract: true
+  prisma: true
+  simple-git-hooks: false
+permissions:
+  phaser:
+    skills: false
