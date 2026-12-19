@@ -61,6 +61,6 @@
 - `EPSILON` (1e-9) yalnızca kayan nokta toleransıdır: menzil sınırı ve eşit mesafe karşılaştırmasında aynalı konumların yuvarlama farkı sonucu bozmasın diye.
 - Takım 1'in grup ızgarası y'de ters açılır (ilk sıra altta); aynalı kadrolar id sırasında da aynalı olur.
 - (2026-12-20, kullanıcı kararı) Arena (0..width, 0..height) dışına hedeflenen yetenek komutu yok sayılır ve hak tüketmez. Arena içinde yarı alan kısıtı yok.
-- (2026-12-20, kullanıcı kararı) Meteor dengesi: hasar 75, yarıçap 2.0 (balance.json + PROJECT.md).
+- (2026-12-20, kullanıcı kararı) Meteor dengesi: hasar 95 (önce 140 → 75 → 95), yarıçap 2.0 (balance.json + PROJECT.md). Ayna maç + tick 100 meteor: 75 ile 23.85 sn/5 sağ, 95 ile 22.45 sn/10 sağ.
 - Baskına özel trait'ler (prioritizeDefenses, resourceDamage, resourceApproachSpeed) meydanda etkisizdir.
 - Oyuncu yerleşiminde slot kapasitesini aşan sayı kırpılır, geçersiz slot yok sayılır (asıl doğrulama sunucuda).

@@ -148,7 +148,7 @@
     "meteor": {
       "delay": 2,
       "radius": 2,
-      "damage": 75,
+      "damage": 95,
       "charges": 1
     }
   },
