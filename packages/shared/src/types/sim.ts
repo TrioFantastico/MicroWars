@@ -130,7 +130,12 @@ export interface SlotSurvivors {
   survivors: UnitHealth[];
 }
 
-export type BattleEndReason = 'elimination' | 'timeoutHpRatio' | 'firstDamage';
+/**
+ * elimination: rakip tükendi. timeoutHpRatio: süre doldu, can oranı yüksek olan kazandı.
+ * firstDamage: oranlar eşit, ilk hasarı tek takım verdi. tiebreak: ilk hasar da belirleyici değil
+ * (hiç hasar yok ya da iki takım aynı tick'te vurdu), kazanan maç tohumuyla seçildi.
+ */
+export type BattleEndReason = 'elimination' | 'timeoutHpRatio' | 'firstDamage' | 'tiebreak';
 
 export interface BattleResult {
   winner: Team;
