@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "timings": {
+    "introSeconds": 10,
+    "placementSeconds": 30,
+    "battleMaxSeconds": 90,
+    "transitionSeconds": 10,
+    "raidMaxSeconds": 60
+  },
+  "squad": {
+    "slotCount": 5,
+    "maxSameChampion": 2
+  },
+  "arenas": {
+    "acik_ova": {
+      "era": "kabile",
+      "width": 40,
+      "height": 24,
+      "neutralDepth": 4
+    }
+  },
+  "champions": {
+    "barbar": {
+      "era": "kabile",
+      "behavior": "melee",
+      "capacity": 10,
+      "hp": 180,
+      "damage": 32,
+      "attackInterval": 1.2,
+      "range": 0.8,
+      "speed": 1.0,
+      "buildingDamageMultiplier": 1.2,
+      "traits": [{ "kind": "lowHpAttackSpeed", "hpBelowRatio": 0.4, "attackSpeedBonus": 0.3 }]
+    },
+    "okcu": {
+      "era": "kabile",
+      "behavior": "ranged",
+      "capacity": 6,
+      "hp": 90,
+      "damage": 22,
+      "attackInterval": 1.0,
+      "range": 5,
+      "speed": 1.0
+    },
+    "dev": {
+      "era": "kabile",
+      "behavior": "tank",
+      "capacity": 2,
+      "hp": 1200,
+      "damage": 60,
+      "attackInterval": 2.0,
+      "range": 0.8,
+      "speed": 0.6,
+      "traits": [{ "kind": "prioritizeDefenses" }]
+    },
+    "goblin": {
+      "era": "kabile",
+      "behavior": "raider",
+      "capacity": 8,
+      "hp": 85,
+      "damage": 15,
+      "attackInterval": 0.7,
+      "range": 0.6,
+      "speed": 1.6,
+      "traits": [
+        { "kind": "resourceDamage", "multiplier": 2.5 },
+        { "kind": "resourceApproachSpeed", "speedBonus": 0.35 }
+      ]
+    },
+    "buyucu": {
+      "era": "kabile",
+      "behavior": "aoe",
+      "capacity": 2,
+      "hp": 260,
+      "damage": 70,
+      "attackInterval": 2.2,
+      "range": 4,
+      "speed": 0.9,
+      "splashRadius": 1.5
+    }
+  },
+  "defenses": {
+    "okcu_kulesi": {
+      "hp": 800,
+      "attack": {
+        "damage": 40,
+        "interval": 1.0,
+        "minRange": 0,
+        "range": 7,
+        "splashRadius": 0,
+        "impactDelay": 0
+      }
+    },
+    "havan": {
+      "hp": 900,
+      "attack": {
+        "damage": 90,
+        "interval": 4.0,
+        "minRange": 4,
+        "range": 10,
+        "splashRadius": 2.0,
+        "impactDelay": 1.0
+      }
+    },
+    "barikat": {
+      "hp": 1500,
+      "blocksMovement": true
+    }
+  },
+  "buildings": {
+    "belediye": { "hp": 2000, "role": "townHall" },
+    "altin_madeni": { "hp": 1200, "role": "resource", "resource": "gold" },
+    "oduncu": { "hp": 1200, "role": "resource", "resource": "wood" }
+  },
+  "abilities": {
+    "meteor": {
+      "delay": 2,
+      "radius": 2.5,
+      "damage": 140
+    }
+  },
+  "transition": {
+    "healMissingHpRatio": 0.3,
+    "reviveDeadRatio": 0.25,
+    "reviveHpRatio": 0.4
+  },
+  "raid": {
+    "bannerOrders": 2
+  },
+  "economy": {
+    "battleWin": { "gold": 1000, "wood": 500 },
+    "battleLoss": { "gold": 250, "wood": 0 },
+    "raidLootAtFullDestruction": {
+      "altin_madeni": { "gold": 400, "wood": 0 },
+      "oduncu": { "gold": 0, "wood": 400 }
+    },
+    "raidRealTransferRatio": 0.2,
+    "defenderMaxLossRatio": 0.05,
+    "conquestBonus": { "gold": 500, "wood": 250 }
+  }
+}

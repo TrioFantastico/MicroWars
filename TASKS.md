@@ -1,0 +1,74 @@
+# TASKS
+
+Parçalar: **A = sim**, **B = client**, **C = server** (+ görsel pipeline). Rotasyon: A→B→C→A.
+Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (handoff dosyaları güncellenir).
+
+## Saat 0-2: Kurulum
+
+- [x] Monorepo iskeleti, sözleşmeler (shared), balance.json, dokümanlar, CI, main koruması
+- [ ] Ekip kurulum PR'ını birlikte inceler ve merge eder
+
+## Blok 1 (saat 2-10)
+
+**Hedef:** tarayıcıda iki oyuncu oda kodu ile yerleşim → savaş → kazanan.
+
+### A — sim
+
+- [ ] MatchInput'tan birim oluşturma (yerleşim grupları + varsayılan sıra)
+- [ ] Hedefleme (en yakın düşman, eşitlikte küçük id) ve hareket
+- [ ] Saldırı, hasar, ölüm; davranışlar: melee, ranged, tank, raider, aoe
+- [ ] Barbar pasifi (düşük canda saldırı hızı)
+- [ ] Meteor (2 sn gecikme, alan hasarı)
+- [ ] Zafer: yok etme, süre dolunca can oranı, ilk hasar
+- [ ] Determinizm testi (aynı girdi → aynı hash)
+
+### B — client
+
+- [ ] Sahne akışı: Menü (oda aç / kodla katıl), Kadro, Tanıtım, Yerleşim, Savaş, Sonuç
+- [ ] İzometrik arena çizimi
+- [ ] Yerleşim ekranı (kendi yarı alan, slot gruplara bölme, 30 sn sayaç)
+- [ ] Sahte SimFrame verisiyle savaş oynatma (ara değerleme ile 10 Hz → akıcı çizim)
+- [ ] Colyseus istemci bağlantısı
+
+### C — server
+
+- [ ] Docker + Prisma migrate (Player)
+- [ ] Misafir girişi (cihaz kimliği)
+- [ ] Oda kodu ile oda açma/katılma, kadro doğrulama
+- [ ] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
+- [ ] Sahte motorla 20 tick/sn sunucu döngüsü, 10 Hz durum
+- [ ] Görsel pipeline görevi (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı
+
+## Blok 2 (saat 10-20)
+
+**Hedef:** tam döngü.
+
+### A — sim
+
+- [ ] Geçiş (iyileşme + geri dönme)
+- [ ] Baskın simülasyonu: slot bırakma, yapılar, savunma saldırıları, havan gecikmesi
+- [ ] Sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme
+- [ ] Ganimet ve fetih (belediye) olayları; dev ve goblin baskın davranışları
+
+### B — client
+
+- [ ] Baskın sahnesi (yerel sim), slot bırakma, sancak, geri çekilme
+- [ ] Meteor hedefleme ve efekti
+- [ ] Geçiş ekranı
+- [ ] Gerçek sprite'lar (atlas yükleme, 5 yön + aynalama, takım rengi maskesi)
+
+### C — server
+
+- [ ] Gerçek motoru bağlama (BattleEngine)
+- [ ] Ekonomi: zafer/yenilgi ödülü, ganimet, %20 transfer, %5 sınırı, fetih bonusu
+- [ ] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
+- [ ] Köy kaydı (savunmacı yerleşimi)
+
+## Blok 3 (saat 20-30)
+
+- [ ] Köy ekranı (bakiye, savunma taşıma, 1 yükseltme)
+- [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
+- [ ] Denge turu
+- [ ] Efekt ve ses
+- [ ] Web yayını
+- [ ] Capacitor APK
