@@ -11,7 +11,12 @@ index.html
 vite.config.ts      envDir kök; workspace paketleri kaynaktan çözülür (source koşulu)
 src/
   main.ts           Phaser.Game ayarı (1280x720, FIT, pixelArt)
-  scenes/BootScene.ts
+  scenes/           Boot, Menu, Squad, Intro/PhaseScene, Placement, Battle, Result
+  battle/           BattleSource, LocalSimSource, FrameBuffer (saf), UnitView, championLook
+  placement/        yerleşim taslağı (saf)
+  iso/              izdüşüm, bölgeler, derinlik, ArenaView
+  flow/             oturum, aşama→sahne, zaman
+  ui/               Button, Countdown, tema, side (own/enemy renkleri)
 public/assets/      Codex'in ürettiği sprite sheet + atlas JSON (elle düzenlenmez)
 ```
 
@@ -26,7 +31,7 @@ Planlanan sahneler: Boot, Menü (oda aç / kodla katıl), Kadro, Tanıtım, Yerl
 ## Sınırlar
 
 - Oyun kuralı hesaplamaz (hasar, zafer, geçiş, ganimet). Kurallar sim'de, sonuçlar sunucudan.
-- Simülasyon koordinatı 2D mantıksaldır (40x24); izometrik dönüşüm yalnızca burada yapılır. Takım 1 oyuncusu için alan çevrilerek gösterilir.
+- Simülasyon koordinatı 2D mantıksaldır (ölçü balance.arenas'tan, ör. 40x24 veya 24x40); izometrik dönüşüm yalnızca burada yapılır, origin ve karo ölçüsü arenadan hesaplanır (`isoForArena`). Takım 1 oyuncusu için alan çevrilerek gösterilir.
 - Ağ mesajları yalnızca `@microwars/shared` protokolündeki tiplerle gönderilir.
 - Android (Capacitor) Blok 3'te; şimdilik yalnızca web.
 - Phaser 4 kullanılıyor. Phaser 3 örneklerini kullanmadan önce Phaser 4 dokümantasyonundan doğrula.

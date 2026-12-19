@@ -13,18 +13,31 @@ export interface IsoConfig {
   halfTileHeight: number;
 }
 
-/** 40x24 arena ekranda x 128-1152, y 64-576 aralığına oturur; üst 64 / alt 144 px UI'a kalır. */
-export const DEFAULT_ISO: IsoConfig = {
-  originX: 512,
-  originY: 64,
-  halfTileWidth: 16,
-  halfTileHeight: 8,
-};
-
 /** Arena ölçüleri (balance.arenas'tan). */
 export interface ArenaSize {
   width: number;
   height: number;
+}
+
+/** Arenanın ekranda oturduğu kutu (px): üst 64 / alt 144 px UI'a kalır. Oran 2:1. */
+export const ARENA_BOX = { left: 128, top: 64, width: 1024, height: 512 } as const;
+
+/**
+ * Arena ölçüsünden izdüşüm: elmasın genişliği (W+H)*halfTileWidth, yüksekliği
+ * (W+H)*halfTileHeight kutuyu tam doldurur; sol köşe (0,H) kutunun soluna, üst köşe (0,0)
+ * kutunun üstüne düşer. 40x24 → originX 512, 24x40 → 768 (karo 32x16).
+ * Takım 1 görünümü de aynı ölçüyü kullanır (çevirme ölçüyü değiştirmez).
+ */
+export function isoForArena(arena: ArenaSize, box: typeof ARENA_BOX = ARENA_BOX): IsoConfig {
+  const span = arena.width + arena.height;
+  const halfTileWidth = box.width / span;
+  const halfTileHeight = box.height / span;
+  return {
+    originX: box.left + arena.height * halfTileWidth,
+    originY: box.top,
+    halfTileWidth,
+    halfTileHeight,
+  };
 }
 
 /**
@@ -39,7 +52,7 @@ export function worldToScreen(
   p: Vec2,
   team: Team,
   arena: ArenaSize,
-  iso: IsoConfig = DEFAULT_ISO,
+  iso: IsoConfig = isoForArena(arena),
 ): Vec2 {
   const v = toViewSpace(p, team, arena);
   return {
@@ -52,7 +65,7 @@ export function screenToWorld(
   s: Vec2,
   team: Team,
   arena: ArenaSize,
-  iso: IsoConfig = DEFAULT_ISO,
+  iso: IsoConfig = isoForArena(arena),
 ): Vec2 {
   const diff = (s.x - iso.originX) / iso.halfTileWidth; // x - y
   const sum = (s.y - iso.originY) / iso.halfTileHeight; // x + y

@@ -1,12 +1,13 @@
 import {
   balance,
+  type BattleResult,
   type ChampionId,
   type MatchPhase,
   type Placement,
   type Team,
 } from '@microwars/shared';
 
-/** Menüde seçilen oyun biçimi. Online bağlantı PR 6'da (ServerSource) gelir. */
+/** Menüde seçilen oyun biçimi. Online bağlantı PR 5'te (ServerSource) gelir. */
 export type MatchIntent =
   { kind: 'training' } | { kind: 'create' } | { kind: 'join'; code: string };
 
@@ -15,7 +16,8 @@ export interface ClientSession {
   intent: MatchIntent;
   squad: readonly ChampionId[];
   team: Team;
-  winner: Team | -1;
+  /** Savaşın sonucu; yalnızca sim/sunucudan gelir. */
+  battleResult?: BattleResult;
   /** balance.arenas anahtarı; online'da sunucudan gelir. */
   arenaId: string;
   /** Rakibin kadrosu (yalnızca slotlar; dizilimi gizli). Online'da sunucudan gelir. */
@@ -46,7 +48,6 @@ function freshSession(intent: MatchIntent): ClientSession {
     intent,
     squad: [],
     team: initialTeam(),
-    winner: -1,
     arenaId: DEFAULT_ARENA_ID,
     opponentSquad: TRAINING_OPPONENT_SQUAD,
     placements: [],

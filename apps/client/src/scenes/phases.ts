@@ -1,5 +1,5 @@
 import { balance } from '@microwars/shared';
-import { getSession, SceneKey, updateSession } from '../flow/session';
+import { SceneKey } from '../flow/session';
 import { MS_PER_SECOND } from '../flow/time';
 import { addLabel } from '../ui/text';
 import { PhaseScene } from './PhaseScene';
@@ -51,23 +51,5 @@ export class IntroScene extends PhaseScene {
       cam.pan(width / 2, height / 2, total * TOUR.zoomOut, TOUR_EASE);
       cam.zoomTo(1, total * TOUR.zoomOut, TOUR_EASE);
     });
-  }
-}
-
-export class BattleScene extends PhaseScene {
-  protected readonly heading = 'Meydan Savaşı';
-  protected readonly next = SceneKey.Result;
-
-  constructor() {
-    super(SceneKey.Battle);
-  }
-
-  protected durationSeconds(): number {
-    return balance.timings.battleMaxSeconds;
-  }
-
-  protected override beforeLeave(): void {
-    // Kazananı sim/sunucu belirler. Şimdilik sonuç ekranı için yer tutucu.
-    updateSession({ winner: getSession().team });
   }
 }

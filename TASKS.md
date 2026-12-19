@@ -33,7 +33,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Sahne akışı: Menü (oda aç / kodla katıl / antrenman), Kadro, Tanıtım, Yerleşim, Savaş, Sonuç (iskelet)
 - [x] İzometrik arena çizimi (2:1, takım parametreli dönüşüm, tanıtım kamerası)
 - [x] Yerleşim ekranı (kendi yarı alan, slot gruplara bölme, 30 sn sayaç)
-- [ ] Savaş oynatma + LocalSimSource (createBattleEngine, ara değerleme ile 10 Hz → akıcı çizim) — PR 4
+- [x] Savaş oynatma + LocalSimSource (createBattleEngine, ara değerleme ile 10 Hz → akıcı çizim) — PR 4
 - [ ] Colyseus istemci bağlantısı — PR 5
 
 ### C — server

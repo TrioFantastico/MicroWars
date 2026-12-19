@@ -57,18 +57,27 @@ export abstract class PhaseScene extends Phaser.Scene {
         )
         .setOrigin(0),
     ]);
-    const endsAt =
-      session.intent.kind !== 'training' && session.phaseEndsAt !== undefined
-        ? session.phaseEndsAt
-        : Date.now() + this.durationSeconds() * MS_PER_SECOND;
-    this.countdown = new Countdown(this, width - 80, TOP_BAR_Y, endsAt, () => this.leave());
-    this.ui.add([addTitle(this, this.heading, TOP_BAR_Y), this.countdown.gameObject]);
+    this.ui.add([addTitle(this, this.heading, TOP_BAR_Y), this.createTimer(width - 80, TOP_BAR_Y)]);
     this.buildBottomBar();
 
     this.uiCamera = this.cameras.add(0, 0, width, height);
     this.cameras.main.ignore(this.ui);
     this.uiCamera.ignore(this.arenaView);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.countdown?.stop());
+  }
+
+  /**
+   * Sağ üstteki sayaç. Varsayılan: duvar saatiyle geri sayım, bitince sonraki sahne.
+   * Savaş kendi sayacını tick'ten kurar (savaşı sayaç değil kaynak bitirir).
+   */
+  protected createTimer(x: number, y: number): Phaser.GameObjects.GameObject {
+    const session = getSession();
+    const endsAt =
+      session.intent.kind !== 'training' && session.phaseEndsAt !== undefined
+        ? session.phaseEndsAt
+        : Date.now() + this.durationSeconds() * MS_PER_SECOND;
+    this.countdown = new Countdown(this, x, y, endsAt, () => this.leave());
+    return this.countdown.gameObject;
   }
 
   /** Alt şerit içeriği: varsayılan kadro bilgisi ve "İleri". Yerleşim kendi çubuğunu kurar. */
