@@ -1,0 +1,92 @@
+import Phaser from 'phaser';
+import type { Team, Vec2 } from '@microwars/shared';
+import { Colors, mixColor, TEAM_COLORS } from '../ui/theme';
+import { depthFromScreenY, DepthLayer } from './depth';
+import { worldToScreen } from './projection';
+import { zoneOf, type ArenaZones, type Zone } from './zones';
+
+/** Görsel oranlar (oyun değeri değil). */
+const OWN_TINT = 0.22;
+const ENEMY_TINT = 0.1;
+const NEUTRAL_TINT = 0.6;
+const ENEMY_DARKEN = 0.6;
+const TILE_LINE_ALPHA = 0.25;
+
+/**
+ * İzometrik arena zemini: karo ızgara, kendi yarı takım renginde hafif vurgulu,
+ * rakip yarı farklı tonda, ortada tarafsız bant. Tanıtım, Yerleşim ve Savaş ortak kullanır.
+ * Geçici şekiller; sprite yok.
+ */
+export class ArenaView extends Phaser.GameObjects.Container {
+  private readonly ground: Phaser.GameObjects.Graphics;
+
+  constructor(
+    scene: Phaser.Scene,
+    readonly arena: ArenaZones,
+    readonly team: Team,
+  ) {
+    super(scene, 0, 0);
+    this.ground = scene.add.graphics();
+    this.add(this.ground);
+    this.setDepth(depthFromScreenY(0, DepthLayer.ground));
+    this.draw();
+    scene.add.existing(this);
+  }
+
+  /** Mantıksal nokta → ekran (bu oyuncunun bakışıyla). */
+  toScreen(p: Vec2): Vec2 {
+    return worldToScreen(p, this.team, this.arena);
+  }
+
+  /** Bölgenin ekrandaki orta noktası (kamera odakları için). */
+  zoneCenter(zone: Zone): Vec2 {
+    const { width, height, neutralDepth } = this.arena;
+    const halfDepth = (height - neutralDepth) / 2;
+    const bottomY = height - halfDepth / 2;
+    const topY = halfDepth / 2;
+    const ownY = this.team === 0 ? bottomY : topY;
+    const enemyY = this.team === 0 ? topY : bottomY;
+    const y = zone === 'own' ? ownY : zone === 'enemy' ? enemyY : height / 2;
+    return this.toScreen({ x: width / 2, y });
+  }
+
+  private draw(): void {
+    const { width, height } = this.arena;
+    const g = this.ground;
+    g.clear();
+    for (let j = 0; j < height; j++) {
+      for (let i = 0; i < width; i++) {
+        const corners = [
+          this.toScreen({ x: i, y: j }),
+          this.toScreen({ x: i + 1, y: j }),
+          this.toScreen({ x: i + 1, y: j + 1 }),
+          this.toScreen({ x: i, y: j + 1 }),
+        ];
+        g.fillStyle(this.tileColor(i, j), 1);
+        g.lineStyle(1, Colors.tileLine, TILE_LINE_ALPHA);
+        g.beginPath();
+        corners.forEach((c, k) => (k === 0 ? g.moveTo(c.x, c.y) : g.lineTo(c.x, c.y)));
+        g.closePath();
+        g.fillPath();
+        g.strokePath();
+      }
+    }
+  }
+
+  private tileColor(i: number, j: number): number {
+    const base = (i + j) % 2 === 0 ? Colors.groundA : Colors.groundB;
+    const enemyTeam: Team = this.team === 0 ? 1 : 0;
+    switch (zoneOf(j + 0.5, this.team, this.arena)) {
+      case 'own':
+        return mixColor(base, TEAM_COLORS[this.team], OWN_TINT);
+      case 'enemy':
+        return mixColor(
+          mixColor(base, Colors.enemyGround, ENEMY_DARKEN),
+          TEAM_COLORS[enemyTeam],
+          ENEMY_TINT,
+        );
+      case 'neutral':
+        return mixColor(base, Colors.neutralBand, NEUTRAL_TINT);
+    }
+  }
+}

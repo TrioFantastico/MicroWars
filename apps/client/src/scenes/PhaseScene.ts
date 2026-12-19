@@ -1,16 +1,27 @@
 import Phaser from 'phaser';
-import { getSession, type SceneKey } from '../flow/session';
+import { currentArena, getSession, type SceneKey } from '../flow/session';
+import { ArenaView } from '../iso/ArenaView';
 import { Button } from '../ui/Button';
 import { Countdown } from '../ui/Countdown';
 import { addLabel, addTitle } from '../ui/text';
 
+/** UI yerleşimi: üst 64 px başlık/sayaç, alt 144 px bilgi ve butonlar (arena y 64-576). */
+const TOP_BAR_Y = 32;
+const INFO_Y = 600;
+const NOTE_Y = 624;
+const BUTTON_Y = 672;
+
 /**
- * Süreli aşama sahnelerinin ortak iskeleti: başlık, geri sayım, "İleri".
+ * Süreli aşama sahnelerinin ortak iskeleti: arena, başlık, geri sayım, "İleri".
+ * Arena ana kamerada çizilir; UI ayrı kamerada, kamera hareketinden etkilenmez.
  * Süre dolunca ya da İleri'ye basılınca sonraki sahneye geçer.
- * İçerik (arena, yerleşim, savaş) sonraki PR'larda doldurulur.
  */
 export abstract class PhaseScene extends Phaser.Scene {
   protected countdown?: Countdown;
+  protected arenaView!: ArenaView;
+  /** Ekranda sabit duran UI nesneleri; yalnızca UI kamerası çizer. */
+  protected ui!: Phaser.GameObjects.Container;
+  protected uiCamera!: Phaser.Cameras.Scene2D.Camera;
   private leaving = false;
 
   protected abstract readonly heading: string;
@@ -23,16 +34,36 @@ export abstract class PhaseScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const session = getSession();
 
-    addTitle(this, this.heading);
-    addLabel(this, width / 2, 130, `Kadro: ${session.squad.join(', ')}`);
+    this.arenaView = new ArenaView(this, currentArena(), session.team);
+
+    this.ui = this.add.container(0, 0);
+    this.countdown = Countdown.fromSeconds(
+      this,
+      width - 80,
+      TOP_BAR_Y,
+      this.durationSeconds(),
+      () => this.leave(),
+    );
+    this.ui.add([
+      addTitle(this, this.heading, TOP_BAR_Y),
+      this.countdown.gameObject,
+      addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.join(', ')}`),
+      new Button(this, width / 2, BUTTON_Y, 'İleri', () => this.leave()),
+    ]);
     if (session.intent.kind !== 'training') {
-      addLabel(this, width / 2, 160, 'Online bağlantı henüz yok (PR 6); yerel akış oynatılıyor.');
+      this.ui.add(
+        addLabel(
+          this,
+          width / 2,
+          NOTE_Y,
+          'Online bağlantı henüz yok (PR 6); yerel akış oynatılıyor.',
+        ),
+      );
     }
 
-    this.countdown = Countdown.fromSeconds(this, width - 80, 60, this.durationSeconds(), () =>
-      this.leave(),
-    );
-    new Button(this, width / 2, height - 80, 'İleri', () => this.leave());
+    this.uiCamera = this.cameras.add(0, 0, width, height);
+    this.cameras.main.ignore(this.ui);
+    this.uiCamera.ignore(this.arenaView);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.countdown?.stop());
   }
 
