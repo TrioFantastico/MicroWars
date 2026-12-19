@@ -12,7 +12,8 @@ const LUNGE_PERIOD_MS = 500;
 /** İleri atılma, yarıçapın bu katı kadar. */
 const LUNGE_RATIO = 0.5;
 const RING_WIDTH = 2;
-const HP_BAR = { width: 18, height: 3, gap: 4 } as const;
+/** Can çubuğu: genişlik daire çapını aşmaz; ince ve yarı saydam zeminli (kalabalıkta kapatmasın). */
+const HP_BAR = { height: 2, gap: 2, backAlpha: 0.45 } as const;
 const FONT_RATIO = 1.3;
 
 export interface UnitViewStyle {
@@ -54,9 +55,12 @@ export class UnitView {
       .setOrigin(0.5);
     this.flash = scene.add.circle(0, 0, r, Colors.flash).setAlpha(0);
     const barY = -r - HP_BAR.gap;
-    this.hpBack = scene.add.rectangle(0, barY, HP_BAR.width, HP_BAR.height, Colors.hpBack);
+    const barWidth = r * 2;
+    this.hpBack = scene.add
+      .rectangle(0, barY, barWidth, HP_BAR.height, Colors.hpBack)
+      .setAlpha(HP_BAR.backAlpha);
     this.hpFill = scene.add
-      .rectangle(-HP_BAR.width / 2, barY, HP_BAR.width, HP_BAR.height, style.ring)
+      .rectangle(-r, barY, barWidth, HP_BAR.height, style.ring)
       .setOrigin(0, 0.5);
     this.container = scene.add.container(0, 0, [
       body,
