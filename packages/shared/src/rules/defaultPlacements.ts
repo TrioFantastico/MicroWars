@@ -1,5 +1,5 @@
 import type { Balance, Behavior } from '../balance/schema.js';
-import type { Placement, Squad, Team } from '../types/sim.js';
+import type { Placement, SquadSlot, Team } from '../types/sim.js';
 
 /** Varsayılan sıra; 0 = en ön (tarafsız şeride en yakın). Yeni davranış eklenince burası da güncellenir. */
 export const DEFAULT_ROW_BY_BEHAVIOR: Record<Behavior, number> = {
@@ -12,7 +12,7 @@ export const DEFAULT_ROW_BY_BEHAVIOR: Record<Behavior, number> = {
 const ROW_COUNT = 3;
 
 export interface DefaultPlacementInput {
-  squad: Squad;
+  squad: readonly SquadSlot[];
   /** Oyuncunun kendi yaptığı yerleşimler; yalnızca kalan askerler varsayılan sıraya konur. */
   placements: readonly Placement[];
   team: Team;
@@ -35,7 +35,7 @@ export function defaultPlacements(input: DefaultPlacementInput, balance: Balance
   }
 
   const rows: { slot: number; count: number }[][] = Array.from({ length: ROW_COUNT }, () => []);
-  input.squad.forEach((championId, slot) => {
+  input.squad.forEach(({ championId }, slot) => {
     const champion = balance.champions[championId];
     if (!champion) throw new Error(`bilinmeyen şampiyon: ${championId}`);
     const remaining = champion.capacity - (placedBySlot.get(slot) ?? 0);
