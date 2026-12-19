@@ -2,15 +2,18 @@ import { schema, t } from '@colyseus/schema';
 import type { MatchPhase, Team } from '@microwars/shared';
 
 // MatchStateShape (@microwars/shared/protocol) alanlarının Colyseus karşılığı.
-// Blok 1'de players ve units içerikleri tamamlanacak (parça C).
+// units, savaş döngüsüyle birlikte eklenecek (parça C, PR 4).
 export const PlayerState = schema(
   {
     sessionId: t.string().default(''),
+    team: t.uint8<Team>().default(0),
+    squad: t.array('string'),
     ready: t.boolean().default(false),
     connected: t.boolean().default(true),
   },
   'PlayerState',
 );
+export type PlayerState = InstanceType<typeof PlayerState>;
 
 export const MatchState = schema(
   {
