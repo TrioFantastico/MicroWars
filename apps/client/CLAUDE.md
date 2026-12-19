@@ -1,0 +1,31 @@
+# apps/client — Phaser istemcisi (Parça B)
+
+## Sorumluluk
+
+Sahneler, izometrik çizim, girdi ve UI. Meydan savaşında sunucudan gelen durumu çizer; baskında `@microwars/sim` motorunu yerelde çalıştırır ve komutları sunucuya yollar.
+
+## Klasör yapısı
+
+```
+index.html
+vite.config.ts      envDir kök; workspace paketleri kaynaktan çözülür (source koşulu)
+src/
+  main.ts           Phaser.Game ayarı (1280x720, FIT, pixelArt)
+  scenes/BootScene.ts
+public/assets/      Codex'in ürettiği sprite sheet + atlas JSON (elle düzenlenmez)
+```
+
+Planlanan sahneler: Boot, Menü (oda aç / kodla katıl), Kadro, Tanıtım, Yerleşim, Savaş, Geçiş, Baskın, Sonuç, Köy.
+
+## Komutlar
+
+- `pnpm --filter @microwars/client dev` → http://localhost:5173
+- `pnpm --filter @microwars/client build` / `typecheck` / `test`
+- Sunucu adresi: kök `.env` içindeki `VITE_SERVER_URL`.
+
+## Sınırlar
+
+- Oyun kuralı hesaplamaz (hasar, zafer, geçiş, ganimet). Kurallar sim'de, sonuçlar sunucudan.
+- Simülasyon koordinatı 2D mantıksaldır (40x24); izometrik dönüşüm yalnızca burada yapılır. Takım 1 oyuncusu için alan çevrilerek gösterilir.
+- Ağ mesajları yalnızca `@microwars/shared` protokolündeki tiplerle gönderilir.
+- Android (Capacitor) Blok 3'te; şimdilik yalnızca web.
