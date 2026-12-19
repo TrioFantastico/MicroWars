@@ -25,7 +25,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] CLI (fixture çalıştırma + özet)
 - [x] Eşzamanlı tick (karar → hasar → ölüm) + simetri testi, CLI --balance
 - [x] Şampiyon kilidi: balance.json `unlockCost` + `economy.startingGold`, şampiyon yükseltme bedeli kaldırıldı
-- [ ] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hasar, hak, arena dışı), barbar pasifi, ilk hasar eşitliğinde RNG
+- [x] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hasar, hak, dost ateşi, arena dışı), barbar pasifi, ilk hasar belirleyici değilse tohumlu RNG
 
 ### B — client
 

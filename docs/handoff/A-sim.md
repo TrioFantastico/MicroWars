@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — şampiyon kilidi (balance)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — PR 3 kural testleri + ilk hasar RNG kuralı
 
 ## Bitenler
 
@@ -12,7 +12,8 @@
   - Eşzamanlı tick: yetenek komutları → tick başı görüntüsü → (görüntüden) meteor isabetleri, birim kararları (hedef, hareket/saldırı), ayrışma → arena sınırı → tüm hasarlar birlikte → ölümler en sonda → zafer → SimFrame. İşleme sırası sonucu etkilemez.
   - Davranış `behavior` alanından: melee/ranged/tank/raider tek hedef, aoe `splashRadius` alanı. Barbar pasifi `lowHpAttackSpeed` trait'inden.
   - Meteor: takım başına `charges` hak, `delay` sonra `radius` içindeki düşmanlara `damage`.
-  - Zafer: yok etme → can oranı toplamı → ilk hasar.
+  - Zafer: yok etme → can oranı toplamı → ilk hasar → (ilk hasar belirleyici değilse) tohumlu RNG.
+- Kural testleri (`src/battle/rules.test.ts`): hedefleme eşitliği (küçük id) ve yakınlık önceliği, zaferin 3 durumu (iki yönde yok etme, can oranı, ilk hasar), ilk hasar belirleyici değilse RNG (hiç hasar yok / aynı tick), meteor (95 hasarın seviye etkisi, yarıçap dışı, dost ateşi yok, hak sınırı, rakibin ayrı hakkı, arena dışı komut hak tüketmez), barbar pasifi (sınır altında kısa aralık, üstünde değişmez). Testler kapasite 1 olan test dengesiyle tek asker kurar; meteor/barbar senaryolarında hız ~0 (hareket sonucu etkilemesin diye).
 - Determinizm testi: aynı MatchInput + komutlar iki kez → aynı sonuç ve frame hash'i.
 - Simetri testi (`src/battle/engine.test.ts`): y ekseninde aynalı ayna maç (elle ve varsayılan yerleşim) her tick iki takımda aynı sağ kalan sayısını verir.
 - `runBattle(balance, input, commands)` (`src/battle/run.ts`): savaşı baştan sona çalıştırır (CLI ve testler kullanır).
@@ -26,9 +27,9 @@
 
 ## Sıradaki 3 iş
 
-1. PR 3 testleri (`feat/sim-testler`): hedefleme eşitliği, zaferin 3 durumu, meteor hasarı + hak sınırı + arena dışı komut, barbar pasifi, ilk hasar eşitliğinde RNG kuralı ve testi.
-2. Geçiş (`TransitionResult` / `TransitionFn`): %30 iyileşme, ölenlerin %25'i %40 canla döner (`feat/sim-gecis`).
-3. Blok 2 baskın hazırlığı (`RaidEngine`: slot bırakma, yapılar, savunma saldırıları, sancak, ganimet).
+1. Geçiş (`TransitionResult` / `TransitionFn`): %30 iyileşme, ölenlerin %25'i %40 canla döner (`feat/sim-gecis`).
+2. Blok 2 baskın hazırlığı (`RaidEngine`: slot bırakma, yapılar, savunma saldırıları, sancak, ganimet).
+3. Baskın kuralları: sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme, ganimet ve fetih olayları.
 
 ## Bilinen buglar
 
@@ -57,10 +58,9 @@
 - `step()` önce tick'i artırır; frame.tick işlenen tick'tir (1'den başlar). Savaş bittikten sonra `step()` hata fırlatır.
 - Tick teyidi: ilk `step()` tick 1'i işler; bir komut, tick'i `frame.tick`'e eşit olan adımın başında uygulanır (ilk adımda uygulanan komutun tick'i 1). `runBattle` da komutları bu kurala göre dağıtır.
 - CLI `cli/` altında (src dışında, `node:fs` kullanır), `tsx --conditions=source` ile çalışır; `cli/tsconfig.json` node tipleriyle ayrı typecheck edilir. Savaş bittikten sonraya düşen komutlar için uyarı yazar.
-- İki takım aynı tick'te tükenirse süre dolmuş gibi karar verilir (oranlar 0 = eşit → ilk hasar). Hiç hasar verilmemişse şu an takım 0 kazanır (PR 3'te RNG'ye geçecek).
+- İki takım aynı tick'te tükenirse süre dolmuş gibi karar verilir (oranlar 0 = eşit → ilk hasar). Hiç hasar verilmemişse kazanan tohumlu RNG ile seçilir (aşağıdaki karar).
 - (2026-12-20, kullanıcı kararı) Eşzamanlı tick: kararlar tick başı görüntüsünden, hasarlar birlikte, ölümler en sonda. Neden: id sırasına göre işleme ayna maçta küçük id'li takıma avantaj veriyordu. Bu tick'te ölen birim de o tick'in saldırısını yapar.
-- Aynı tick'te iki takım ilk hasarı birlikte verirse şu an `firstDamageTeam` hasar listesindeki ilk isabetin takımıdır (pratikte takım 0); ayna maç bu yüzden takım 0'a gidiyor. PR 3'te değişecek (aşağıdaki karar).
-- (2026-12-20, kullanıcı kararı) "İlk hasar" belirleyici değilse (hiç hasar yok veya iki takım ilk hasarı aynı tick'te verdi) kazanan maçın tohumlu RNG'siyle (`MatchInput.seed`, mulberry32) seçilir. Uygulama ve testi PR 3'te.
+- (2026-12-20, kullanıcı kararı) "İlk hasar" belirleyici değilse (hiç hasar yok veya iki takım ilk hasarı aynı tick'te verdi) kazanan maçın tohumlu RNG'siyle (`MatchInput.seed`, mulberry32) seçilir. Uygulama: motor ilk hasarın tick'ini ve o tick'te hasar veren takımları tutar; tek takımsa o kazanır, değilse `createRng(seed).int(0, 1)`. RNG yalnız bu kararda, tohumdan taze kurulur (başka çekiliş yok). `reason` yine `'firstDamage'` (ayrı bir neden shared değişikliği ister). Ayna maç artık tohuma göre karar verir.
 - Grup ızgarasını ters açma yalnızca sim'de (`src/battle/units.ts`); shared'daki `defaultPlacements` değişmedi.
 - `EPSILON` (1e-9) yalnızca kayan nokta toleransıdır: menzil sınırı ve eşit mesafe karşılaştırmasında aynalı konumların yuvarlama farkı sonucu bozmasın diye.
 - Takım 1'in grup ızgarası y'de ters açılır (ilk sıra altta); aynalı kadrolar id sırasında da aynalı olur.
