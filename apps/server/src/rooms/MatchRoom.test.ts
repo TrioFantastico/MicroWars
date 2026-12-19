@@ -65,6 +65,14 @@ const profiles = new Map<string, PlayerProfile>(
     { id, name: id, gold: 0, wood: 0, champions: [{ championId: 'barbar', level: 2 }] },
   ]),
 );
+/** squad'daki tüm şampiyonların kilidini açmış oyuncu. */
+profiles.set('full', {
+  id: 'full',
+  name: 'full',
+  gold: 0,
+  wood: 0,
+  champions: [...new Set(squad)].map((championId) => ({ championId, level: 1 })),
+});
 
 async function freePort(): Promise<number> {
   const probe = createServer();
@@ -83,6 +91,7 @@ describe('MatchRoom', () => {
 
   beforeAll(async () => {
     config.sessionSecret = 'test-secret';
+    config.enforceChampionLocks = false;
     server = new Server({
       transport: new WebSocketTransport(),
       greet: false,
@@ -118,6 +127,7 @@ describe('MatchRoom', () => {
     saved.length = 0;
     failSave = false;
     config.isProduction = false;
+    config.enforceChampionLocks = false;
     vi.restoreAllMocks();
   });
 
@@ -188,6 +198,15 @@ describe('MatchRoom', () => {
     const a = await create();
     await expect(join(a.room.roomId, 'p1', overrides)).rejects.toThrow();
     await join(a.room.roomId);
+    await until(() => expect(a.state().players.size).toBe(2));
+  });
+
+  it('kilit kontrolü açıkken kilitli şampiyonlu kadro reddedilir', async () => {
+    config.enforceChampionLocks = true;
+    await expect(create()).rejects.toThrow('okcu');
+    const a = await create({ token: signToken('full') });
+    await expect(join(a.room.roomId, 'p1')).rejects.toThrow('okcu');
+    await join(a.room.roomId, 'full');
     await until(() => expect(a.state().players.size).toBe(2));
   });
 

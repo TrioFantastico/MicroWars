@@ -100,6 +100,13 @@ export function createMatchRoom({
         throw new ServerError(ErrorCode.APPLICATION_ERROR, `Geçersiz kadro: ${result.error}`);
       }
       const levels = new Map(profile.champions.map((c) => [c.championId, c.level]));
+      const locked = result.value.find((championId) => !levels.has(championId));
+      if (config.enforceChampionLocks && locked !== undefined) {
+        throw new ServerError(
+          ErrorCode.APPLICATION_ERROR,
+          `Geçersiz kadro: şampiyon kilitli: ${locked}`,
+        );
+      }
       return {
         playerId: profile.id,
         squad: result.value.map((championId) => ({
