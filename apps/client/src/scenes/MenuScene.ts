@@ -1,0 +1,139 @@
+import Phaser from 'phaser';
+import { ROOM_CODE_LENGTH } from '@microwars/shared';
+import { resetSession, SceneKey, type MatchIntent } from '../flow/session';
+import { Button } from '../ui/Button';
+import { addLabel } from '../ui/text';
+import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
+
+const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+const KEY_SIZE = 72;
+const KEY_GAP = 12;
+
+export class MenuScene extends Phaser.Scene {
+  private code = '';
+  private codeText?: Phaser.GameObjects.Text;
+  private joinButton?: Button;
+  private keypad?: Phaser.GameObjects.Container;
+
+  constructor() {
+    super(SceneKey.Menu);
+  }
+
+  create(): void {
+    this.code = '';
+    const { width } = this.scale;
+    const cx = width / 2;
+
+    this.add
+      .text(cx, 120, 'MicroWars', {
+        fontFamily: FONT_FAMILY,
+        fontSize: FontSize.title,
+        color: TextColors.primary,
+      })
+      .setOrigin(0.5);
+
+    new Button(this, cx, 280, 'Oda Aç', () => this.start({ kind: 'create' }));
+    new Button(this, cx, 370, 'Kodla Katıl', () => this.showKeypad());
+    new Button(this, cx, 460, 'Antrenman', () => this.start({ kind: 'training' }));
+
+    this.input.keyboard?.on('keydown', (event: KeyboardEvent) => this.onKey(event));
+  }
+
+  private start(intent: MatchIntent): void {
+    resetSession(intent);
+    this.scene.start(SceneKey.Squad);
+  }
+
+  private showKeypad(): void {
+    if (this.keypad) return;
+    const { width, height } = this.scale;
+    const panel = this.add.container(width / 2, height / 2);
+    const panelWidth = 3 * KEY_SIZE + 4 * KEY_GAP + 200;
+    const blocker = this.add
+      .rectangle(0, 0, width, height, Colors.background, 0.85)
+      .setInteractive(); // arkadaki butonlara dokunmayı engeller
+    const bg = this.add
+      .rectangle(0, 0, panelWidth, 600, Colors.panel)
+      .setStrokeStyle(2, Colors.accent);
+    this.codeText = this.add
+      .text(0, -250, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: FontSize.heading,
+        color: TextColors.primary,
+      })
+      .setOrigin(0.5);
+    panel.add([
+      blocker,
+      bg,
+      this.codeText,
+      addLabel(this, 0, -205, `${ROOM_CODE_LENGTH} haneli oda kodu`),
+    ]);
+
+    DIGITS.forEach((digit, i) => {
+      // 1-9 üç sütun, 0 en altta ortada.
+      const col = digit === '0' ? 1 : i % 3;
+      const row = digit === '0' ? 3 : Math.floor(i / 3);
+      const x = (col - 1) * (KEY_SIZE + KEY_GAP);
+      const y = -130 + row * (KEY_SIZE + KEY_GAP);
+      panel.add(
+        new Button(this, x, y, digit, () => this.typeDigit(digit), {
+          width: KEY_SIZE,
+          height: KEY_SIZE,
+        }),
+      );
+    });
+    const sideX = 1.5 * (KEY_SIZE + KEY_GAP) + 60;
+    panel.add(
+      new Button(this, sideX, -130 + 3 * (KEY_SIZE + KEY_GAP), 'Sil', () => this.erase(), {
+        width: 110,
+      }),
+    );
+    this.joinButton = new Button(this, -90, 240, 'Katıl', () => this.join(), { width: 160 });
+    panel.add([
+      this.joinButton,
+      new Button(this, 90, 240, 'Vazgeç', () => this.hideKeypad(), { width: 160 }),
+    ]);
+
+    this.keypad = panel;
+    this.refreshCode();
+  }
+
+  private hideKeypad(): void {
+    this.keypad?.destroy();
+    this.keypad = undefined;
+    this.codeText = undefined;
+    this.joinButton = undefined;
+    this.code = '';
+  }
+
+  private onKey(event: KeyboardEvent): void {
+    if (!this.keypad) return;
+    if (/^[0-9]$/.test(event.key)) this.typeDigit(event.key);
+    else if (event.key === 'Backspace') this.erase();
+    else if (event.key === 'Enter') this.join();
+    else if (event.key === 'Escape') this.hideKeypad();
+  }
+
+  private typeDigit(digit: string): void {
+    if (this.code.length >= ROOM_CODE_LENGTH) return;
+    this.code += digit;
+    this.refreshCode();
+  }
+
+  private erase(): void {
+    this.code = this.code.slice(0, -1);
+    this.refreshCode();
+  }
+
+  private join(): void {
+    if (this.code.length !== ROOM_CODE_LENGTH) return;
+    const code = this.code;
+    this.hideKeypad();
+    this.start({ kind: 'join', code });
+  }
+
+  private refreshCode(): void {
+    this.codeText?.setText(this.code.padEnd(ROOM_CODE_LENGTH, '_').split('').join(' '));
+    this.joinButton?.setEnabled(this.code.length === ROOM_CODE_LENGTH);
+  }
+}
