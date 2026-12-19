@@ -45,7 +45,7 @@
 
 - Rakibin tüm birlikleri ölürse kazanılır.
 - Süre dolarsa: her slotta (kalan toplam can / başlangıç toplam canı) oranları toplanır, yüksek olan kazanır.
-- Yine eşitse ilk hasarı veren kazanır. Beraberlik yoktur.
+- Yine eşitse ilk hasarı veren kazanır. İlk hasar belirleyici değilse (hiç hasar yok ya da iki takım aynı tick'te vurdu) kazanan maçın tohumuyla (`MatchInput.seed`) deterministik seçilir. Beraberlik yoktur.
 
 ### Geçiş (yalnız kazanan)
 
