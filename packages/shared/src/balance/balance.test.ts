@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import rawBalance from '../../data/balance.json' with { type: 'json' };
 import { balance, parseBalance } from './index.js';
 
+type Mutable = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** balance.json'un değiştirilebilir kopyası. */
+function draft(): Mutable {
+  return JSON.parse(JSON.stringify(rawBalance)) as Mutable;
+}
+
 describe('balance.json', () => {
   it('şemaya uyar', () => {
     expect(() => parseBalance(rawBalance)).not.toThrow();
@@ -22,10 +29,67 @@ describe('balance.json', () => {
   });
 
   it('aoe şampiyonu splashRadius olmadan reddedilir', () => {
-    const broken = JSON.parse(JSON.stringify(rawBalance)) as {
-      champions: Record<string, Record<string, unknown>>;
-    };
-    delete broken.champions['buyucu']!['splashRadius'];
-    expect(() => parseBalance(broken)).toThrow(/splashRadius/);
+    const b = draft();
+    delete b.champions.buyucu.splashRadius;
+    expect(() => parseBalance(b)).toThrow(/splashRadius/);
+  });
+});
+
+describe('ganimet', () => {
+  it('tesis bazlı tam yıkım ganimeti: altın madeni 2000 altın, oduncu 1500 odun', () => {
+    expect(balance.buildings['altin_madeni']).toMatchObject({
+      resource: 'gold',
+      lootAtFullDestruction: 2000,
+    });
+    expect(balance.buildings['oduncu']).toMatchObject({
+      resource: 'wood',
+      lootAtFullDestruction: 1500,
+    });
+  });
+
+  it('belediye ganimet alanı taşıyamaz', () => {
+    const b = draft();
+    b.buildings.belediye.lootAtFullDestruction = 100;
+    expect(() => parseBalance(b)).toThrow();
+  });
+
+  it('kaynak tesisi ganimet değeri olmadan reddedilir', () => {
+    const b = draft();
+    delete b.buildings.oduncu.lootAtFullDestruction;
+    expect(() => parseBalance(b)).toThrow();
+  });
+});
+
+describe('köy', () => {
+  it('giriş şeridine yapı konamaz', () => {
+    const b = draft();
+    b.village.defaultDefenses[0].x = 2;
+    expect(() => parseBalance(b)).toThrow(/giriş şeridi/);
+  });
+
+  it('bilinmeyen yapı türü reddedilir', () => {
+    const b = draft();
+    b.village.defaultDefenses[0].type = 'kale';
+    expect(() => parseBalance(b)).toThrow(/bilinmeyen yapı/);
+  });
+
+  it('yinelenen id reddedilir', () => {
+    const b = draft();
+    b.village.defaultDefenses[1].id = b.village.defaultDefenses[0].id;
+    expect(() => parseBalance(b)).toThrow(/yinelenen/);
+  });
+
+  it('her sabit bina tam bir kez olmalı', () => {
+    const b = draft();
+    b.village.buildings.pop();
+    expect(() => parseBalance(b)).toThrow(/tam bir kez/);
+  });
+});
+
+describe('yükseltme şeması', () => {
+  it('seviye bedeli eksikse reddedilir', () => {
+    const b = draft();
+    delete b.upgrades.defense.costByLevel['3'];
+    expect(() => parseBalance(b)).toThrow(/seviye anahtarları/);
   });
 });

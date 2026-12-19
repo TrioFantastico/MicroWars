@@ -1,6 +1,7 @@
 import type { Resources } from '../balance/schema.js';
 
-// Simülasyon sözleşmesi. Koordinatlar 2D mantıksal birimdir (arena 40x24).
+// Simülasyon sözleşmesi. Koordinatlar 2D mantıksal birimdir (arena 40x24, köy 30x20).
+// Orijin sol üst: x sağa, y aşağı doğru artar.
 // Takım 0 alt yarı, takım 1 üst yarı. İzometrik çizim yalnızca istemcinin işidir.
 
 /** balance.json'daki şampiyon anahtarı (ör. "barbar"). Yeni şampiyon = yeni anahtar, kod değişmez. */

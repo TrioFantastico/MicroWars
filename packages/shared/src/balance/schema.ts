@@ -65,11 +65,20 @@ export const DefenseStatsSchema = z.strictObject({
 });
 export type DefenseStats = z.infer<typeof DefenseStatsSchema>;
 
-export const BuildingStatsSchema = z.strictObject({
-  hp: positive,
-  role: z.enum(['townHall', 'resource']),
-  resource: z.enum(['gold', 'wood']).optional(),
-});
+export const ResourceKindSchema = z.enum(['gold', 'wood']);
+export type ResourceKind = z.infer<typeof ResourceKindSchema>;
+
+/** Belediye ganimet vermez; düşünce yalnızca fetih bonusu (economy.conquestBonus) verilir. */
+export const BuildingStatsSchema = z.discriminatedUnion('role', [
+  z.strictObject({ hp: positive, role: z.literal('townHall') }),
+  z.strictObject({
+    hp: positive,
+    role: z.literal('resource'),
+    resource: ResourceKindSchema,
+    /** Tam yıkımda verilen ganimet; kısmi hasarda (verilen hasar / azami can) oranında. */
+    lootAtFullDestruction: z.number().int().positive(),
+  }),
+]);
 export type BuildingStats = z.infer<typeof BuildingStatsSchema>;
 
 export const AbilityStatsSchema = z.strictObject({
@@ -88,6 +97,33 @@ export const ArenaSchema = z.strictObject({
   neutralDepth: nonNegative,
 });
 export type Arena = z.infer<typeof ArenaSchema>;
+
+export const VillageStructureSchema = z.strictObject({
+  id: z.string().min(1),
+  /** balance.buildings veya balance.defenses anahtarı. */
+  type: z.string().min(1),
+  x: nonNegative,
+  y: nonNegative,
+});
+
+/** Köy alanı. Orijin sol üst; giriş şeridi solda (entryLane.minX..maxX). */
+export const VillageConfigSchema = z.strictObject({
+  width: positive,
+  height: positive,
+  entryLane: z.strictObject({ minX: nonNegative, maxX: positive }),
+  /** Sabit binalar; taşınamaz. */
+  buildings: z.array(VillageStructureSchema),
+  /** Yeni köyün savunmaları; oyuncu köy ekranında taşıyabilir. */
+  defaultDefenses: z.array(VillageStructureSchema),
+});
+export type VillageConfig = z.infer<typeof VillageConfigSchema>;
+
+export const UpgradeTrackSchema = z.strictObject({
+  resource: ResourceKindSchema,
+  /** Seviye -> o seviyeye çıkma bedeli. Anahtarlar 2..maxLevel. */
+  costByLevel: z.record(z.string(), z.number().int().positive()),
+});
+export type UpgradeTrack = z.infer<typeof UpgradeTrackSchema>;
 
 export const BalanceSchema = z
   .strictObject({
@@ -116,11 +152,18 @@ export const BalanceSchema = z
     raid: z.strictObject({
       bannerOrders: z.number().int().nonnegative(),
     }),
+    village: VillageConfigSchema,
+    upgrades: z.strictObject({
+      maxLevel: z.number().int().min(1),
+      /** Seviye başına can ve hasar artışı, toplamsal (seviye 3 = +%20). */
+      statBonusPerLevel: nonNegative,
+      champion: UpgradeTrackSchema,
+      defense: UpgradeTrackSchema,
+    }),
     economy: z.strictObject({
       battleWin: ResourcesSchema,
       battleLoss: ResourcesSchema,
-      /** Tesis tamamen yıkıldığında verilen ganimet; kısmi hasarda orantılı. */
-      raidLootAtFullDestruction: z.record(z.string(), ResourcesSchema),
+      /** Baskın ganimetinin savunmacıdan gerçek transfer edilen payı; gerisi sistem üretimi. */
       raidRealTransferRatio: ratio,
       defenderMaxLossRatio: ratio,
       conquestBonus: ResourcesSchema,
@@ -136,15 +179,52 @@ export const BalanceSchema = z
         });
       }
     }
-    for (const id of Object.keys(balance.economy.raidLootAtFullDestruction)) {
-      if (balance.buildings[id]?.role !== 'resource') {
+    for (const track of ['champion', 'defense'] as const) {
+      const expected = Array.from({ length: balance.upgrades.maxLevel - 1 }, (_, i) =>
+        String(i + 2),
+      );
+      const actual = Object.keys(balance.upgrades[track].costByLevel).sort();
+      if (actual.join() !== expected.join()) {
         ctx.addIssue({
           code: 'custom',
-          path: ['economy', 'raidLootAtFullDestruction', id],
-          message: 'yalnızca kaynak tesisi ganimet verir',
+          path: ['upgrades', track, 'costByLevel'],
+          message: `seviye anahtarları ${expected.join(', ')} olmalı`,
         });
       }
     }
+    checkVillage(balance, ctx);
   });
 
 export type Balance = z.infer<typeof BalanceSchema>;
+
+function checkVillage(
+  balance: Pick<Balance, 'village' | 'buildings' | 'defenses'>,
+  ctx: z.RefinementCtx,
+): void {
+  const { village } = balance;
+  const seenIds = new Set<string>();
+  const groups = [
+    { key: 'buildings', items: village.buildings, known: balance.buildings },
+    { key: 'defaultDefenses', items: village.defaultDefenses, known: balance.defenses },
+  ] as const;
+  for (const { key, items, known } of groups) {
+    items.forEach((item, index) => {
+      const issue = (message: string) =>
+        ctx.addIssue({ code: 'custom', path: ['village', key, index], message });
+      if (!(item.type in known)) issue(`bilinmeyen yapı türü: ${item.type}`);
+      if (seenIds.has(item.id)) issue(`yinelenen yapı id: ${item.id}`);
+      seenIds.add(item.id);
+      if (item.x > village.width || item.y > village.height) issue('köy alanı dışında');
+      if (item.x <= village.entryLane.maxX) issue('giriş şeridine yapı konamaz');
+    });
+  }
+  for (const type of Object.keys(balance.buildings)) {
+    if (village.buildings.filter((b) => b.type === type).length !== 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['village', 'buildings'],
+        message: `her sabit bina köyde tam bir kez olmalı: ${type}`,
+      });
+    }
+  }
+}
