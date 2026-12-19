@@ -19,11 +19,11 @@
 - **1 özel yetenek:** Meteor.
 - **Online 1v1:** oda kodu ile (biri oda açar, diğeri 6 haneli kodla katılır). Eşleştirme kuyruğu YOK.
 - **Baskın:** savunmacının kayıtlı köyüne. Savunmalar: Okçu kulesi, Havan, Barikat. Sabit binalar: Belediye, Altın madeni, Oduncu. Sancak: 2 emir hakkı.
-- **Ekonomi:** altın + odun. Misafir girişi (cihaz kimliği). Basit köy ekranı (bakiye, savunma taşıma, yükseltme: şampiyon seviyesi ve savunma seviyesi).
+- **Ekonomi:** altın + odun. Misafir girişi (cihaz kimliği). Basit köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme).
 
 ## Kapsam dışı
 
-Çağ geçişi, evrim, XP/unvanlar, arena olayları, eşleştirme kuyruğu, botlar, reklam, mağaza, hesap sistemi, sohbet.
+Çağ geçişi (ileride: çağ atlayınca statlar ve görünüm otomatik artar; level alanı çağ kademesi olur), evrim, XP/unvanlar, arena olayları, eşleştirme kuyruğu, botlar, reklam, mağaza, hesap sistemi, sohbet.
 
 ## Oyun kuralları (ilk sürüm; değerler `packages/shared/data/balance.json`'da)
 
@@ -55,7 +55,7 @@
 
 ### Meteor
 
-- Hedef alana 2 sn gecikmeyle düşer, yarıçap 2.5, 140 hasar. Kullanılmayan yetenek baskına taşınmaz.
+- Hedef alana 2 sn gecikmeyle düşer, yarıçap 2.0, 95 hasar. Yalnız rakip birimlere vurur. Takım başına 1 hak (`charges`); arena dışına hedeflenen komut yok sayılır ve hak tüketmez. Kullanılmayan yetenek baskına taşınmaz.
 
 ### Baskın
 
@@ -83,11 +83,13 @@
 
 ### Yükseltmeler
 
-- Şampiyon seviyesi altınla, savunma seviyesi odunla yükselir.
+- Şampiyon yükseltmesi yok. Altın kilitli şampiyonları açar: barbar, okçu, goblin başta açık; dev 1500, büyücü 3000 altın (`balance.json` → `champions.<id>.unlockCost`, 0 = başta açık).
+- Yeni oyuncu 1500 altınla başlar (`economy.startingGold`).
+- Kilit kontrolünü sunucu `ENFORCE_CHAMPION_LOCKS` ortam değişkeniyle yönetir (balance.json'da alanı yok).
+- Savunma seviyesi odunla yükselir: seviye 2 için 1500, seviye 3 için 3000 (`upgrades.defense`).
 - Her seviye +%10 can ve hasar (toplamsal: seviye 2 = +%10, seviye 3 = +%20), en fazla seviye 3.
-- Bedel: seviye 2 için 1500, seviye 3 için 3000.
-- Veri: `balance.json` → `upgrades`; yardımcılar: `upgradeStatMultiplier`, `upgradeCost`, `applyLevel` (istatistiklere seviye uygular).
-- Seviyeler sim girdisinde taşınır: kadro slotu (`SquadSlot.level`) ve köy savunması (`VillageStructure.level`).
+- Yardımcılar: `upgradeStatMultiplier`, `upgradeCost` (savunma), `applyLevel` (istatistiklere seviye uygular; şampiyonlarda `SquadSlot.level` için de kullanılır).
+- Seviyeler sim girdisinde taşınır: kadro slotu (`SquadSlot.level`, sunucu şimdilik hep 1 doldurur; ileride çağ kademesi) ve köy savunması (`VillageStructure.level`).
 
 ### Şampiyonlar (çağ: kabile)
 
@@ -148,10 +150,11 @@ Orijin sol üst: x sağa, y aşağı doğru artar. Arenada takım 0 alt yarı (y
 
 1. **Baskın ganimeti:** tesis bazlı tam yıkım değeri (altın madeni 2000 altın, oduncu 1500 odun), hasarla orantılı. Belediye ganimet vermez, yalnızca fetih bonusu (500 altın + 250 odun, sistem). Gerçek transfer %20 ve %5 kasa koruması aynen.
 2. **Köy:** 30x20, giriş şeridi x 0-3, sabit binalar ve varsayılan savunma konumları yukarıda.
-3. **Yükseltmeler:** şampiyon (altın) ve savunma (odun) seviyesi; +%10 can ve hasar, en fazla seviye 3; bedel 1500 / 3000.
+3. **Yükseltmeler:** savunma (odun) seviyesi; +%10 can ve hasar, en fazla seviye 3; bedel 1500 / 3000. Şampiyon yükseltmesi 2026-12-20 kararıyla kaldırıldı (bkz. 7).
 4. **Varsayılan yerleşim sırası:** tank ön, melee orta, raider/aoe/ranged arka; genişlikte eşit aralıklı, ortalanmış.
 5. **Branch koruması:** GitHub ücretsiz planı özel repoda izin vermiyor. Hackathon sonunda repo public yapılınca açılacak. O zamana kadar tek koruma yerel pre-push hook'u.
 6. **Seviyelerin simülasyona taşınması:** `MatchInput` içindeki her kadro slotu (`SquadSlot.level`) ve `RaidInput` köyündeki her savunma (`VillageStructure.level`) seviye taşır (1-3, yoksa 1). Seviye istemciden alınmaz, sunucu kayıttan doldurur. Baskın kadrosu için seviye `BattleResult` ve `TransitionResult` slotlarında da taşınır. Çarpan: `applyLevel`.
+7. **Şampiyon kilidi (2026-12-20, ekip onaylı):** şampiyonlar altınla yükseltilmez; altın kilitli şampiyonları açar (`unlockCost`: barbar 0, okçu 0, goblin 0, dev 1500, büyücü 3000). Başlangıç altını 1500 (`economy.startingGold`). `SquadSlot.level` kalır (ileride çağ kademesi), sunucu şimdilik hep 1 doldurur. Kilit kontrolü sunucuda `ENFORCE_CHAMPION_LOCKS` ortam değişkeniyle açılıp kapanır.
 
 ## Açık sorular (karar bekliyor)
 

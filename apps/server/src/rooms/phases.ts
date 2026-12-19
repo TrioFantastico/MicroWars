@@ -15,7 +15,7 @@ export function nextPhase(phase: MatchPhase): MatchPhase | null {
   return NEXT_PHASE[phase];
 }
 
-/** Aşamanın süresi (ms); süresiz aşamalarda null. */
+/** Aşamanın süresi (ms); süresiz aşamalarda null. Savaşta en uzun süredir, bitişi motor belirler. */
 export function phaseDurationMs(phase: MatchPhase, { timings }: Balance): number | null {
   const seconds: Record<MatchPhase, number | null> = {
     waiting: null,

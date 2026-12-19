@@ -23,12 +23,14 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Zafer: yok etme, süre dolunca can oranı, ilk hasar
 - [x] Determinizm testi (aynı girdi → aynı hash)
 - [x] CLI (fixture çalıştırma + özet)
-- [ ] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor, barbar pasifi
+- [x] Eşzamanlı tick (karar → hasar → ölüm) + simetri testi, CLI --balance
+- [x] Şampiyon kilidi: balance.json `unlockCost` + `economy.startingGold`, şampiyon yükseltme bedeli kaldırıldı
+- [ ] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hasar, hak, arena dışı), barbar pasifi, ilk hasar eşitliğinde RNG
 
 ### B — client
 
 - [x] Sahne akışı: Menü (oda aç / kodla katıl / antrenman), Kadro, Tanıtım, Yerleşim, Savaş, Sonuç (iskelet)
-- [ ] İzometrik arena çizimi
+- [x] İzometrik arena çizimi (2:1, takım parametreli dönüşüm, tanıtım kamerası)
 - [ ] Yerleşim ekranı (kendi yarı alan, slot gruplara bölme, 30 sn sayaç)
 - [ ] Sahte SimFrame verisiyle savaş oynatma (ara değerleme ile 10 Hz → akıcı çizim)
 - [ ] Colyseus istemci bağlantısı
@@ -39,7 +41,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Misafir girişi (cihaz kimliği)
 - [x] Oda kodu ile oda açma/katılma, kadro doğrulama
 - [x] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
-- [ ] Sahte motorla 20 tick/sn sunucu döngüsü, 10 Hz durum
+- [x] 20 tick/sn sunucu döngüsü (gerçek motorla), 10 Hz durum, battleEvents, maç kaydı
+- [x] Bağlantı kopması: 30 sn yeniden bağlanma, iki oyuncu da koparsa savaşı bitirip kaydetme
 - [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
 - [ ] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar)
 
@@ -63,14 +66,14 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ### C — server
 
-- [ ] Gerçek motoru bağlama (BattleEngine)
+- [x] Gerçek motoru bağlama (BattleEngine)
 - [ ] Ekonomi: zafer/yenilgi ödülü, ganimet, %20 transfer, %5 sınırı, fetih bonusu
 - [ ] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
 - [ ] Köy kaydı (savunmacı yerleşimi)
 
 ## Blok 3 (saat 20-30)
 
-- [ ] Köy ekranı (bakiye, savunma taşıma, 1 yükseltme)
+- [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme)
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
 - [ ] Denge turu
 - [ ] Efekt ve ses

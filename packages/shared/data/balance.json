@@ -25,6 +25,7 @@
   "champions": {
     "barbar": {
       "era": "kabile",
+      "unlockCost": 0,
       "behavior": "melee",
       "capacity": 10,
       "hp": 180,
@@ -43,6 +44,7 @@
     },
     "okcu": {
       "era": "kabile",
+      "unlockCost": 0,
       "behavior": "ranged",
       "capacity": 6,
       "hp": 90,
@@ -53,6 +55,7 @@
     },
     "dev": {
       "era": "kabile",
+      "unlockCost": 1500,
       "behavior": "tank",
       "capacity": 2,
       "hp": 1200,
@@ -68,6 +71,7 @@
     },
     "goblin": {
       "era": "kabile",
+      "unlockCost": 0,
       "behavior": "raider",
       "capacity": 8,
       "hp": 85,
@@ -88,6 +92,7 @@
     },
     "buyucu": {
       "era": "kabile",
+      "unlockCost": 3000,
       "behavior": "aoe",
       "capacity": 2,
       "hp": 260,
@@ -147,8 +152,8 @@
   "abilities": {
     "meteor": {
       "delay": 2,
-      "radius": 2.5,
-      "damage": 140,
+      "radius": 2,
+      "damage": 95,
       "charges": 1
     }
   },
@@ -211,13 +216,6 @@
   "upgrades": {
     "maxLevel": 3,
     "statBonusPerLevel": 0.1,
-    "champion": {
-      "resource": "gold",
-      "costByLevel": {
-        "2": 1500,
-        "3": 3000
-      }
-    },
     "defense": {
       "resource": "wood",
       "costByLevel": {
@@ -227,6 +225,7 @@
     }
   },
   "economy": {
+    "startingGold": 1500,
     "battleWin": {
       "gold": 1000,
       "wood": 500

@@ -48,6 +48,12 @@ export const ChampionStatsSchema = z.strictObject({
 });
 export type UnitStats = z.infer<typeof ChampionStatsSchema>;
 
+export const ChampionSchema = ChampionStatsSchema.extend({
+  /** Kilidi açma bedeli (altın). 0 = başta açık. Şampiyonlar altınla yükseltilmez. */
+  unlockCost: z.number().int().nonnegative(),
+});
+export type Champion = z.infer<typeof ChampionSchema>;
+
 export const DefenseAttackSchema = z.strictObject({
   damage: positive,
   interval: positive,
@@ -146,7 +152,7 @@ export const BalanceSchema = z
       unitRadius: positive,
     }),
     arenas: z.record(z.string(), ArenaSchema),
-    champions: z.record(z.string(), ChampionStatsSchema),
+    champions: z.record(z.string(), ChampionSchema),
     defenses: z.record(z.string(), DefenseStatsSchema),
     buildings: z.record(z.string(), BuildingStatsSchema),
     abilities: z.record(z.string(), AbilityStatsSchema),
@@ -163,10 +169,12 @@ export const BalanceSchema = z
       maxLevel: z.number().int().min(1),
       /** Seviye başına can ve hasar artışı, toplamsal (seviye 3 = +%20). */
       statBonusPerLevel: nonNegative,
-      champion: UpgradeTrackSchema,
+      /** Yalnız savunma seviyesi bedelle yükselir; şampiyon seviyesi (SquadSlot.level) ileride çağ kademesi. */
       defense: UpgradeTrackSchema,
     }),
     economy: z.strictObject({
+      /** Yeni oyuncunun başlangıç altını. */
+      startingGold: z.number().int().nonnegative(),
       battleWin: ResourcesSchema,
       battleLoss: ResourcesSchema,
       /** Baskın ganimetinin savunmacıdan gerçek transfer edilen payı; gerisi sistem üretimi. */
@@ -185,18 +193,14 @@ export const BalanceSchema = z
         });
       }
     }
-    for (const track of ['champion', 'defense'] as const) {
-      const expected = Array.from({ length: balance.upgrades.maxLevel - 1 }, (_, i) =>
-        String(i + 2),
-      );
-      const actual = Object.keys(balance.upgrades[track].costByLevel).sort();
-      if (actual.join() !== expected.join()) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['upgrades', track, 'costByLevel'],
-          message: `seviye anahtarları ${expected.join(', ')} olmalı`,
-        });
-      }
+    const expected = Array.from({ length: balance.upgrades.maxLevel - 1 }, (_, i) => String(i + 2));
+    const actual = Object.keys(balance.upgrades.defense.costByLevel).sort();
+    if (actual.join() !== expected.join()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['upgrades', 'defense', 'costByLevel'],
+        message: `seviye anahtarları ${expected.join(', ')} olmalı`,
+      });
     }
     checkVillage(balance, ctx);
   });

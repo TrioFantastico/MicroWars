@@ -34,7 +34,8 @@ export function championStats(balance: Balance, championId: ChampionId): UnitSta
 /**
  * MatchInput'tan birimleri oluşturur. Oyuncu yerleşimleri + kalanlar için defaultPlacements.
  * Id sırası: takım 0 sonra takım 1, her takımda slot sırası, slot içinde grup sırası.
- * Gruptaki askerler grup noktasında ortalanmış, 2·unitRadius aralıklı ızgaraya açılır.
+ * Gruptaki askerler grup noktasında ortalanmış, 2·unitRadius aralıklı ızgaraya açılır. Izgaranın
+ * ilk sırası takım 0 için üstte (y küçük), takım 1 için altta: aynalı kadrolar id sırasında da aynalı olur.
  */
 export function createUnits(input: MatchInput, balance: Balance): BattleUnit[] {
   const spacing = balance.battle.unitRadius * 2;
@@ -42,6 +43,7 @@ export function createUnits(input: MatchInput, balance: Balance): BattleUnit[] {
 
   input.players.forEach((player, teamIndex) => {
     const team = teamIndex as Team;
+    const rowDirection = team === 0 ? 1 : -1;
     const defaults = defaultPlacements(
       { squad: player.squad, placements: player.placements, team, arenaId: input.arenaId },
       balance,
@@ -75,7 +77,7 @@ export function createUnits(input: MatchInput, balance: Balance): BattleUnit[] {
           championId: squadSlot.championId,
           stats,
           x: group.x + (col - (cols - 1) / 2) * spacing,
-          y: group.y + (row - (rows - 1) / 2) * spacing,
+          y: group.y + rowDirection * (row - (rows - 1) / 2) * spacing,
           hp: stats.hp,
           state: 'idle',
           cooldown: 0,
