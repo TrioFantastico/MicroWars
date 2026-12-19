@@ -1,8 +1,18 @@
 // Fixture'daki maçı çalıştırıp sonucu ve özet istatistiği yazar (yalnızca geliştirme aracı).
-// Kullanım: pnpm --filter @microwars/sim run sim fixtures/<dosya>.json
+// Kullanım: pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]
+// --balance verilirse varsayılan balance.json yerine o dosya (zod ile doğrulanarak) kullanılır.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { balance, TICK_MS, type Command, type MatchInput, type Team } from '@microwars/shared';
+import { parseArgs } from 'node:util';
+import {
+  balance as defaultBalance,
+  parseBalance,
+  TICK_MS,
+  type Balance,
+  type Command,
+  type MatchInput,
+  type Team,
+} from '@microwars/shared';
 import { runBattle, stableHash } from '../src/index.js';
 
 interface Fixture {
@@ -11,13 +21,32 @@ interface Fixture {
   commands?: Command[];
 }
 
-const file = process.argv[2];
+const USAGE =
+  'Kullanım: pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]';
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { balance: { type: 'string' } },
+});
+const file = positionals[0];
 if (!file) {
-  console.error('Kullanım: pnpm --filter @microwars/sim run sim fixtures/<dosya>.json');
+  console.error(USAGE);
   process.exit(1);
 }
 
-const fixture = JSON.parse(readFileSync(resolve(process.cwd(), file), 'utf8')) as Fixture;
+const readJson = (path: string): unknown =>
+  JSON.parse(readFileSync(resolve(process.cwd(), path), 'utf8'));
+
+let balance: Balance = defaultBalance;
+if (values.balance) {
+  try {
+    balance = parseBalance(readJson(values.balance));
+  } catch (error) {
+    console.error(`Geçersiz balance dosyası (${values.balance}):\n${String(error)}`);
+    process.exit(1);
+  }
+}
+
+const fixture = readJson(file) as Fixture;
 const { result, frames } = runBattle(balance, fixture.input, fixture.commands ?? []);
 
 // Verilen hasar: birim kaynaklıysa birimin takımına, meteor ise hedefin rakibine yazılır.
@@ -37,6 +66,7 @@ for (const event of frames.flatMap((f) => f.events)) {
 const seconds = (result.endTick * TICK_MS) / 1000;
 const round = (n: number) => Math.round(n);
 console.log(`${fixture.name ?? file}  (sonuç hash ${stableHash(result)})`);
+if (values.balance) console.log(`Balance: ${values.balance}`);
 console.log(
   `Kazanan: takım ${result.winner} | neden: ${result.reason} | tick ${result.endTick} (${seconds} sn)`,
 );
