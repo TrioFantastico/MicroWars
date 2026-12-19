@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), PR 4 (savaş döngüsü)
+**Son güncelleme:** 2026-12-20, Burak (C), PR 5 (yeniden bağlanma)
 
 ## Bitenler
 
@@ -12,6 +12,7 @@
 - Oda (`src/rooms/MatchRoom.ts`): 6 haneli kod, `onAuth`'ta token + kadro doğrulama, takımlar, aşama zamanlayıcıları, `place` / `ready`, yerleşim bitince `opponentPlacements`. Kurallar `packages/sim/src/validate.ts`'te.
 - İstemci bağlantısı: açan `client.create(ROOM_NAME, { token, squad })`, kod `room.roomId` (ve `state.code`); katılan `client.joinById(code, { token, squad })`.
 - Savaş (`src/rooms/BattleRunner.ts`, `MatchRoom.ts`): `createEngine()` (`src/engine.ts`), 20 tick/sn, `state.units` + `battleTick` 10 Hz, `ability` mesajı, `battleEvents`, `battleResult`, `winner` ve Match kaydı (`src/db/matches.ts`).
+- Yeniden bağlanma (`MatchRoom.ts`: `onDrop`, `onReconnect`, `finishIfAbandoned`): koltuk 30 sn tutulur, savaş durmaz; bağlı oyuncu kalmazsa savaş hemen sonuçlanıp kaydedilir, oda kapanır.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -19,8 +20,8 @@
 
 ## Sıradaki 3 iş
 
-1. Bağlantı kopması: savaş sürer, `allowReconnection` 30 sn. Şu an iki oyuncu da savaşta çıkarsa oda kapanır ve maç kaydedilmez.
-2. Geçiş ve baskın: `TransitionFn` sim'de hazır olunca `transition` / `raidStart`, baskın doğrulama, ekonomi (Blok 2).
+1. Geçiş ve baskın: `TransitionFn` sim'de hazır olunca `transition` / `raidStart`, baskın doğrulama (Blok 2).
+2. Ekonomi: zafer/yenilgi ödülü, ganimet, fetih bonusu, savunmacı kaybı (Blok 2).
 3. `assets/CODEX_TASK.md` (Blender render hattı görevi).
 
 ## Bilinen buglar
@@ -56,6 +57,10 @@
 - Komut tick'i = uygulanacağı `frame.tick` (son işlenen tick + 1; ilk step tick 1). Sunucu yalnızca biçimi denetler; hak sayısını ve arena sınırını motor uygular, fazla veya arena dışı komut hata dönmeden yok sayılır. İstemci onayı `meteor` `cast` olayıdır.
 - Yayın sırası: durum yaması → `battleEvents` (varsa) → savaş bittiyse `battleResult`. Ölen birimler `units`'te `dead` olarak kalır.
 - Oda döngüsü oda boyunca açıktır: Colyseus'ta döngü durdurulursa `clock` (aşama süreleri) de durur.
+- Kopma (`onDrop`) ile çıkma (`room.leave()` → `onLeave`) ayrıdır: çıkan geri dönemez. İkisinde de `connected` false olur ve maç sürer.
+- Dönen oyuncu güncel durumu Colyseus'tan alır. Kaçırdığı `battleEvents` tekrarlanmaz; savaş o yokken bittiyse `battleResult` bir kez yollanır.
+- Savaşta bağlı oyuncu kalmayınca 30 sn beklenmez: motor tek seferde sonuna kadar çalışır (en uzun savaş ölçümde ~57 ms), maç kaydedilir, oda kapanır. İkisi de savaştan önce koptuysa aynı şey savaş başlarken olur; savaş başlamadan iki koltuk da boşalırsa maç kaydı oluşmaz.
+- İstemci SDK'sı kopmada kendiliğinden yeniden bağlanır, ama yalnızca odada en az 5 sn kalmışsa (`room.reconnection.minUptime`). Sayfa yenilenirse `client.reconnect(room.reconnectionToken)` gerekir; token'ı istemci saklamalı.
 - Maç kaydı yazılamazsa hata loglanır, maç sürer. Motor hata fırlatırsa yalnızca o oda kapanır.
 - `NODE_ENV=production` iken aynı oyuncu iki koltuk alamaz; geliştirmede iki sekmeyle test için serbest. Yayın ortamında `NODE_ENV` mutlaka ayarlanmalı.
 - Durum yayını `patchRate = 1000 / STATE_PATCH_HZ` (10 Hz).
