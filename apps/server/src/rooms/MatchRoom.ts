@@ -6,22 +6,31 @@ import {
   ROOM_CODE_LENGTH,
   ServerMessage,
   STATE_PATCH_HZ,
+  TICKS_PER_SECOND,
   type Balance,
+  type BattleResult,
   type MatchPhase,
   type Placement,
+  type PlayerSetup,
+  type SimFrame,
   type SquadSlot,
   type Team,
 } from '@microwars/shared';
 import { validatePlacements, validateSquad } from '@microwars/sim';
 import { verifyToken } from '../auth/token.js';
+import { config } from '../config.js';
+import { MAX_SEED, type MatchStore } from '../db/matches.js';
 import type { PlayerStore } from '../db/players.js';
-import { createInitialState, PlayerState, type MatchState } from './MatchState.js';
+import { createEngine } from '../engine.js';
+import { BattleRunner } from './BattleRunner.js';
+import { createInitialState, PlayerState, UnitState, type MatchState } from './MatchState.js';
 import { nextPhase, phaseDurationMs } from './phases.js';
 
 const MAX_PLAYERS = 2;
 
 export interface MatchRoomDeps {
   players: Pick<PlayerStore, 'getProfile'>;
+  matches: MatchStore;
   balance: Balance;
 }
 
@@ -52,6 +61,7 @@ async function generateRoomCode(): Promise<string> {
  */
 export function createMatchRoom({
   players,
+  matches,
   balance,
 }: MatchRoomDeps): typeof Room<{ state: MatchState }> {
   // MVP'de tek arena var.
@@ -64,6 +74,11 @@ export function createMatchRoom({
     /** sessionId -> oyuncu. */
     readonly combatants = new Map<string, Combatant>();
     phaseTimer: { clear(): void } | undefined;
+    /** Yalnızca savaş sırasında dolu. */
+    battle: { runner: BattleRunner; seed: number } | undefined;
+    /** Son olaylardan sonra yollanacak savaş sonucu. */
+    pendingResult: BattleResult | undefined;
+    saving: Promise<void> | undefined;
 
     /** Oda açılmadan ve koltuk ayrılmadan önce çalışır; hem create hem joinById için. */
     static override async onAuth(_token: string, options: unknown): Promise<PlayerAuth> {
@@ -100,12 +115,22 @@ export function createMatchRoom({
         this.handlePlace(client, message),
       );
       this.onMessage(ClientMessage.Ready, (client) => this.handleReady(client));
+      this.onMessage(ClientMessage.Ability, (client, message: unknown) =>
+        this.handleAbility(client, message),
+      );
       this.onMessage('*', (client, type) =>
         this.sendError(client, 'unsupportedMessage', `Desteklenmeyen mesaj: ${String(type)}`),
       );
+      // Oda boyunca açık kalır: Colyseus'ta döngü durdurulursa oda saati (aşama süreleri) de durur.
+      this.setFixedTimestep(() => this.stepBattle(), TICKS_PER_SECOND);
     }
 
     override onJoin(client: Client, _options: unknown, auth: PlayerAuth): void {
+      // Geliştirmede iki sekmeyle test edilebilsin diye yalnızca yayında engellenir.
+      const alreadySeated = [...this.combatants.values()].some((c) => c.playerId === auth.playerId);
+      if (config.isProduction && alreadySeated) {
+        throw new ServerError(ErrorCode.APPLICATION_ERROR, 'Kendi odana ikinci kez katılamazsın');
+      }
       const team = this.assignTeam(auth.playerId);
       this.combatants.set(client.sessionId, { ...auth, team, placements: [] });
 
@@ -133,6 +158,23 @@ export function createMatchRoom({
       if (player) player.connected = false;
     }
 
+    override async onDispose(): Promise<void> {
+      await this.saving;
+    }
+
+    /** Her yayından önce: olaylar ve sonuç, ait oldukları durum yamasının hemen ardından gider. */
+    override onBeforePatch(): void {
+      const events = this.battle?.runner.takeEvents() ?? [];
+      if (events.length > 0) {
+        this.broadcast(ServerMessage.BattleEvents, { events }, { afterNextPatch: true });
+      }
+      if (this.pendingResult) {
+        this.broadcast(ServerMessage.BattleResult, this.pendingResult, { afterNextPatch: true });
+        this.pendingResult = undefined;
+        this.battle = undefined;
+      }
+    }
+
     /** Odayı açan takım 0, katılan takım 1; katılan daha önce bağlansa bile. */
     assignTeam(playerId: string): Team {
       const other = [...this.combatants.values()][0];
@@ -148,7 +190,10 @@ export function createMatchRoom({
       const duration = phaseDurationMs(phase, balance);
       this.state.phase = phase;
       this.state.phaseEndsAt = duration === null ? 0 : Date.now() + duration;
-      if (duration !== null) {
+      if (phase === 'battle') {
+        // Savaşı zamanlayıcı değil motor bitirir.
+        this.startBattle();
+      } else if (duration !== null) {
         this.phaseTimer = this.clock.setTimeout(() => this.advancePhase(), duration);
       }
     }
@@ -156,6 +201,72 @@ export function createMatchRoom({
     advancePhase(): void {
       const next = nextPhase(this.state.phase);
       if (next) this.enterPhase(next);
+    }
+
+    startBattle(): void {
+      const seed = randomInt(MAX_SEED);
+      const [team0, team1] = this.byTeam();
+      const setup = ({ squad, placements }: Combatant): PlayerSetup => ({ squad, placements });
+      const runner = new BattleRunner(createEngine(balance), {
+        seed,
+        arenaId,
+        players: [setup(team0), setup(team1)],
+      });
+      this.battle = { runner, seed };
+    }
+
+    byTeam(): [Combatant, Combatant] {
+      const [first, second] = [...this.combatants.values()];
+      if (!first || !second) throw new Error('savaş iki oyuncu ister');
+      return first.team === 0 ? [first, second] : [second, first];
+    }
+
+    stepBattle(): void {
+      if (this.state.phase !== 'battle' || !this.battle) return;
+      try {
+        const { runner, seed } = this.battle;
+        this.applyFrame(runner.step());
+        const result = runner.result();
+        if (result) this.finishBattle(result, seed);
+      } catch (error) {
+        // Zamanlayıcıda yakalanmayan hata tüm sunucuyu kapatır; yalnızca bu oda kapansın.
+        console.error(`Savaş hatası (oda ${this.roomId}):`, error);
+        this.battle = undefined;
+        void this.disconnect();
+      }
+    }
+
+    applyFrame(frame: SimFrame): void {
+      this.state.battleTick = frame.tick;
+      for (const source of frame.units) {
+        const key = String(source.id);
+        let unit = this.state.units.get(key);
+        if (!unit) {
+          unit = new UnitState();
+          unit.id = source.id;
+          unit.team = source.team;
+          unit.slot = source.slot;
+          unit.championId = source.championId;
+          unit.maxHp = source.maxHp;
+          this.state.units.set(key, unit);
+        }
+        unit.x = source.x;
+        unit.y = source.y;
+        unit.hp = source.hp;
+        unit.state = source.state;
+      }
+    }
+
+    finishBattle(result: BattleResult, seed: number): void {
+      this.state.winner = result.winner;
+      this.pendingResult = result;
+      const [team0, team1] = this.byTeam();
+      this.saving = matches
+        .saveMatch({ seed, playerIds: [team0.playerId, team1.playerId], result })
+        .catch((error: unknown) => {
+          console.error(`Maç kaydedilemedi (oda ${this.roomId}):`, error);
+        });
+      this.advancePhase();
     }
 
     /** Yerleşim bitince herkese rakibinin tam dizilimini yollar (yerleşmeyenler varsayılan sırada). */
@@ -188,6 +299,28 @@ export function createMatchRoom({
       if (!this.placingCombatant(client)) return;
       this.state.players.get(client.sessionId)!.ready = true;
       if ([...this.state.players.values()].every((player) => player.ready)) this.advancePhase();
+    }
+
+    /** Yalnızca biçimi denetler; hak sayısı ve arena sınırı motorun kuralıdır. */
+    handleAbility(client: Client, message: unknown): void {
+      const combatant = this.combatants.get(client.sessionId);
+      if (this.state.phase !== 'battle' || !this.battle || !combatant) {
+        this.sendError(client, 'wrongPhase', 'Yetenek yalnızca savaşta kullanılabilir');
+        return;
+      }
+      const { abilityId, x, y } = (message ?? {}) as Record<string, unknown>;
+      if (
+        typeof abilityId !== 'string' ||
+        !Object.hasOwn(balance.abilities, abilityId) ||
+        typeof x !== 'number' ||
+        typeof y !== 'number' ||
+        !Number.isFinite(x) ||
+        !Number.isFinite(y)
+      ) {
+        this.sendError(client, 'invalidAbility', 'Geçersiz yetenek komutu');
+        return;
+      }
+      this.battle.runner.queueAbility(combatant.team, { abilityId, x, y });
     }
 
     /** Yerleşim yapabilecek oyuncu; aşama uygun değilse veya hazır dediyse hata yollar. */
