@@ -38,6 +38,8 @@ Model ve animasyon Python koduyla kurulur; bu görevde `.blend` dosyası gerekme
 
 ## Kamera (istemciyle birebir)
 
+**Tüm kare boyutlarında** ayak noktası sol üstten ölçüldüğünde genişliğin %50’sinde ve yüksekliğin %75’inde sabittir. Kamera ve atlas aynı noktayı kullanır.
+
 İstemci 2:1 izometrik çizer: 1 mantıksal birim = 32×16 px karo. Bu değerler Blender 5.3'te ölçüldü:
 
 | Ayar                | Değer                                                           |
