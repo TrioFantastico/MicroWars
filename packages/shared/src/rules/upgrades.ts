@@ -1,6 +1,7 @@
 import type { Balance, ResourceKind } from '../balance/schema.js';
 
-export type UpgradeTrackId = 'champion' | 'defense';
+/** Bedelle yükselen tek iz savunmadır; şampiyonlar yükseltilmez, kilidi açılır (unlockCost). */
+export type UpgradeTrackId = 'defense';
 
 function assertLevel(level: number, balance: Balance): void {
   if (!Number.isInteger(level) || level < 1 || level > balance.upgrades.maxLevel) {
@@ -14,7 +15,7 @@ export function upgradeStatMultiplier(level: number, balance: Balance): number {
   return 1 + balance.upgrades.statBonusPerLevel * (level - 1);
 }
 
-/** targetLevel'a çıkma bedeli (şampiyon altınla, savunma odunla). */
+/** targetLevel'a çıkma bedeli (savunma odunla). */
 export function upgradeCost(
   track: UpgradeTrackId,
   targetLevel: number,

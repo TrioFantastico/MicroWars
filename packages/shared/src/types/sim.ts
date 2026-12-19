@@ -40,7 +40,7 @@ export type Level = number;
 /** Maç girdisindeki kadro slotu. Seviye istemciden değil, sunucunun kaydından gelir. */
 export interface SquadSlot {
   championId: ChampionId;
-  /** Yoksa 1. */
+  /** Yoksa 1. Şampiyonlar yükseltilmez; sunucu şimdilik hep 1 doldurur (ileride çağ kademesi). */
   level?: Level;
 }
 
