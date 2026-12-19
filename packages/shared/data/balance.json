@@ -11,6 +11,9 @@
     "slotCount": 5,
     "maxSameChampion": 2
   },
+  "battle": {
+    "unitRadius": 0.3
+  },
   "arenas": {
     "acik_ova": {
       "era": "kabile",
@@ -145,7 +148,8 @@
     "meteor": {
       "delay": 2,
       "radius": 2.5,
-      "damage": 140
+      "damage": 140,
+      "charges": 1
     }
   },
   "transition": {
