@@ -19,7 +19,8 @@ src/
   db/newPlayer.ts      yeni oyuncu verisi: şampiyonlar + varsayılan köy
   db/players.ts        PlayerStore: misafir bul/oluştur, profil, köy
   db/seed.ts           geliştirme verisi (3 oyuncu)
-  rooms/MatchRoom.ts   1v1 oda
+  rooms/MatchRoom.ts   1v1 oda: createMatchRoom({ players, balance }); onAuth, aşamalar, yerleşim, hazır
+  rooms/phases.ts      aşama sırası ve süreleri (balance.timings)
   rooms/MatchState.ts  oda durumu (Colyseus schema, shared MatchStateShape karşılığı)
 ```
 

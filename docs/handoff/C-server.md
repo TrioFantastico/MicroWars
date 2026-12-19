@@ -2,13 +2,15 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), PR 2 (misafir girişi)
+**Son güncelleme:** 2026-12-20, Burak (C), PR 3 (oda ve aşamalar)
 
 ## Bitenler
 
 - Kurulum: Colyseus sunucusu, boş MatchRoom, /health, Prisma şeması (Player), docker-compose.
 - DB: Player, OwnedChampion, Village, Match modelleri, `init` migration'ı, seed (3 oyuncu, varsayılan köy), `createDb()` ve `newPlayerData()` (`src/db`).
 - Misafir girişi: `POST /auth/guest { deviceId, name? }` → `{ token, player }`; `GET /me` → profil, `GET /me/village` → `VillageLayout` (ikisi de `Authorization: Bearer <token>`). Hatalar: `{ error: { code, message } }`, 400 / 401.
+- Oda (`src/rooms/MatchRoom.ts`): 6 haneli kod, `onAuth`'ta token + kadro doğrulama, takımlar, aşama zamanlayıcıları, `place` / `ready`, yerleşim bitince `opponentPlacements`. Kurallar `packages/sim/src/validate.ts`'te.
+- İstemci bağlantısı: açan `client.create(ROOM_NAME, { token, squad })`, kod `room.roomId` (ve `state.code`); katılan `client.joinById(code, { token, squad })`.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -16,9 +18,9 @@
 
 ## Sıradaki 3 iş
 
-1. Oda kodu: 6 haneli kodla oda açma/katılma, kadro doğrulama (`packages/sim/src/validate.ts`), aşama döngüsü ve zamanlayıcılar.
-2. `createEngine()` + sahte `BattleEngine` ile 20 tick/sn sunucu döngüsü, maç kaydı.
-3. Bağlantı kopması: savaş sürer, `allowReconnection` 30 sn.
+1. `createEngine()` factory'si (sim'deki `createBattleEngine`), 20 tick/sn savaş döngüsü, `units` durumu, yetenek komutu, maç kaydı.
+2. Bağlantı kopması: savaş sürer, `allowReconnection` 30 sn.
+3. `assets/CODEX_TASK.md` (Blender render hattı görevi).
 
 ## Bilinen buglar
 
@@ -44,6 +46,11 @@
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
 - CORS başlıklarını Colyseus ekler, ayrıca middleware yok.
+- Oda kimliği = oda kodu. Oda private: `join` / `joinOrCreate` ile bulunmaz, yalnızca `joinById`. Maç başlayınca kilitlenir, ayrılanın yerine girilemez.
+- Aşama adları shared'daki gibi: ilk aşama `waiting`. Koordinatlar her zaman dünya koordinatı; takım 1 için çevirme istemcide.
+- `place` her seferinde tüm yerleşimi değiştirir; `ready` sonrası yerleşim kilitlenir. İki taraf hazırsa savaş erken başlar.
+- `opponentPlacements` yerleşmeyen askerleri de varsayılan sırada içerir.
+- Şimdilik savaş, geçiş ve baskın yalnızca süreyle ilerler, `winner` -1 kalır. `ability`, `raidDecision`, `raidSubmit` mesajlarına `unsupportedMessage` hatası döner.
 - Durum yayını `patchRate = 1000 / STATE_PATCH_HZ` (10 Hz).
 - Yeni oyuncunun köyü: shared `createDefaultVillage(balance)`. Yükseltme bedeli ve çarpanı: `upgradeCost`, `upgradeStatMultiplier`.
 - Ekonomi: ganimetin `raidRealTransferRatio` (%20) kadarı savunmacıdan, gerisi sistem; savunmacı kaybı kasanın `defenderMaxLossRatio` (%5) ile sınırlı; belediye düşünce `conquestBonus`.

@@ -37,8 +37,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 - [x] Docker + Prisma migrate (Player, OwnedChampion, Village, Match) + seed
 - [x] Misafir girişi (cihaz kimliği)
-- [ ] Oda kodu ile oda açma/katılma, kadro doğrulama
-- [ ] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
+- [x] Oda kodu ile oda açma/katılma, kadro doğrulama
+- [x] Aşama döngüsü ve zamanlayıcılar (tanıtım, yerleşim, savaş, sonuç)
 - [ ] Sahte motorla 20 tick/sn sunucu döngüsü, 10 Hz durum
 - [ ] Görsel pipeline görevi (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı
 
