@@ -22,7 +22,7 @@
 
 1. Geçiş ve baskın: `TransitionFn` sim'de hazır olunca `transition` / `raidStart`, baskın doğrulama (Blok 2).
 2. Ekonomi: zafer/yenilgi ödülü, ganimet, fetih bonusu, savunmacı kaybı (Blok 2).
-3. `assets/CODEX_TASK.md` (Blender render hattı görevi).
+3. Görsel hat: `assets/CODEX_TASK.md` hazır, kullanıcı isteyince Codex'e verilecek (ilk çıktı barbar). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
 ## Bilinen buglar
 
