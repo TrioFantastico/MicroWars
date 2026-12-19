@@ -11,7 +11,12 @@ index.html
 vite.config.ts      envDir kök; workspace paketleri kaynaktan çözülür (source koşulu)
 src/
   main.ts           Phaser.Game ayarı (1280x720, FIT, pixelArt)
-  scenes/BootScene.ts
+  scenes/           Boot, Menu, Squad, Intro/PhaseScene, Placement, Battle, Result
+  battle/           BattleSource, LocalSimSource, FrameBuffer (saf), UnitView, championLook
+  placement/        yerleşim taslağı (saf)
+  iso/              izdüşüm, bölgeler, derinlik, ArenaView
+  flow/             oturum, aşama→sahne, zaman
+  ui/               Button, Countdown, tema, side (own/enemy renkleri)
 public/assets/      Codex'in ürettiği sprite sheet + atlas JSON (elle düzenlenmez)
 ```
 
