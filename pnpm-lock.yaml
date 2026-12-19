@@ -274,6 +274,10 @@ importers:
       '@microwars/shared':
         specifier: workspace:*
         version: link:../shared
+    devDependencies:
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
 
 packages:
 

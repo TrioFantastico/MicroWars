@@ -1,0 +1,29 @@
+{
+  "name": "2 dev + 2 büyücü vs 3 goblin + 2 okçu",
+  "input": {
+    "seed": 2,
+    "arenaId": "acik_ova",
+    "players": [
+      {
+        "squad": [
+          { "championId": "dev" },
+          { "championId": "dev" },
+          { "championId": "buyucu" },
+          { "championId": "buyucu" }
+        ],
+        "placements": []
+      },
+      {
+        "squad": [
+          { "championId": "goblin" },
+          { "championId": "goblin" },
+          { "championId": "goblin" },
+          { "championId": "okcu" },
+          { "championId": "okcu" }
+        ],
+        "placements": []
+      }
+    ]
+  },
+  "commands": []
+}

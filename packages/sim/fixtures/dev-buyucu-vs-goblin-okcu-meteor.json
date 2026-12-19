@@ -1,0 +1,31 @@
+{
+  "name": "2 dev + 2 büyücü vs 3 goblin + 2 okçu, takım 0 tick 600 meteor",
+  "input": {
+    "seed": 2,
+    "arenaId": "acik_ova",
+    "players": [
+      {
+        "squad": [
+          { "championId": "dev" },
+          { "championId": "dev" },
+          { "championId": "buyucu" },
+          { "championId": "buyucu" }
+        ],
+        "placements": []
+      },
+      {
+        "squad": [
+          { "championId": "goblin" },
+          { "championId": "goblin" },
+          { "championId": "goblin" },
+          { "championId": "okcu" },
+          { "championId": "okcu" }
+        ],
+        "placements": []
+      }
+    ]
+  },
+  "commands": [
+    { "type": "ability", "tick": 600, "team": 0, "abilityId": "meteor", "x": 18.5, "y": 9 }
+  ]
+}
