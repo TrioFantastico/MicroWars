@@ -47,7 +47,7 @@ describe('determinizm', () => {
     players: [
       {
         squad: ['barbar', 'okcu', 'dev', 'goblin', 'buyucu'].map((championId) => ({ championId })),
-        placements: [{ slot: 0, x: 10, y: 15, count: 4 }],
+        placements: [{ slot: 0, x: 10, y: 25, count: 4 }],
       },
       {
         squad: ['dev', 'barbar', 'barbar', 'okcu', 'buyucu'].map((championId, i) => ({
@@ -59,7 +59,7 @@ describe('determinizm', () => {
     ],
   };
   const commands: Command[] = [
-    { type: 'ability', tick: 200, team: 0, abilityId: 'meteor', x: 20, y: 8 },
+    { type: 'ability', tick: 200, team: 0, abilityId: 'meteor', x: 12, y: 12 },
   ];
 
   const run = () => runBattle(balance, input, commands);

@@ -249,7 +249,7 @@ describe('MatchRoom', () => {
 
   it('iki oyuncu hazır deyince savaş erken başlar ve dizilimler açılır', async () => {
     const { a, b } = await startMatch();
-    const placement: Placement = { slot: 0, x: 5, y: 20, count: 4 };
+    const placement: Placement = { slot: 0, x: 5, y: 30, count: 4 };
     a.room.send(ClientMessage.Place, { placements: [placement] });
     a.room.send(ClientMessage.Ready, {});
     await until(() => expect(b.state().players.get(a.room.sessionId)?.ready).toBe(true));
@@ -280,7 +280,7 @@ describe('MatchRoom', () => {
     const valid: Placement = { slot: 1, x: 3, y: 2, count: 10 };
     b.room.send(ClientMessage.Place, { placements: [valid] });
     // Takım 1 için takım 0'ın yarı alanı, boş gövde ve bilinmeyen mesaj.
-    b.room.send(ClientMessage.Place, { placements: [{ ...valid, y: 20 }] });
+    b.room.send(ClientMessage.Place, { placements: [{ ...valid, y: 30 }] });
     b.room.send(ClientMessage.Place);
     b.room.send('bilinmeyen', {});
     b.room.send(ClientMessage.Ready, {});
@@ -301,11 +301,11 @@ describe('MatchRoom', () => {
   it('savaş: birimler, olaylar, sonuç ve maç kaydı motorla birebir aynıdır', async () => {
     const { a, b } = await startMatch(BATTLE_ROOM);
     expect(a.state().units.size).toBe(0);
-    const placement: Placement = { slot: 0, x: 20, y: 15, count: 10 };
+    const placement: Placement = { slot: 0, x: 12, y: 23, count: 10 };
     a.room.send(ClientMessage.Place, { placements: [placement] });
     a.room.send(ClientMessage.Ready, {});
     b.room.send(ClientMessage.Ready, {});
-    const target = { abilityId: 'meteor', x: 20, y: 7 };
+    const target = { abilityId: 'meteor', x: 12, y: 15 };
     await until(() => expect(a.state().battleTick).toBeGreaterThan(3));
     a.room.send(ClientMessage.Ability, target);
 
@@ -359,7 +359,7 @@ describe('MatchRoom', () => {
 
   it('biçimsiz veya savaş dışı yetenek komutu reddedilir', async () => {
     const { a, b } = await startMatch(BATTLE_ROOM);
-    const valid = { abilityId: 'meteor', x: 20, y: 7 };
+    const valid = { abilityId: 'meteor', x: 12, y: 15 };
     a.room.send(ClientMessage.Ability, valid);
     await until(() => expect(a.errors).toEqual(['wrongPhase']));
     a.room.send(ClientMessage.Ready, {});
@@ -432,7 +432,7 @@ describe('MatchRoom', () => {
       await until(() => expect(connected(b, a)).toBe(false));
       const droppedAt = b.state().battleTick;
       // Cast ve impact, a kopukken gerçekleşir.
-      b.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: 20, y: 17 });
+      b.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: 12, y: 25 });
       await until(() => expect(meteors(b)).toHaveLength(2));
 
       const back = await reconnect(token);
@@ -444,7 +444,7 @@ describe('MatchRoom', () => {
       await until(() => expect(connected(b, a)).toBe(true));
 
       // Aynı takımla oynamaya devam eder.
-      back.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: 20, y: 7 });
+      back.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: 12, y: 15 });
       await until(() => expect(meteors(b)).toHaveLength(3));
       expect(meteors(b)[2]).toMatchObject({ phase: 'cast', team: 0 });
 

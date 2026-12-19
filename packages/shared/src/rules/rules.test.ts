@@ -5,11 +5,15 @@ import { applyLevel } from './level.js';
 import { upgradeCost, upgradeStatMultiplier } from './upgrades.js';
 import { createDefaultVillage } from './village.js';
 
-// Açık ova: 40x24, tarafsız şerit 4 → takım 0 yarısı y 14..24, sıra bantları 10/3 derinlikte.
+// Ölçüler balance'tan: takım 0 yarısı y (height + neutralDepth) / 2 .. height, 3 eşit sıra bandı.
+const arena = balance.arenas['acik_ova']!;
 const squad = ['okcu', 'barbar', 'dev', 'goblin', 'barbar'].map((championId) => ({ championId }));
-const FRONT = 14 + 10 / 6;
-const MIDDLE = 14 + 5;
-const BACK = 14 + 50 / 6;
+const HALF_START = (arena.height + arena.neutralDepth) / 2;
+const BAND = (arena.height - arena.neutralDepth) / 2 / 3;
+const FRONT = HALF_START + BAND / 2;
+const MIDDLE = HALF_START + BAND * 1.5;
+const BACK = HALF_START + BAND * 2.5;
+const W = arena.width;
 
 describe('defaultPlacements', () => {
   it('tank öne, melee ortaya, diğerleri arkaya; gruplar genişlikte eşit aralıkla ortalanır', () => {
@@ -18,11 +22,11 @@ describe('defaultPlacements', () => {
       balance,
     );
     expect(result).toEqual([
-      { slot: 0, x: 10, y: BACK, count: 6 },
-      { slot: 1, x: 10, y: MIDDLE, count: 10 },
-      { slot: 2, x: 20, y: FRONT, count: 2 },
-      { slot: 3, x: 30, y: BACK, count: 8 },
-      { slot: 4, x: 30, y: MIDDLE, count: 10 },
+      { slot: 0, x: W / 4, y: BACK, count: 6 },
+      { slot: 1, x: W / 4, y: MIDDLE, count: 10 },
+      { slot: 2, x: W / 2, y: FRONT, count: 2 },
+      { slot: 3, x: (W * 3) / 4, y: BACK, count: 8 },
+      { slot: 4, x: (W * 3) / 4, y: MIDDLE, count: 10 },
     ]);
   });
 
@@ -32,21 +36,23 @@ describe('defaultPlacements', () => {
       balance,
     );
     const top = defaultPlacements({ squad, placements: [], team: 1, arenaId: 'acik_ova' }, balance);
-    expect(top.map((p) => [p.slot, p.x, p.y])).toEqual(bottom.map((p) => [p.slot, p.x, 24 - p.y]));
-    expect(top.every((p) => p.y < 10)).toBe(true);
+    expect(top.map((p) => [p.slot, p.x, p.y])).toEqual(
+      bottom.map((p) => [p.slot, p.x, arena.height - p.y]),
+    );
+    expect(top.every((p) => p.y < (arena.height - arena.neutralDepth) / 2)).toBe(true);
   });
 
   it('yalnızca yerleşmeyen askerleri koyar', () => {
     const placements = [
-      { slot: 1, x: 5, y: 20, count: 4 },
-      { slot: 1, x: 8, y: 20, count: 6 },
-      { slot: 3, x: 5, y: 22, count: 3 },
+      { slot: 1, x: 5, y: MIDDLE, count: 4 },
+      { slot: 1, x: 8, y: MIDDLE, count: 6 },
+      { slot: 3, x: 5, y: BACK, count: 3 },
     ];
     const result = defaultPlacements({ squad, placements, team: 0, arenaId: 'acik_ova' }, balance);
     expect(result.find((p) => p.slot === 1)).toBeUndefined();
     expect(result.find((p) => p.slot === 3)?.count).toBe(5);
     // Orta sırada yalnızca slot 4 kaldı: tam ortada.
-    expect(result.find((p) => p.slot === 4)).toMatchObject({ x: 20, y: MIDDLE });
+    expect(result.find((p) => p.slot === 4)).toMatchObject({ x: W / 2, y: MIDDLE });
   });
 
   it('bilinmeyen şampiyon veya arena hata verir', () => {
