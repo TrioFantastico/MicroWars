@@ -27,6 +27,7 @@ import type { BattleSource } from '../battle/BattleSource';
 import { championLook } from '../battle/championLook';
 import { battleSecondsLeft, FrameBuffer } from '../battle/frameBuffer';
 import { LocalSimSource } from '../battle/LocalSimSource';
+import { meteorEffect, type MeteorEvent } from '../battle/meteorEvent';
 import { MeteorView } from '../battle/MeteorView';
 import { buildLocalMatchInput } from '../battle/matchInput';
 import { slotStartHp, teamSummary } from '../battle/summary';
@@ -195,17 +196,16 @@ export class BattleScene extends PhaseScene {
   }
 
   /** Kendi meteorun mavi, rakibinki kırmızı; hak kendi 'cast' olayıyla düşer. */
-  private playMeteor(e: Extract<SimEvent, { type: 'meteor' }>): void {
+  private playMeteor(e: MeteorEvent): void {
     if (!this.meteorView) return;
-    const team = getSession().team;
-    const color = teamPalette(e.team, team).unit;
+    const effect = meteorEffect(e, getSession().team);
+    const color = SIDE_COLORS[effect.side].unit;
     const screen = this.arenaView.toScreen(e);
-    const key = `${e.team}:${e.x}:${e.y}`;
-    if (e.phase === 'cast') {
-      if (e.team === team) this.targeting = onOwnCast(this.targeting);
-      this.meteorView.cast(key, e.tick, screen, this.meteorRadii(), color);
+    if (effect.ownCast) this.targeting = onOwnCast(this.targeting);
+    if (effect.kind === 'cast') {
+      this.meteorView.cast(effect.key, e.tick, screen, this.meteorRadii(), color);
     } else {
-      this.meteorView.impact(key, screen, this.meteorRadii(), color);
+      this.meteorView.impact(effect.key, screen, this.meteorRadii(), color);
     }
   }
 
