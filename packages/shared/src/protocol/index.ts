@@ -122,6 +122,11 @@ export interface MatchReport {
   /** Savunmacıdan gerçek transfer (kasanın en fazla %5'i). */
   defenderLoss: Resources;
   conquestBonus: Resources | null;
+  /**
+   * Yalnız baskın yapıldıysa (`raid` dolu): sunucunun doğrulamada kullandığı girdi ve komutlar.
+   * Aynı girdi ve komutlar sim'de `raid` sonucunu birebir üretir.
+   */
+  replay?: { input: RaidInput; commands: Command[] };
 }
 
 export interface ServerMessagePayloads {

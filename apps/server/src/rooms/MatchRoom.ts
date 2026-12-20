@@ -125,6 +125,8 @@ export function createMatchRoom({
     raidInput: RaidInput | undefined;
     /** Sunucunun hesapladığı sonuç; komut gelmediyse boş kalır. */
     raidResult: RaidResult | undefined;
+    /** raidResult'ı üreten girdi ve komutlar; yalnızca raporla yollanır, kaydedilmez. */
+    raidReplay: MatchReport['replay'];
     /** Baskın ödemesi; yapılamazsa null ile çözülür (hata fırlatmaz). */
     settling: Promise<RaidTransfers | null> | undefined;
 
@@ -379,6 +381,7 @@ export function createMatchRoom({
       }
       try {
         this.raidResult = simulateRaid(createRaid(balance), this.raidInput, commands);
+        this.raidReplay = { input: this.raidInput, commands };
         this.settling = this.settleRaid(this.raidResult);
       } catch (error) {
         console.error(`Baskın simülasyon hatası (oda ${this.roomId}):`, error);
@@ -502,6 +505,7 @@ export function createMatchRoom({
           earned: sumResources(match.rewards[team], ...raidEarnings),
           defenderLoss: transfers?.fromDefender ?? NO_RESOURCES,
           conquestBonus: transfers?.conquestBonus ?? null,
+          ...(this.raidReplay && { replay: this.raidReplay }),
         };
         this.sendOnce(sessionId, combatant, { type: ServerMessage.Report, payload: report });
       }

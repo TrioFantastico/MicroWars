@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), baskında savunanın ayrılması (test)
+**Son güncelleme:** 2026-12-20, Burak (C), raporda baskın tekrarı (`replay`)
 
 ## Bitenler
 
@@ -19,6 +19,7 @@
 - Geçiş (`MatchRoom.ts`: `transitionResult`, `handleRaidDecision`): savaş bitince sim'in `transition`'ı kazanana uygulanır, `transition` mesajı iki oyuncuya da `battleResult`'ın hemen ardından gider. `raidDecision { raid }` yalnızca geçişte ve kazanandan kabul edilir: `true` baskını hemen başlatır, `false` doğrudan `result`, karar gelmezse süre dolunca baskın. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidDecision`.
 - Baskın (`MatchRoom.ts`: `startRaid`, `handleRaidSubmit`, `settleRaid`; `src/rooms/raid.ts`): aşama başlayınca rakibin köyü `players.getVillage` ile okunur, `raidStart` (`RaidInput`) yalnızca saldırana gider. Saldıran bitince `raidSubmit { commands }` yollar; sunucu aynı girdiyle `createRaidEngine`'i yeniden çalıştırır, sonuç yalnızca bu hesaptır. Komutlar `raidDrop`, `raidOrder`, `raidRetreat`; her biri kendi tick'inde uygulanır, geri çekilme baskını o tick'te bitirir. İlk geçerli gönderim aşamayı bitirir. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidCommands` (baskın sürer, yeniden yollanabilir).
 - Baskın ekonomisi: `raidTransfers` (`src/economy.ts`, saf hesap) ve `createRaidStore(db, balance).settleRaid({ matchId, result })` (`src/db/raids.ts`): bakiyeler, `Match.raidSettledAt` ve `Match.raidResult` tek transaction'da. Rapor: saldıranın `earned`'ü meydan ödülü + `loot` + `conquestBonus`; `raid`, `defenderLoss`, `conquestBonus` iki raporda da aynı.
+- Baskın tekrarı (ekip onaylı, 2026-12-20): `report.replay?: { input: RaidInput, commands: Command[] }`, sunucunun doğrulamada kullandığı girdi ve komutlar; iki oyuncuya da gider. Baskın yapılmadıysa alan hiç yoktur. DB'ye yazılmaz. Ayrı komut sayısı sınırı yok; `raidSubmit` en fazla 4 KB olduğu için (Colyseus mesaj sınırı) komutlar da bununla sınırlıdır.
 - Ganimet gerçek motordan gelir (PR #36): `RaidResult.loot` tam sayıdır, %20 payı bundan hesaplanır, %5 kasa sınırı bu payı keser (`raidTransfers`). Uçtan uca test: `MatchRoom.test.ts` "goblin kadrosu…" (varsayılan köy, gerçek motor ve hesap; kasalar bellekte, Postgres yok).
 - Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
 - Savunma yükseltme: `POST /me/village/upgrade { structureId }` (Bearer token) → `{ player, village }` (güncel profil ve köy). Seviye bir artar, bedel `upgradeCost`'tan. Hatalar: 400 `unknownDefense` (sabit binalar dahil) / `insufficientWood`, 409 `maxLevel`, 401.
