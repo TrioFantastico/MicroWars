@@ -4,6 +4,7 @@ import { SceneKey } from '../flow/session';
 import type { ScreenBox } from '../iso/projection';
 import { getDeviceId } from '../net/device';
 import { SERVER_URL, serverEndpoints } from '../net/serverUrl';
+import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
 import { addLabel, addTitle } from '../ui/text';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -13,6 +14,7 @@ import { VillageView } from '../village/VillageView';
 import {
   fetchVillageScreen,
   saveVillage,
+  unlockChampion,
   upgradeDefense,
   type PlayerSummary,
   type VillageScreenData,
@@ -29,7 +31,9 @@ import {
   validateDraft,
   type VillageDraft,
 } from './draft';
+import { championUnlockRows, unlockErrorText } from './champions';
 import { screenToTile, screenToVillagePoint } from './tilePick';
+import { markUnlocked, setUnlockedChampions } from './unlockStore';
 import { defenseUpgradeInfo, formatStatChange, resourceLabel, upgradeErrorText } from './upgrade';
 
 /** Görsel sabitler (oyun değeri değil). */
@@ -42,7 +46,6 @@ const RESOURCES_RIGHT_MARGIN = 24;
 const PANEL = {
   width: 260,
   padding: 24,
-  titleDy: 40,
   nameDy: 100,
   hintDy: 135,
   levelDy: 180,
@@ -50,6 +53,20 @@ const PANEL = {
   costDy: 285,
   buttonDy: 345,
   reasonDy: 405,
+} as const;
+/** Panelin üstündeki sekmeler: Yapılar, Şampiyonlar (px). */
+const TABS = { dy: 40, gap: 8, underlineDy: 34, underlineHeight: 4 } as const;
+/** Şampiyonlar sekmesindeki satırlar (px; dy satır merkezine göre). */
+const CHAMPION_ROW = {
+  firstDy: 130,
+  height: 100,
+  thumbSize: 56,
+  fallbackRadius: 16,
+  textGap: 8,
+  nameDy: -14,
+  costDy: 12,
+  reasonDy: 34,
+  buttonWidth: 72,
 } as const;
 /** Alt çubuk: Geri Al, Sıfırla, Kaydet ve doğrulama / kayıt mesajı. */
 const BOTTOM_BAR = { height: 96, margin: 24, buttonWidth: 150, buttonGap: 16 } as const;
@@ -67,6 +84,12 @@ const SAVING_TEXT = 'Kaydediliyor…';
 const UPGRADE_TEXT = 'Yükselt';
 const UPGRADING_TEXT = 'Yükseltiliyor…';
 const UPGRADED_TEXT = 'Yükseltildi';
+const TAB_STRUCTURES_TEXT = 'Yapılar';
+const TAB_CHAMPIONS_TEXT = 'Şampiyonlar';
+const UNLOCK_TEXT = 'Aç';
+const UNLOCKED_TEXT = 'Açık';
+const UNLOCKING_TEXT = 'Açılıyor…';
+const UNLOCK_DONE_TEXT = 'Açıldı';
 const MENU_TEXT = 'Menü';
 const MENU_CONFIRM_TEXT = 'Kaydetmeden çık?';
 const HINT_NONE = 'Taşımak için bir savunmayı sürükle';
@@ -81,6 +104,15 @@ const STRUCTURE_LABELS: Readonly<Record<string, string>> = {
   havan: 'Havan',
   barikat: 'Barikat',
 };
+
+type PanelTab = 'structures' | 'champions';
+
+interface ChampionRowView {
+  id: string;
+  cost: Phaser.GameObjects.Text;
+  reason: Phaser.GameObjects.Text;
+  button: Button;
+}
 
 interface Press {
   id: string;
@@ -133,6 +165,12 @@ export class VillageScene extends Phaser.Scene {
   private undoButton?: Button;
   private resetButton?: Button;
   private saveButton?: Button;
+  private tab: PanelTab = 'structures';
+  private tabButtons?: Record<PanelTab, Button>;
+  private tabUnderline?: Phaser.GameObjects.Rectangle;
+  private structurePanel?: Phaser.GameObjects.Container;
+  private championPanel?: Phaser.GameObjects.Container;
+  private championRows: ChampionRowView[] = [];
 
   constructor() {
     super(SceneKey.Village);
@@ -149,6 +187,8 @@ export class VillageScene extends Phaser.Scene {
     this.menuArmed = false;
     this.notice = null;
     this.tinted = null;
+    this.tab = 'structures';
+    this.championRows = [];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.alive = false;
     });
@@ -203,6 +243,7 @@ export class VillageScene extends Phaser.Scene {
     this.status?.destroy();
     this.token = token;
     this.player = player;
+    setUnlockedChampions(player.unlockedChampions);
     this.draft = createDraft(village);
     this.terrainKey = positionsKey(this.draft);
     const { width, height } = this.scale;
@@ -286,14 +327,17 @@ export class VillageScene extends Phaser.Scene {
       this.add
         .rectangle(0, barTop, panelX, BOTTOM_BAR.height, Colors.background, BAR_ALPHA)
         .setOrigin(0),
-      addLabel(this, panelCenter, TOP_BAR_HEIGHT + PANEL.titleDy, 'Yapılar', TextColors.primary),
-      this.panelName,
-      this.panelHint,
-      this.panelLevel,
-      this.panelStats,
-      this.panelCost,
-      this.upgradeButton,
-      this.panelReason,
+      ...this.createTabs(panelX),
+      (this.structurePanel = this.add.container(0, 0, [
+        this.panelName,
+        this.panelHint,
+        this.panelLevel,
+        this.panelStats,
+        this.panelCost,
+        this.upgradeButton,
+        this.panelReason,
+      ])),
+      (this.championPanel = this.createChampionPanel(panelX)),
       this.message,
       this.undoButton,
       this.resetButton,
@@ -304,6 +348,66 @@ export class VillageScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
     this.input.on(Phaser.Input.Events.POINTER_UP, this.onUp, this);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
+    this.refresh();
+  }
+
+  /** Panelin üstündeki iki sekme ve etkin sekmenin altındaki çizgi. */
+  private createTabs(panelX: number): Phaser.GameObjects.GameObject[] {
+    const y = TOP_BAR_HEIGHT + TABS.dy;
+    const tabWidth = (PANEL.width - 2 * PANEL.padding - TABS.gap) / 2;
+    const tabX = (k: number) => panelX + PANEL.padding + tabWidth / 2 + k * (tabWidth + TABS.gap);
+    const tab = (k: number, text: string, key: PanelTab) =>
+      new Button(this, tabX(k), y, text, () => this.setTab(key), {
+        width: tabWidth,
+        fontSize: FontSize.tiny,
+      });
+    this.tabButtons = {
+      structures: tab(0, TAB_STRUCTURES_TEXT, 'structures'),
+      champions: tab(1, TAB_CHAMPIONS_TEXT, 'champions'),
+    };
+    this.tabUnderline = this.add.rectangle(
+      tabX(0),
+      y + TABS.underlineDy,
+      tabWidth,
+      TABS.underlineHeight,
+      Colors.accent,
+    );
+    return [this.tabButtons.structures, this.tabButtons.champions, this.tabUnderline];
+  }
+
+  /** balance'taki her şampiyon için bir satır: görsel (yoksa daire), ad, bedel, Aç/Açık, neden. */
+  private createChampionPanel(panelX: number): Phaser.GameObjects.Container {
+    const panel = this.add.container(0, 0);
+    const left = panelX + PANEL.padding;
+    const textX = left + CHAMPION_ROW.thumbSize + CHAMPION_ROW.textGap;
+    const buttonX = panelX + PANEL.width - PANEL.padding - CHAMPION_ROW.buttonWidth / 2;
+    const text = (x: number, y: number, size: string, color: string) =>
+      this.add.text(x, y, '', { fontFamily: FONT_FAMILY, fontSize: size, color }).setOrigin(0, 0.5);
+    this.championRows = championUnlockRows(this.player!).map(({ id }, k) => {
+      const y = TOP_BAR_HEIGHT + CHAMPION_ROW.firstDy + k * CHAMPION_ROW.height;
+      const thumbX = left + CHAMPION_ROW.thumbSize / 2;
+      const thumb =
+        addChampionThumb(this, id, thumbX, y, CHAMPION_ROW.thumbSize) ??
+        this.add.circle(thumbX, y, CHAMPION_ROW.fallbackRadius, Colors.ownUnit);
+      const name = text(textX, y + CHAMPION_ROW.nameDy, FontSize.small, TextColors.primary).setText(
+        id,
+      );
+      const cost = text(textX, y + CHAMPION_ROW.costDy, FontSize.tiny, TextColors.muted);
+      const reason = text(left, y + CHAMPION_ROW.reasonDy, FontSize.tiny, TextColors.warning)
+        .setOrigin(0, 0)
+        .setWordWrapWidth(PANEL.width - 2 * PANEL.padding);
+      const button = new Button(this, buttonX, y, UNLOCK_TEXT, () => void this.unlock(id), {
+        width: CHAMPION_ROW.buttonWidth,
+        fontSize: FontSize.small,
+      });
+      panel.add([thumb, name, cost, reason, button]);
+      return { id, cost, reason, button };
+    });
+    return panel;
+  }
+
+  private setTab(tab: PanelTab): void {
+    this.tab = tab;
     this.refresh();
   }
 
@@ -321,6 +425,8 @@ export class VillageScene extends Phaser.Scene {
     const at = screenToVillagePoint(p, view.village, view.iso);
     const hit = structureAt(draft, at);
     this.selectedId = hit?.id ?? null;
+    // Yapıya basınca bilgisi görünsün diye Yapılar sekmesine geçilir.
+    if (hit) this.tab = 'structures';
     this.press =
       hit && isDefenseType(hit.type)
         ? { id: hit.id, type: hit.type, start: p, grab: { x: hit.x - at.x, y: hit.y - at.y } }
@@ -425,6 +531,45 @@ export class VillageScene extends Phaser.Scene {
     this.refresh();
   }
 
+  /** Şampiyon kilidini açar; yanıt gelene kadar her şey kapalı. */
+  private async unlock(id: string): Promise<void> {
+    const { player } = this;
+    if (!player || this.busy || this.tab !== 'champions') return;
+    const row = championUnlockRows(player).find((r) => r.id === id);
+    if (!row || row.unlocked || row.blocked) return;
+    this.busy = true;
+    this.notice = { text: UNLOCKING_TEXT, color: TextColors.muted };
+    this.refresh();
+    try {
+      const { token, result } = await unlockChampion(
+        serverEndpoints(SERVER_URL).http,
+        getDeviceId(),
+        this.token,
+        id,
+      );
+      this.token = token;
+      if (!this.alive) return;
+      if (result.ok) {
+        this.player = result.player;
+        setUnlockedChampions(result.player.unlockedChampions);
+        this.notice = { text: `${id}: ${UNLOCK_DONE_TEXT}`, color: TextColors.primary };
+      } else {
+        // Liste eskiyse sunucu "zaten açık" der: istemci de açık sayar, bakiye değişmez.
+        if (result.error.code === 'alreadyUnlocked') {
+          this.player = { ...player, unlockedChampions: [...player.unlockedChampions, id] };
+          markUnlocked(id);
+        }
+        this.notice = { text: unlockErrorText(result.error), color: TextColors.warning };
+      }
+    } catch (error) {
+      console.warn('şampiyon açılamadı', error);
+      this.notice = { text: UNREACHABLE_TEXT, color: TextColors.warning };
+    }
+    if (!this.alive) return;
+    this.busy = false;
+    this.refresh();
+  }
+
   private onMenu(): void {
     if (this.draft && isDirty(this.draft) && !this.menuArmed) {
       this.menuArmed = true;
@@ -480,6 +625,7 @@ export class VillageScene extends Phaser.Scene {
       !selected ? HINT_NONE : isDefenseType(selected.type) ? HINT_DEFENSE : HINT_FIXED,
     );
     this.refreshUpgrade(selected && isDefenseType(selected.type) ? selected : undefined, dirty);
+    this.refreshTabs();
 
     const g = this.selection!;
     g.clear();
@@ -516,6 +662,26 @@ export class VillageScene extends Phaser.Scene {
       ?.setVisible(info !== undefined)
       .setEnabled(!!info && !info.blocked && !this.busy);
     this.panelReason?.setText(info?.blocked ?? '');
+  }
+
+  /** Etkin sekmenin paneli görünür; Şampiyonlar satırları bakiyeye ve açık listeye göre. */
+  private refreshTabs(): void {
+    const { player, tabButtons } = this;
+    if (!player || !tabButtons) return;
+    const onChampions = this.tab === 'champions';
+    this.structurePanel?.setVisible(!onChampions);
+    this.championPanel?.setVisible(onChampions);
+    this.tabUnderline?.setX(tabButtons[this.tab].x);
+    const rows = championUnlockRows(player);
+    for (const view of this.championRows) {
+      const row = rows.find((r) => r.id === view.id);
+      if (!row) continue;
+      view.cost.setText(`${row.cost} altın`);
+      view.button
+        .setText(row.unlocked ? UNLOCKED_TEXT : UNLOCK_TEXT)
+        .setEnabled(!row.unlocked && !row.blocked && !this.busy);
+      view.reason.setText(row.blocked ?? '');
+    }
   }
 
   private showUnreachable(): void {

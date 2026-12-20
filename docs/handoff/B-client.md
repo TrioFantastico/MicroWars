@@ -2,11 +2,11 @@
 
 > Her görev sonunda güncellenir. Devralan kişi önce bunu, sonra `apps/client/CLAUDE.md` ve PROJECT.md'yi okur.
 
-**Son güncelleme:** 2026-12-20, karakter sesleri, meteor ve bina yıkılması (feat/client-carpma); baskını tekrar izleme (feat/client-replay); ses ve vuruş efektleri, sonuç animasyonu (feat/client-ses-efekt); köy ekranı savunma yükseltme (feat/client-koy-yukseltme, Badu + Claude); savunma taşıma (feat/client-koy-tasima); sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online); doğal zemin, ızgara, yerleşim kamerası, gerçek diziliş (feat/client-zemin), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, karakter sesleri, meteor ve bina yıkılması (feat/client-carpma); baskını tekrar izleme (feat/client-replay); ses ve vuruş efektleri, sonuç animasyonu (feat/client-ses-efekt); köy ekranı şampiyon kilidi (feat/client-koy-kilit, Badu + Claude); savunma yükseltme (feat/client-koy-yukseltme, Badu + Claude); savunma taşıma (feat/client-koy-tasima); sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online); doğal zemin, ızgara, yerleşim kamerası, gerçek diziliş (feat/client-zemin), KutaySerhat + Claude
 
 ## 5 dakikada durum
 
-Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı: savunmalar sürüklenip kaydediliyor (`PUT /me/village`) ve odunla yükseltiliyor (`POST /me/village/upgrade`); şampiyon kilidi sırada.
+Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı: savunmalar sürüklenip kaydediliyor (`PUT /me/village`) ve odunla yükseltiliyor (`POST /me/village/upgrade`); Şampiyonlar sekmesinde altınla kilit açılıyor (`POST /champions/unlock`). Kadro kilitli şampiyonu seçtirmiyor; Menü, kilitli şampiyonlu kadroyla odaya sokmuyor.
 
 ## Bitenler
 
@@ -50,14 +50,18 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - **3. PR, savunma yükseltme** (Badu, feat/client-koy-yukseltme): savunma seçiliyken sağ panelde ad, "Sv N/azami" (`upgrades.maxLevel`), bir sonraki seviyenin hasar/can farkı (shared `applyLevel`) ve bedeli (`upgradeCost`); hesap `villageScreen/upgrade.ts` (saf, testli). Yükselt butonu azami seviyede, kaynak yetmezken veya kaydedilmemiş taşıma varken kapalı, altında Türkçe neden. Basınca kayıt ve yükseltme ortak `busy` bayrağıyla yanıt gelene kadar her şey kapalı (çift istek iki seviye atlar). 200 → bakiye ve köy yanıttan, taslak yeni kayıt, "Yükseltildi"; hata kodları Türkçe (`upgradeErrorText`, bilinmeyen kodda sunucu mesajı). `api.ts`: `postUpgrade`, `upgradeDefense`; 401'de bir kez yenileme `withGuestRetry` (kayıtla ortak).
 - Her savunmanın üstünde seviye rozeti (`StructureView.setBadge`, yalnız Köy ekranı çağırır).
 - Zemin süsleri yapıların güncel konumuna göre: sürükleme bitince, geri al / sıfırla / kayıt sonrası konumlar değiştiyse `VillageView.redrawTerrain` zemini yeniden çizer (süs yerleri tohumdan, yalnız taban altındakiler değişir). Baskın çağırmaz, davranışı aynı.
-- Sınırlar: tarayıcıda sunucuyla henüz denenmedi. Sürüklerken yapının altında süs görünebilir (bırakınca düzelir).
-- Sırada: şampiyon kilidi açma.
+- **4. PR, şampiyon kilidi** (Badu, feat/client-koy-kilit): sağ panelin üstünde "Yapılar" / "Şampiyonlar" sekmeleri (yapıya basınca Yapılar'a geçer). Şampiyonlar: balance'taki her şampiyon için görsel (yoksa daire), ad, `unlockCost` altın; açıksa "Açık", kilitliyse "Aç". Altın yetmezse buton kapalı, altında neden. Basınca ortak `busy` ile yanıt gelene kadar her şey kapalı; 200 → bakiye ve liste yanıttan, "<id>: Açıldı"; hata kodları Türkçe (`champions.ts` `unlockErrorText`), `alreadyUnlocked`'ta istemci de açık sayar. `api.ts`: `postUnlock`, `unlockChampion` (401'de bir kez yenileme), `fetchPlayer` (giriş + `GET /me`).
+- **Açık şampiyon deposu** (`villageScreen/unlockStore.ts`, testli): istemcide tek yer. null = bilinmiyor (sunucuya ulaşılamadı), o durumda hiçbir şampiyon kilitli sayılmaz. Köy ekranı yüklenince ve kilit açınca yazar; Menü ve Kadro okur, bilinmiyorsa yükler (süren yükleme paylaşılır, 3 sn zaman aşımı, hata fırlatmaz).
+- **Kadro**: kilitli şampiyon gri + kilit simgesi (`villageScreen/lockIcon.ts`), seçilemez, altında "Köyde aç". Kayıtlı kadrodaki kilitli şampiyon silinmez; slotta gri + kilit, üstte "Kadronda kilitli şampiyon var". Kaydet engellenmez (antrenmanda kısıt yok).
+- **Varsayılan kadro** (`flow/savedSquad.ts` `defaultSquad`, testli): kayıt yoksa bedelsiz (`unlockCost` 0) şampiyonlar balance sırasıyla slotlara döngüsel (bugün barbar, okcu, goblin, barbar, okcu). Bedelsiz yoksa veya döngü `maxSameChampion`'ı aşarsa eski davranış (ilk `slotCount` şampiyon). Kayıtlı kadroya dokunulmaz.
+- **Menü**: Oda Aç / Kodla Katıl'a basınca kayıtlı kadroda kilitli şampiyon varsa Kadro ekranı açılır (uyarı orada); kadro sessizce değiştirilmez. Antrenman kontrol edilmez. Liste bilinmiyorsa kontrol atlanır. Menü açılışta listeyi önceden yükler.
+- Sınırlar: tarayıcıda sunucuyla henüz denenmedi. Sürüklerken yapının altında süs görünebilir (bırakınca düzelir). Şampiyonlar sekmesi 5 satıra göre (satır 100 px); şampiyon sayısı ~5'i geçerse kaydırma gerekir. Kayıtlı kadrosu olan oyuncuda kilitli şampiyon kalabilir; ilk Oda Aç onu Kadro'ya götürür. Kilit sunucuda yalnız `ENFORCE_CHAMPION_LOCKS` açıkken uygulanır; istemci her durumda kontrol eder.
 
 ## Sıradaki 3 iş
 
 1. **Online baskını iki pencereyle dene** (PR feat/client-baskin-online): karar ver / vazgeç, sancak, geri çekil, sekmeyi baskında arka plana al (son anda gönderim), baskında yenile, iki raporu karşılaştır.
 2. **Rapor ekranını güzelleştir**: şimdilik düz satırlar; yıkılan yapı türleri savunanda yok (köy yalnız saldırana gelir).
-3. **Köy ekranı** (Badu; `village/VillageView` hazır) (TASKS Blok 3): bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme. HTTP uçları: `GET /me`, `GET/PUT /me/village`, `POST /me/village/upgrade`, `POST /champions/unlock`. Köy doğrulaması sim'de (`validateVillage`); kaydetmeden önce istemcide de çağır. Kadro ekranı yalnızca açık şampiyonları sunmalı.
+3. **Köy ekranı** (Badu; `village/VillageView` hazır) (TASKS Blok 3): bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme. HTTP uçları: `GET /me`, `GET/PUT /me/village`, `POST /me/village/upgrade`, `POST /champions/unlock`. Köy doğrulaması sim'de (`validateVillage`); kaydetmeden önce istemcide de çağır. Hepsi bitti (4 PR); kalan: tarayıcıda sunucuyla deneme.
 
 ## Bilinen sınırlar
 
@@ -71,7 +75,7 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - Kopukken gelen kendi 'cast' olayı kaçarsa o meteor hakkı istemcide düşmez (sim fazla komutu yok sayar, zararsız).
 - Sayfa yenilenince saat farkı ölçülmez (fark 0 varsayılır); sahneyi sunucu değiştirdiği için zararsız.
 - Can çubuğu oranı şampiyon seviyesini bilmez; seviye >1 gelince %100'ü geçebilir.
-- `ENFORCE_CHAMPION_LOCKS` açıksa kayıtlı kadroda kilitli şampiyon olabilir → sunucu reddeder, "kadro geçersiz" hatası.
+- Kilitli şampiyonlu kadroyla Menü odaya sokmaz; ancak liste yüklenemediyse (sunucuya ulaşılamadı, 3 sn zaman aşımı) kontrol atlanır ve `ENFORCE_CHAMPION_LOCKS` açıkken sunucu "kadro geçersiz" ile reddeder. Antrenmanda kısıt yok.
 - Zemin dokusu ekran boyunun 2 katı canvas (2560x1440); mobilde bellek bakılmalı. Yerleşimdeki asker sayısı kadar sprite (en fazla kadro kapasitesi) her yenilemede yeniden kurulur.
 - Bundle ~1.9 MB (Phaser); şimdilik sorun değil, Capacitor'da bakılacak.
 
