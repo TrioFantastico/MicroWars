@@ -77,17 +77,17 @@ describe('createDefaultVillage', () => {
       ['altin_madeni', 14, 5],
       ['oduncu', 14, 15],
       ['okcu_kulesi', 17, 7],
-      ['havan', 18, 10],
+      ['okcu_kulesi', 15, 10],
       ['barikat', 8, 10],
     ]);
   });
 
   it('savunmalar seviye 1, sabit binalar seviyesiz', () => {
     const { structures } = createDefaultVillage(balance);
-    expect(structures.filter((s) => s.level === 1).map((s) => s.type)).toEqual([
-      'okcu_kulesi',
-      'havan',
-      'barikat',
+    expect(structures.filter((s) => s.level === 1).map((s) => s.id)).toEqual([
+      'okcu_kulesi_1',
+      'okcu_kulesi_2',
+      'barikat_1',
     ]);
     expect(structures.slice(0, 3).every((s) => s.level === undefined)).toBe(true);
   });

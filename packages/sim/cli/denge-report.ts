@@ -55,6 +55,8 @@ export interface DengeReport {
     /** Meteorla sonucu takım 0 lehine / aleyhine dönen maçlar. */
     flippedToTeam0: number;
     flippedToTeam1: number;
+    /** Atılan meteor başına isabet eden (hasar alan) ortalama birim sayısı. */
+    avgHits: number;
   };
   raid: {
     avgLoot: { gold: number; wood: number };
@@ -228,6 +230,7 @@ export function buildDengeReport(balance: Balance, options: DengeOptions): Denge
   let team0With = 0;
   let flippedToTeam0 = 0;
   let flippedToTeam1 = 0;
+  let meteorHits = 0;
   let raidTicks = 0;
   let townHalls = 0;
   const loot = { gold: 0, wood: 0 };
@@ -268,8 +271,17 @@ export function buildDengeReport(balance: Balance, options: DengeOptions): Denge
 
     // Aynı maç, takım 0 meteorlu.
     const meteor = meteorCommand(base.frames, balance);
-    const withWinner = meteor ? runBattle(balance, input, [meteor]).result.winner : winner;
-    if (meteor) cast++;
+    let withWinner = winner;
+    if (meteor) {
+      const run = runBattle(balance, input, [meteor]);
+      withWinner = run.result.winner;
+      cast++;
+      for (const f of run.frames) {
+        meteorHits += f.events.filter(
+          (e) => e.type === 'damage' && e.sourceId === METEOR_ID,
+        ).length;
+      }
+    }
     if (winner === 0) team0Without++;
     if (withWinner === 0) team0With++;
     if (winner === 1 && withWinner === 0) flippedToTeam0++;
@@ -331,6 +343,7 @@ export function buildDengeReport(balance: Balance, options: DengeOptions): Denge
       team0WinRateWith: ratio(team0With, n),
       flippedToTeam0,
       flippedToTeam1,
+      avgHits: ratio(meteorHits, cast),
     },
     raid: {
       avgLoot: { gold: ratio(loot.gold, n), wood: ratio(loot.wood, n) },

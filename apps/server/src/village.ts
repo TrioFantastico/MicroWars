@@ -53,6 +53,18 @@ export function resetVillage(storedDefenses: unknown, balance: Balance): Village
   };
 }
 
+/** Tanımı duran ama köye konamayan (`maxDefenses` 0) ilk savunma türü. */
+function findRemovedType(defenses: readonly unknown[], balance: Balance): string | undefined {
+  return defenses
+    .map((d) => (d as Partial<VillageStructure> | null)?.type)
+    .find(
+      (type) =>
+        typeof type === 'string' &&
+        Object.hasOwn(balance.defenses, type) &&
+        balance.village.maxDefenses[type] === 0,
+    );
+}
+
 /**
  * İstemcinin yeni savunma yerleşimi: yalnızca konum değişir. Sahip olunan her savunma, kayıttaki
  * türüyle listede olmalı; seviye her zaman kayıttan yazılır (eksik ya da düşük seviye yollamak
@@ -64,6 +76,8 @@ export function moveDefenses(
   balance: Balance,
 ): ValidationResult<VillageLayout> {
   if (!Array.isArray(defenses)) return { ok: false, error: 'savunma listesi bekleniyor' };
+  const removed = findRemovedType(defenses, balance);
+  if (removed) return { ok: false, error: `${removed} oyundan kaldırıldı, köye konamaz` };
   const owned = splitVillage(current.structures, balance);
   const ownedLevels = levelsById(owned.defenses);
   const result = validateVillage(

@@ -50,6 +50,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
 - [x] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar, PR #23)
 - [x] Okçu, dev, goblin ve büyücü için 110’ar karelik atlaslar ve takım maskeleri
+- [x] Çim, kuru ot ve toprak (512×512), 17 karelik süs atlası ve iki takımlı döşeme kontrolü
 
 ## Blok 2 (saat 10-20)
 
@@ -97,6 +98,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme) — Badu (`village/VillageView` ortak)
 - [ ] Railway yayını + baskın doğrulamasının uçtan uca denenmesi — Burak
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
+- [x] Havanın kaldırılması (server): eski köylerin geçişi, havan için 400 (balance değişikliği A'da)
 - [x] Yayın hazırlığı (server): Dockerfile, açılışta migration, ortam denetimi, CORS kısıtı, `docs/deploy.md`
 - [x] CI: Postgres servisi, depo testleri CI'da koşar
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
@@ -105,7 +107,10 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Denge aracı akıllı bırakma seçeneği `--akilli` (merge edildi, PR #46)
 - [x] Birim aralığı `unitRadius` 0.3 → 0.42 (A, merge edildi, PR #52)
 - [x] Grup dizilişi `groupFormation` sim'den dışa açık (istemci yerleştirme önizlemesi için)
+- [x] Havan köyden çıktı (`maxDefenses.havan` 0), varsayılan köyde 2. okçu kulesi `okcu_kulesi_2` (15,10), şampiyon hızları ×1.3 — Badu (shared + sim, merge edildi, PR #62; server #60)
+- [ ] Meteor gecikmesi 2 → 1.5 sn (katkı +7.0 puan) — Badu (shared, feat/balance-meteor-gecikme)
 - [ ] Denge turu
 - [ ] Efekt ve ses
+- [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [ ] Web yayını
 - [ ] Capacitor APK
