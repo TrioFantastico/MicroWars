@@ -10,6 +10,7 @@ import { PlacementScene } from './scenes/PlacementScene';
 import { RaidResultScene } from './scenes/RaidResultScene';
 import { RaidScene } from './scenes/RaidScene';
 import { ResultScene } from './scenes/ResultScene';
+import { SoundTestScene } from './scenes/SoundTestScene';
 import { SquadScene } from './scenes/SquadScene';
 import { TransitionScene } from './scenes/TransitionScene';
 import { StatusScene } from './scenes/StatusScene';
@@ -49,6 +50,7 @@ new Phaser.Game({
     WaitingScene,
     VillageScene,
     ErrorScene,
+    SoundTestScene,
     // En sonda: diğer sahnelerin üstünde çizilir.
     StatusScene,
   ],

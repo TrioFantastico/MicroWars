@@ -1,3 +1,9 @@
+import { IMPACT_RECIPES } from '../effects/impactConfig';
+import { CHARACTER_RECIPES } from './characterRecipes';
+import { noise, Priority, tone, type Echo, type Recipe, type SoundLimit } from './synth';
+
+export * from './synth';
+
 /**
  * Kodda üretilen kısa sesler (WebAudio). Dosya indirilmez, telifli ses yok.
  * Değerler görsel/işitsel sabit (oyun değeri değil): frekans Hz, süre ms, kazanç 0-1.
@@ -10,7 +16,6 @@ export type SoundId =
   | 'battleStart'
   | 'hit'
   | 'arrow'
-  | 'spell'
   | 'death'
   | 'meteorFall'
   | 'meteorImpact'
@@ -18,60 +23,16 @@ export type SoundId =
   | 'loot'
   | 'victory'
   | 'defeat'
-  | 'raidAlert';
-
-export interface ToneLayer {
-  kind: 'tone';
-  wave: OscillatorType;
-  from: number;
-  to: number;
-  ms: number;
-  gain: number;
-  delayMs?: number;
-}
-
-export interface NoiseLayer {
-  kind: 'noise';
-  filter: BiquadFilterType;
-  from: number;
-  to: number;
-  ms: number;
-  gain: number;
-  delayMs?: number;
-}
-
-export type Layer = ToneLayer | NoiseLayer;
-
-export interface SoundLimit {
-  /** Bu pencerede (ms) en fazla max kez çalar. */
-  windowMs: number;
-  max: number;
-}
-
-export interface Recipe {
-  layers: readonly Layer[];
-  limit: SoundLimit;
-  /** Her çalışta rastgele ±cent perde farkı (0: yok). */
-  pitchCents: number;
-}
-
-const tone = (
-  wave: OscillatorType,
-  from: number,
-  to: number,
-  ms: number,
-  gain: number,
-  delayMs = 0,
-): ToneLayer => ({ kind: 'tone', wave, from, to, ms, gain, delayMs });
-
-const noise = (
-  filter: BiquadFilterType,
-  from: number,
-  to: number,
-  ms: number,
-  gain: number,
-  delayMs = 0,
-): NoiseLayer => ({ kind: 'noise', filter, from, to, ms, gain, delayMs });
+  | 'raidAlert'
+  | 'arrowShot'
+  | 'arrowImpact'
+  | 'spellCast'
+  | 'spellImpact'
+  | 'giantStep'
+  | 'giantHit'
+  | 'barbarianCharge'
+  | 'goblinCharge'
+  | 'goblinStep';
 
 /** Notalar (Hz). */
 const C5 = 523;
@@ -82,19 +43,28 @@ const G4 = 392;
 const E4 = 330;
 const C4 = 262;
 
-const ONCE: SoundLimit = { windowMs: 250, max: 1 };
+export const ONCE: SoundLimit = { windowMs: 250, max: 1 };
 
 export const RECIPES: Record<SoundId, Recipe> = {
-  button: { layers: [tone('triangle', 880, 660, 50, 0.14)], limit: ONCE, pitchCents: 0 },
+  ...CHARACTER_RECIPES,
+  ...IMPACT_RECIPES,
+  button: {
+    layers: [tone('triangle', 880, 660, 50, 0.14)],
+    limit: ONCE,
+    pitchCents: 0,
+    priority: Priority.major,
+  },
   place: {
     layers: [tone('triangle', 320, 180, 80, 0.16), noise('lowpass', 900, 300, 70, 0.12)],
     limit: { windowMs: 80, max: 2 },
     pitchCents: 80,
+    priority: Priority.combat,
   },
   ready: {
     layers: [tone('triangle', C5, C5, 110, 0.16), tone('triangle', G5, G5, 160, 0.16, 100)],
     limit: ONCE,
     pitchCents: 0,
+    priority: Priority.major,
   },
   battleStart: {
     layers: [
@@ -104,46 +74,31 @@ export const RECIPES: Record<SoundId, Recipe> = {
     ],
     limit: { windowMs: 1000, max: 1 },
     pitchCents: 0,
+    priority: Priority.major,
   },
   hit: {
     layers: [noise('bandpass', 2200, 700, 60, 0.22), tone('square', 170, 90, 50, 0.07)],
     limit: { windowMs: 90, max: 3 },
     pitchCents: 150,
+    priority: Priority.combat,
   },
   arrow: {
     layers: [noise('highpass', 5000, 2500, 110, 0.1)],
     limit: { windowMs: 100, max: 2 },
     pitchCents: 120,
-  },
-  spell: {
-    layers: [tone('sine', 600, 1300, 200, 0.1), tone('triangle', 900, 1800, 160, 0.06, 40)],
-    limit: { windowMs: 150, max: 2 },
-    pitchCents: 100,
+    priority: Priority.combat,
   },
   death: {
     layers: [tone('square', 240, 70, 180, 0.08), noise('lowpass', 700, 150, 160, 0.1)],
     limit: { windowMs: 120, max: 2 },
     pitchCents: 150,
-  },
-  meteorFall: {
-    layers: [tone('sine', 1400, 300, 900, 0.12)],
-    limit: { windowMs: 300, max: 2 },
-    pitchCents: 50,
-  },
-  meteorImpact: {
-    layers: [noise('lowpass', 1400, 90, 750, 0.45), tone('sine', 90, 30, 500, 0.4)],
-    limit: { windowMs: 200, max: 2 },
-    pitchCents: 50,
-  },
-  buildingCollapse: {
-    layers: [noise('lowpass', 700, 80, 950, 0.4), tone('sine', 65, 35, 600, 0.35)],
-    limit: { windowMs: 200, max: 2 },
-    pitchCents: 80,
+    priority: Priority.combat,
   },
   loot: {
     layers: [tone('sine', 1320, 1320, 60, 0.1), tone('sine', 1760, 1760, 90, 0.1, 60)],
     limit: { windowMs: 120, max: 2 },
     pitchCents: 60,
+    priority: Priority.combat,
   },
   victory: {
     layers: [
@@ -154,6 +109,7 @@ export const RECIPES: Record<SoundId, Recipe> = {
     ],
     limit: { windowMs: 2000, max: 1 },
     pitchCents: 0,
+    priority: Priority.major,
   },
   defeat: {
     layers: [
@@ -163,6 +119,7 @@ export const RECIPES: Record<SoundId, Recipe> = {
     ],
     limit: { windowMs: 2000, max: 1 },
     pitchCents: 0,
+    priority: Priority.major,
   },
   raidAlert: {
     layers: [
@@ -173,10 +130,19 @@ export const RECIPES: Record<SoundId, Recipe> = {
     ],
     limit: { windowMs: 2000, max: 1 },
     pitchCents: 0,
+    priority: Priority.major,
   },
 };
 
-/** Tarifin toplam süresi (ms): en geç biten katman. */
+/** Tarifin toplam süresi (ms): en geç biten katman (+ yankı kuyruğu). */
 export function recipeDurationMs(recipe: Recipe): number {
-  return Math.max(0, ...recipe.layers.map((l) => (l.delayMs ?? 0) + l.ms));
+  const dry = Math.max(0, ...recipe.layers.map((l) => (l.delayMs ?? 0) + l.ms));
+  return dry + echoTailMs(recipe.echo);
+}
+
+/** Yankının duyulur kuyruğu: geri besleme ~%1'e inene kadar. */
+export function echoTailMs(echo: Echo | undefined): number {
+  if (!echo || echo.feedback <= 0) return 0;
+  const repeats = Math.ceil(Math.log(0.01) / Math.log(Math.min(echo.feedback, 0.95)));
+  return echo.delayMs * repeats;
 }

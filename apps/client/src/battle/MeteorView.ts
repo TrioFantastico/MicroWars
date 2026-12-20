@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Tick, Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { warningProgress } from './abilityTargeting';
+import { impactSoon } from './meteorEvent';
 
 /** Görsel sabitler (oyun değeri değil). */
 const WARNING = { outlineWidth: 2, outlineAlpha: 0.9, fillAlpha: 0.35 } as const;
@@ -9,7 +10,6 @@ const WARNING = { outlineWidth: 2, outlineAlpha: 0.9, fillAlpha: 0.35 } as const
 const STONE_FALL_TICKS = 8;
 const STONE = { height: 260, radius: 9, color: 0x5a4636, rim: 0xff9a3c } as const;
 const BLAST = { durationMs: 450, scale: 1.6, color: 0xffb347, width: 4 } as const;
-const SHAKE = { durationMs: 220, intensity: 0.006 } as const;
 
 interface Warning {
   /** Aynı meteorun cast ve impact olaylarını eşler (takım + dünya noktası). */
@@ -21,6 +21,8 @@ interface Warning {
   color: number;
   graphics: Phaser.GameObjects.Graphics;
   stone: Phaser.GameObjects.Arc;
+  /** Çarpma öncesi bildirimi verildi mi. */
+  warned: boolean;
 }
 
 /**
@@ -36,6 +38,8 @@ export class MeteorView {
     /** Yeni nesneleri UI kamerasından gizler. */
     private readonly hideFromUi: (obj: Phaser.GameObjects.GameObject) => void,
     private readonly delayTicks: number,
+    /** Çarpmaya leadTicks kala bir kez (ses kısma için). */
+    private readonly impactLead: { ticks: number; onSoon: () => void } | null = null,
   ) {}
 
   cast(
@@ -55,10 +59,10 @@ export class MeteorView {
       .setVisible(false);
     this.hideFromUi(graphics);
     this.hideFromUi(stone);
-    this.warnings.push({ key, castTick, screen, ...radii, color, graphics, stone });
+    this.warnings.push({ key, castTick, screen, ...radii, color, graphics, stone, warned: false });
   }
 
-  /** Çarpma: aynı anahtarlı en eski uyarı kalkar, patlama ve sarsıntı oynar. */
+  /** Çarpma: aynı anahtarlı en eski uyarı kalkar, patlama halkası (sarsıntı ve diğerleri HitEffects'te). */
   impact(key: string, screen: Vec2, radii: { rx: number; ry: number }, color: number): void {
     const i = this.warnings.findIndex((w) => w.key === key);
     if (i >= 0) this.destroyWarning(this.warnings.splice(i, 1)[0]!);
@@ -75,11 +79,15 @@ export class MeteorView {
       duration: BLAST.durationMs,
       onComplete: () => ring.destroy(),
     });
-    this.scene.cameras.main.shake(SHAKE.durationMs, SHAKE.intensity);
   }
 
   update(renderTick: number): void {
     for (const w of this.warnings) {
+      const lead = this.impactLead;
+      if (lead && !w.warned && impactSoon(renderTick, w.castTick, this.delayTicks, lead.ticks)) {
+        w.warned = true;
+        lead.onSoon();
+      }
       const progress = warningProgress(renderTick, w.castTick, this.delayTicks);
       const g = w.graphics;
       g.clear();
