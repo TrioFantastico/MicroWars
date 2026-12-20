@@ -76,6 +76,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Baskın: sancak, geri çekilme, canlı ganimet sayacı — Kutay, feat/client-baskin-online
 - [x] Geçiş + baskın online akışı (`transition`, `raidDecision`, `raidStart`, `raidSubmit`, `report`) ve rapor ekranı — Kutay, feat/client-baskin-online (PR açık, iki pencereyle denenmeli)
 - [x] Savunan bekleme ekranında Geç (oda arkada açık), rapor bildirimi, arkada kendi köyü, savunan rapor düzeni — Kutay, feat/client-baskin-gec (iki pencereyle denenmeli)
+- [x] Prova düzeltmeleri: tekrardan sonra canlı baskın, rapor beklemesi, eski bildirim, iptal sonrası hata (2 ve 4 provadan sonra, B-client.md) — Kutay, feat/client-prova-duzeltme
 - [x] Meteor hedefleme ve efekti — PR 6 (iki bilgisayarda online denendi)
 - [x] Kadro menüde ve localStorage'da; oda akışında kadro ekranı yok — PR 6
 - [x] Geçiş ekranı, antrenman (sim `transition`) — Kutay, feat/client-baskin
