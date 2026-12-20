@@ -174,7 +174,7 @@
   },
   "abilities": {
     "meteor": {
-      "delay": 2,
+      "delay": 1.5,
       "radius": 2,
       "damage": 95,
       "charges": 1
