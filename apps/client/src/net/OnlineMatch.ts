@@ -84,6 +84,7 @@ export class NetError extends Error {
 const QUICK_MODE = 'quick';
 
 let active: OnlineMatch | null = null;
+let connectAttempt = 0;
 
 /** Açık online maç (yoksa null). */
 export function currentMatch(): OnlineMatch | null {
@@ -92,6 +93,7 @@ export function currentMatch(): OnlineMatch | null {
 
 /** Odadan çıkar (Menü'ye dönerken); dönüş bilgisi silinir. */
 export function leaveMatch(): void {
+  connectAttempt++;
   active?.leave();
   forgetResume();
 }
@@ -146,10 +148,11 @@ export async function resumeMatch(game: Phaser.Game): Promise<OnlineMatch> {
 
 /**
  * Misafir girişi + oda açma/katılma/hızlı eşleşme. Hata NetError olarak fırlar.
- * Token yalnızca oda seçeneklerinde gider.
+ * İptal edilen deneme null döner. Token yalnızca oda seçeneklerinde gider.
  */
-export async function connectMatch(game: Phaser.Game): Promise<OnlineMatch> {
+export async function connectMatch(game: Phaser.Game): Promise<OnlineMatch | null> {
   leaveMatch();
+  const attempt = ++connectAttempt;
   const session = getSession();
   let endpoints: ServerEndpoints;
   let token: string;
@@ -157,8 +160,10 @@ export async function connectMatch(game: Phaser.Game): Promise<OnlineMatch> {
     endpoints = serverEndpoints(SERVER_URL);
     ({ token } = await guestLogin(endpoints.http, getDeviceId()));
   } catch (error) {
+    if (attempt !== connectAttempt) return null;
     throw new NetError(isRateLimited(error) ? 'rateLimited' : 'unreachable');
   }
+  if (attempt !== connectAttempt) return null;
   const options: CreateRoomOptions = { token, squad: [...session.squad] };
   const client = new Client(endpoints.ws);
   const { intent } = session;
@@ -169,7 +174,12 @@ export async function connectMatch(game: Phaser.Game): Promise<OnlineMatch> {
       room = await client.joinOrCreate(ROOM_NAME, { ...options, mode: QUICK_MODE });
     else room = await client.create(ROOM_NAME, options);
   } catch (error) {
+    if (attempt !== connectAttempt) return null;
     throw new NetError(classifyJoinError(error));
+  }
+  if (attempt !== connectAttempt) {
+    void room.leave().catch(() => undefined);
+    return null;
   }
   active = new OnlineMatch(game, room);
   return active;
