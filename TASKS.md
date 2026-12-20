@@ -50,6 +50,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
 - [x] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar, PR #23)
 - [x] Okçu, dev, goblin ve büyücü için 110’ar karelik atlaslar ve takım maskeleri
+- [x] Çim, kuru ot ve toprak (512×512), 17 karelik süs atlası ve iki takımlı döşeme kontrolü
 
 ## Blok 2 (saat 10-20)
 
@@ -97,6 +98,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme) — Badu (`village/VillageView` ortak)
 - [ ] Railway yayını + baskın doğrulamasının uçtan uca denenmesi — Burak
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
+- [x] Havanın kaldırılması (server): eski köylerin geçişi, havan için 400 (balance değişikliği A'da)
 - [x] Yayın hazırlığı (server): Dockerfile, açılışta migration, ortam denetimi, CORS kısıtı, `docs/deploy.md`
 - [x] CI: Postgres servisi, depo testleri CI'da koşar
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite

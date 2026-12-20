@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), baskında yeniden bağlanma
+**Son güncelleme:** 2026-12-20, Burak (C), havanın kaldırılması
 
 ## Bitenler
 
@@ -22,6 +22,7 @@
 - Ganimet gerçek motordan gelir (PR #36): `RaidResult.loot` tam sayıdır, %20 payı bundan hesaplanır, %5 kasa sınırı bu payı keser (`raidTransfers`). Uçtan uca test: `MatchRoom.test.ts` "goblin kadrosu…" (varsayılan köy, gerçek motor ve hesap; kasalar bellekte, Postgres yok).
 - Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
 - Savunma yükseltme: `POST /me/village/upgrade { structureId }` (Bearer token) → `{ player, village }` (güncel profil ve köy). Seviye bir artar, bedel `upgradeCost`'tan. Hatalar: 400 `unknownDefense` (sabit binalar dahil) / `insufficientWood`, 409 `maxLevel`, 401.
+- Havanın kaldırılması (ekip, 2026-12-20): `village.maxDefenses.havan` 0 olunca havanlı kayıt ilk okumada (`GET` / `PUT /me/village`, yükseltme, baskın) `resetVillage` ile yeni varsayılan köye geçer; ayrı migration yok. Konumlar sıfırlanır, `okcu_kulesi_1` ve `barikat_1` seviyesi korunur, havan seviyesi düşer. Havanlı `PUT` 400 `invalidVillage` ("havan oyundan kaldırıldı…"), havan yükseltme 400 `unknownDefense`. Testler `src/noHavan.fixture.ts` ile; balance.json değişikliği Badu'nun sim PR'ında.
 - Yayın hazırlığı (Railway; adımlar `docs/deploy.md`): `apps/server/Dockerfile`, `apps/server/railway.json`, kökte `.dockerignore`. Konteyner sırası: `checkEnv` → `prisma migrate deploy` → sunucu. Henüz Railway'e kurulmadı.
 - Ortam denetimi (`src/env.ts`, `src/checkEnv.ts`): production'da `DATABASE_URL`, `SESSION_SECRET` (örnek değer de olmaz) ve `CLIENT_ORIGIN` yoksa hepsini listeleyip durur.
 - Adres kısıtı (`src/cors.ts`): production'da yalnız `CLIENT_ORIGIN`.
@@ -42,6 +43,8 @@ Onaylı sıra (Burak, 2026-12-20). Kadro aşaması iptal edildi (ekip, 2026-12-2
 Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'i, atlas, takım maskesi) main'de (PR #23). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
 Okçu, dev, goblin ve büyücü aynı komutla üretilir. Son argüman olarak `okcu`, `dev`, `goblin` veya `buyucu` verin. Dev 96 px, diğerleri 64 px kare kullanır. Her atlasın ayak noktası (0.5, 0.75) konumundadır. İki takımın önizlemeleri `assets/renders/<id>/preview.png` dosyasındadır.
+
+Zeminler için `blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_terrain.py -- grass` komutunu sırasıyla `grass`, `dry`, `dirt` ve son olarak `decor` ile çalıştırın. Çıktılar `apps/client/public/assets/terrain/` altında. Üç opak 512×512 doku 1:1 döşenir. Saydam `decor.png` ve `decor.json` atlasında `dirt_patch_00–03`, `tuft_00–05`, `stone_00–03`, `flower_00–02` kareleri (0.5, 0.75) taban noktasını kullanır. Her zeminin 3×3 kontrolü `assets/renders/<id>/preview.png`, süslerin karşılaştırması [ortak önizlemede](terrain-preview.png).
 
 ## Bilinen buglar
 
