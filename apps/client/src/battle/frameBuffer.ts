@@ -1,5 +1,6 @@
 import {
   TICK_MS,
+  type FrameStructure,
   type FrameUnit,
   type SimEvent,
   type SimFrame,
@@ -110,6 +111,13 @@ export class FrameBuffer {
       out.state = prev.state;
     });
     return this.samples;
+  }
+
+  /** Çizilen tick'e ulaşılmış karedeki yapılar (baskın; ara değerlenmez). */
+  structures(): readonly FrameStructure[] {
+    const t = this.tick;
+    if (t === null) return [];
+    return this.frames[this.floorIndex(t)]!.structures;
   }
 
   /** Çizilen tick'e ulaşmış, henüz verilmemiş olaylar (her olay bir kez). */

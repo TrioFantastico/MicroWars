@@ -10,6 +10,27 @@ function frame(tick: number, units: FrameUnit[]): SimFrame {
 }
 
 describe('FrameBuffer', () => {
+  it('yapılar ulaşılan kareden gelir', () => {
+    const b = new FrameBuffer(50, 50);
+    const st = (hp: number) => ({
+      id: 's1',
+      type: 'havan',
+      x: 1,
+      y: 1,
+      hp,
+      maxHp: 100,
+      destroyed: false,
+    });
+    expect(b.structures()).toEqual([]);
+    b.pushFrame({ ...frame(1, []), structures: [st(100)] });
+    b.pushFrame({ ...frame(2, []), structures: [st(60)] });
+    b.advance(50); // 1
+    b.advance(25); // 1.5
+    expect(b.structures()[0]!.hp).toBe(100);
+    b.advance(25); // 2
+    expect(b.structures()[0]!.hp).toBe(60);
+  });
+
   it('kare gelmeden boş', () => {
     const b = new FrameBuffer(50, 50);
     expect(b.hasFrame).toBe(false);

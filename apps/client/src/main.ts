@@ -6,6 +6,8 @@ import { ErrorScene } from './scenes/ErrorScene';
 import { LobbyScene } from './scenes/LobbyScene';
 import { IntroScene } from './scenes/phases';
 import { PlacementScene } from './scenes/PlacementScene';
+import { RaidResultScene } from './scenes/RaidResultScene';
+import { RaidScene } from './scenes/RaidScene';
 import { ResultScene } from './scenes/ResultScene';
 import { SquadScene } from './scenes/SquadScene';
 import { TransitionScene } from './scenes/TransitionScene';
@@ -34,6 +36,8 @@ new Phaser.Game({
     PlacementScene,
     BattleScene,
     TransitionScene,
+    RaidScene,
+    RaidResultScene,
     ResultScene,
     ErrorScene,
     // En sonda: diğer sahnelerin üstünde çizilir.
