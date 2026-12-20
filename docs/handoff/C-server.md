@@ -43,6 +43,8 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'
 
 Okçu, dev, goblin ve büyücü aynı komutla üretilir. Son argüman olarak `okcu`, `dev`, `goblin` veya `buyucu` verin. Dev 96 px, diğerleri 64 px kare kullanır. Her atlasın ayak noktası (0.5, 0.75) konumundadır. İki takımın önizlemeleri `assets/renders/<id>/preview.png` dosyasındadır.
 
+Çim için `blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_terrain.py -- grass` çalıştırın. Oyun çıktısı `apps/client/public/assets/terrain/grass.png` (512×512, 1:1), iki takımlı 3×3 kontrol görseli `assets/renders/grass/preview.png` olur. Yeni zeminler için `render_config.py` içindeki `TERRAIN` tablosuna tonları ve tutam sayısını ekleyin. Çıplak toprakta tutam sayısını sıfırlayın.
+
 ## Bilinen buglar
 
 - (yok)

@@ -30,3 +30,11 @@ MATERIALS = {
     "iron": "687f9d", "edge": "d5eeff", "gold": "ffbe32",
     "dark": "201927", "bone": "fff0aa",
 }
+
+# Sprite paletini değiştirmeden zemin için yakın tonlar.
+TERRAIN = {
+    "grass": {
+        "palette": "709453 789c57 80a35b 86a95e 8caf61 93b565 9bbc6a".split(),
+        "tufts": 1850,
+    },
+}
