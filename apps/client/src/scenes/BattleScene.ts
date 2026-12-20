@@ -45,6 +45,10 @@ import { SIDE_COLORS, sideOf, type Side } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
 
+/** Yerleşimin yakın görünümünden tam görünüme açılma (görsel). */
+const OPEN_VIEW_MS = 600;
+const OPEN_VIEW_EASE = 'Sine.easeInOut';
+
 /** Sonuç ekranına geçmeden önce bekleme (görsel). */
 const END_DELAY_MS = 1500;
 /** Yerel motorun tohumu için üst sınır (int32). */
@@ -136,6 +140,7 @@ export class BattleScene extends PhaseScene {
     );
     super.create();
     this.forward = { 0: this.forwardOf(0), 1: this.forwardOf(1) };
+    this.openView();
 
     this.source = this.createSource();
     this.buffer = new FrameBuffer(this.source.frameIntervalMs);
@@ -146,6 +151,15 @@ export class BattleScene extends PhaseScene {
     this.setupMeteor();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
     this.source.start();
+  }
+
+  /** Yerleşimin yakın görünümünden başlayıp OPEN_VIEW_MS'de tam görünüme açılır. */
+  private openView(): void {
+    this.applyView(this.placementView());
+    const cam = this.cameras.main;
+    const { width, height } = this.scale;
+    cam.zoomTo(1, OPEN_VIEW_MS, OPEN_VIEW_EASE);
+    cam.pan(width / 2, height / 2, OPEN_VIEW_MS, OPEN_VIEW_EASE);
   }
 
   /** Online'da sunucu kaynağı (tamponlu), antrenmanda yerel sim. */

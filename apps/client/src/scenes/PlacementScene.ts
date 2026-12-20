@@ -3,6 +3,7 @@ import { balance, defaultPlacements, type SlotIndex, type Vec2 } from '@microwar
 import { currentArena, getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
+import { screenToCamera, type CameraView } from '../iso/camera';
 import { screenToWorld } from '../iso/projection';
 import {
   addGroup,
@@ -97,6 +98,8 @@ export class PlacementScene extends PhaseScene {
   private press: Press | null = null;
   private drag: Drag | null = null;
   private ghost!: Phaser.GameObjects.Graphics;
+  /** Kendi yarıya yakın kamera; girdi bu görünüme göre dünyaya çevrilir. */
+  private view!: CameraView;
   /** İlk başarılı yerleştirmeden sonra gizlenir. */
   private hint!: Phaser.GameObjects.Text;
   /** Her yenilemede yeniden kurulan arena nesneleri (gruplar ve varsayılan önizleme). */
@@ -136,6 +139,8 @@ export class PlacementScene extends PhaseScene {
     // Açılıştaki taslak gönderilmez: boş yerleşim sunucudakini ezmesin.
     this.lastSent = JSON.stringify(toPlacements(this.draft));
     super.create();
+    this.view = this.placementView();
+    this.applyView(this.view);
 
     this.ghost = this.add.graphics().setDepth(depthFromScreenY(0, DepthLayer.effect));
     this.arenaView.add(this.ghost);
@@ -261,7 +266,7 @@ export class PlacementScene extends PhaseScene {
       this.press = { kind: 'card', slot, start: p, timer };
       return;
     }
-    const id = this.groupAt(p);
+    const id = this.groupAt(this.toArena(p));
     if (id !== null) this.press = { kind: 'group', id, start: p };
   }
 
@@ -544,13 +549,20 @@ export class PlacementScene extends PhaseScene {
     );
     this.ghost.clear();
     this.ghost.fillStyle(valid ? Colors.dropValid : Colors.dropInvalid, GHOST_ALPHA);
-    this.ghost.fillEllipse(p.x, p.y, rx * 2, ry * 2);
+    const a = this.toArena(p);
+    this.ghost.fillEllipse(a.x, a.y, rx * 2, ry * 2);
   }
 
   // ---- Yardımcılar ----
 
+  /** Ekran pikseli → ana kameranın gördüğü arena (ekran düzlemi) noktası. */
+  private toArena(p: Vec2): Vec2 {
+    return screenToCamera(p, this.view, this.viewport);
+  }
+
+  /** Ekran pikseli → dünya koordinatı (kamera yakınlaşması hesaba katılır). */
   private toWorld(p: Vec2): Vec2 {
-    return screenToWorld(p, getSession().team, currentArena(), this.arenaView.iso);
+    return screenToWorld(this.toArena(p), getSession().team, currentArena(), this.arenaView.iso);
   }
 
   private cardCenterX(slot: SlotIndex): number {
