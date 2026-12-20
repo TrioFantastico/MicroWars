@@ -77,7 +77,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Baskın ekonomisi: ganimet, %20 transfer, %5 sınırı, fetih bonusu (hesap + DB)
 - [ ] Baskın ekonomisini odaya bağlama (`startRaid`) — `RaidEngine`'i bekliyor
 - [ ] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
-- [ ] Köy kaydı (savunmacı yerleşimi) — Batu'nun `validateVillage`'ını bekliyor
+- [x] Köy kaydı (savunmacı yerleşimi): `PUT /me/village`, geçersiz kayıtlı köyü sıfırlama
 
 ## Blok 3 (saat 20-30)
 

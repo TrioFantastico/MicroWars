@@ -83,6 +83,16 @@ export function registerHttpRoutes(app: Application, players: PlayerStore): void
     else sendError(res, 401, 'unauthorized', 'Oyuncu bulunamadı, yeniden giriş yap');
   });
 
+  app.put('/me/village', express.json({ limit: '10kb' }), async (req, res) => {
+    const playerId = authenticate(req, res);
+    if (!playerId) return;
+    const { defenses } = (req.body ?? {}) as { defenses?: unknown };
+    const result = await players.saveDefenses(playerId, defenses);
+    if (!result) sendError(res, 401, 'unauthorized', 'Oyuncu bulunamadı, yeniden giriş yap');
+    else if (!result.ok) sendError(res, 400, 'invalidVillage', result.error);
+    else res.json(result.value);
+  });
+
   app.post('/champions/unlock', express.json({ limit: '10kb' }), async (req, res) => {
     const playerId = authenticate(req, res);
     if (!playerId) return;
