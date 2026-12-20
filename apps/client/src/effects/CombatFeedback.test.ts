@@ -28,12 +28,17 @@ function setup(hasAtlas: boolean) {
   const ring = vi.fn();
   const arrow = vi.fn();
   const flashUnit = vi.fn();
+  const holdFlash = vi.fn();
+  const castUnit = vi.fn();
+  const spark = vi.fn();
   const feedback = new CombatFeedback({
-    effects: { projectile, ring, arrow } as unknown as HitEffects,
+    effects: { projectile, ring, arrow, spark } as unknown as HitEffects,
     shaker: {} as Shaker,
     radii: (r) => ({ rx: r, ry: r }),
     panOf: () => 0,
     flashUnit,
+    holdFlash,
+    castUnit,
   });
   const units = [
     unit(1, 0, 'buyucu', 0),
@@ -42,7 +47,7 @@ function setup(hasAtlas: boolean) {
     unit(11, 1, 'barbar', 6),
   ];
   feedback.units(units, (u) => ({ x: u.x, y: u.y }), 0);
-  return { feedback, projectile, ring, arrow, flashUnit };
+  return { feedback, projectile, ring, arrow, flashUnit, holdFlash, castUnit, spark, units };
 }
 
 describe('CombatFeedback büyücü vuruşu', () => {
@@ -65,6 +70,27 @@ describe('CombatFeedback büyücü vuruşu', () => {
     feedback.events([hit(1, 10), hit(1, 11)]);
     expect(ring).toHaveBeenCalledTimes(1);
     expect(flashUnit.mock.calls).toEqual([[10], [11]]);
+  });
+
+  it('top, olay sırasından bağımsız, büyücüye en yakın kurbana gider', () => {
+    const { feedback, projectile } = setup(true);
+    feedback.events([hit(1, 11), hit(1, 10)]);
+    expect(projectile).toHaveBeenCalledTimes(1);
+    expect(projectile.mock.calls[0]![2]).toEqual({ x: 5, y: 0 });
+  });
+
+  it('atış animasyonu bir kez; can düşüşü kıvılcımı top yoldayken bekler', () => {
+    const { feedback, castUnit, holdFlash, spark, units } = setup(true);
+    feedback.prepare([hit(1, 10), hit(1, 11)], 1000);
+    expect(castUnit.mock.calls).toEqual([[1]]);
+    expect(holdFlash.mock.calls.map((c) => c[0] as number)).toEqual([10, 11]);
+    const at = (u: FrameUnit) => ({ x: u.x, y: u.y });
+    const hurt = (hp: number) => units.map((u) => ({ ...u, hp }));
+    feedback.units(hurt(90), at, 1000);
+    // 10 ve 11 bekler; 1 ve 2'nin kıvılcımı anında.
+    expect(spark).toHaveBeenCalledTimes(2);
+    feedback.units(hurt(80), at, 1300);
+    expect(spark).toHaveBeenCalledTimes(6);
   });
 
   it('okçu atışı ek parlama tetiklemez', () => {

@@ -1,6 +1,7 @@
 /**
  * Efekt atlası (public/assets/effects/effects.json, saf doğrulama). Kareler: arrow (tek kare,
- * sağa bakar) ve animasyonlar arrow_trail_NN, magic_orb_NN, hit_spark_NN (meta.animations).
+ * sağa bakar) ve animasyonlar arrow_trail_NN, magic_orb_NN, hit_spark_NN,
+ * blue_fireball_NN (sağa uçar), blue_burst_NN (meta.animations).
  */
 export const EFFECTS_TEXTURE = 'fx_effects';
 export const EFFECTS_PATHS = {
@@ -8,7 +9,13 @@ export const EFFECTS_PATHS = {
   png: 'assets/effects/effects.png',
 } as const;
 
-export const EFFECT_ANIMS = ['arrow_trail', 'magic_orb', 'hit_spark'] as const;
+export const EFFECT_ANIMS = [
+  'arrow_trail',
+  'magic_orb',
+  'hit_spark',
+  'blue_fireball',
+  'blue_burst',
+] as const;
 export type EffectAnim = (typeof EFFECT_ANIMS)[number];
 export const ARROW_FRAME = 'arrow';
 

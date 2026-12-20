@@ -9,10 +9,11 @@ import type { UnitCue } from '../battle/UnitView';
 import { soundProfile, type SoundProfile } from '../audio/championSounds';
 import { AMBIENCE, ambienceGain, RUN_LOOP, runLoopGain } from '../audio/atmosphere';
 import { ChargeTracker, ShoutScheduler, type ChargeShout } from '../audio/charge';
-import { attackCues, eventSound, HpDropWatcher } from '../audio/cues';
+import { attackCues, eventSound, HpDropWatcher, type AttackCue } from '../audio/cues';
 import { sound } from '../audio/SoundManager';
 import type { SoundId } from '../audio/recipes';
 import type { HitEffects } from './HitEffects';
+import { FLIGHT } from './flight';
 import { collapseIntensity, GIANT_STEP_SHAKE } from './impactConfig';
 import type { Shaker } from './Shaker';
 
@@ -31,6 +32,10 @@ export interface CombatFeedbackOptions {
   structureArea?: (id: string) => number;
   /** Büyü topu varınca hasar alan birimi parlatır (savaş); baskında hedef yapıdır, yok. */
   flashUnit?: (id: number) => void;
+  /** Top yolda: can düşüşünün anlık parlaması bu süre bekler (varışta flashUnit parlatır). */
+  holdFlash?: (id: number, ms: number) => void;
+  /** Büyücü bu anda atış yaptı (saldırı animasyonu atış karesine oturur). */
+  castUnit?: (id: number) => void;
 }
 
 /**
@@ -49,6 +54,10 @@ export class CombatFeedback {
   private readonly structureHp = new HpDropWatcher<string>();
   private readonly screens = new Map<number, Vec2>();
   private readonly champions = new Map<number, string>();
+  /** Dünya konumu (büyünün asıl hedefi: büyücüye en yakın kurban). */
+  private readonly positions = new Map<number, Vec2>();
+  /** Büyü topu bekleyen birimler: bu ana kadar can düşüşü kıvılcımı/sesi yok. */
+  private readonly heldUntil = new Map<number, number>();
   private readonly charges = new ChargeTracker();
   private readonly structureBase: (id: string) => Vec2 | undefined;
   private readonly structureArea: (id: string) => number;
@@ -64,13 +73,32 @@ export class CombatFeedback {
     this.structureArea = o.structureArea ?? (() => 1);
   }
 
+  /**
+   * Karenin olayları, birimler çizilmeden ÖNCE: büyücünün atışı animasyonu başlatır, hasar
+   * alanların parlaması ve kıvılcımı topun varışına bırakılır.
+   */
+  prepare(events: readonly SimEvent[], nowMs: number): void {
+    for (const cue of this.cuesOf(events)) {
+      if (cue.kind !== 'spell') continue;
+      this.o.castUnit?.(cue.sourceId);
+      for (const id of cue.targetIds) {
+        if (typeof id !== 'number') continue;
+        this.heldUntil.set(id, nowMs + FLIGHT.orb.maxMs);
+        this.o.holdFlash?.(id, FLIGHT.orb.maxMs);
+      }
+    }
+  }
+
   /** Çizilen birimler (ekran konumu ile); canı düşene vuruş, gruplara hücum nidası. */
   units(units: readonly FrameUnit[], screenOf: (u: FrameUnit) => Vec2, nowMs: number): void {
     for (const u of units) {
       this.screens.set(u.id, screenOf(u));
       this.champions.set(u.id, u.championId);
+      this.positions.set(u.id, { x: u.x, y: u.y });
     }
-    for (const id of this.unitHp.update(units)) this.hit(this.screens.get(id));
+    for (const id of this.unitHp.update(units)) {
+      if (nowMs >= (this.heldUntil.get(id) ?? 0)) this.hit(this.screens.get(id));
+    }
     if (this.ended) return;
     const canShout = (id: string) => soundProfile(id).charge !== undefined;
     const shouts = this.charges.update(
@@ -107,6 +135,8 @@ export class CombatFeedback {
     const profile = soundProfile(championId);
     const at = this.screens.get(unitId);
     if (cue === 'attack') {
+      // Büyücünün atış sesi gerçek atışta (events), animasyon karesinde değil.
+      if (balance.champions[championId]?.behavior === 'aoe') return;
       this.play(profile.shot ?? profile.swing, at);
     } else {
       // Koşu döngüsü dosyası varsa adım onunla; yoksa adım sentezi.
@@ -132,26 +162,46 @@ export class CombatFeedback {
         if (id) sound.play(id);
       }
     }
-    for (const cue of attackCues(events, (id) => this.championOf(id)?.behavior)) {
+    for (const cue of this.cuesOf(events)) {
       const from = this.screens.get(cue.sourceId);
+      const targetId = cue.kind === 'spell' ? this.spellTarget(cue) : cue.targetId;
       const to =
-        typeof cue.targetId === 'number'
-          ? this.screens.get(cue.targetId)
-          : this.structureBase(cue.targetId);
+        typeof targetId === 'number' ? this.screens.get(targetId) : this.structureBase(targetId);
       if (!from || !to) continue;
       const championId = this.champions.get(cue.sourceId);
-      if (championId !== undefined) this.play(soundProfile(championId).impact, to);
+      const profile = championId === undefined ? {} : soundProfile(championId);
       if (cue.kind === 'arrow') {
+        this.play(profile.impact, to);
         if (!this.o.effects.projectile('arrow', from, to)) this.o.effects.arrow(from, to);
       } else {
         const { rx, ry } = this.o.radii(this.championOf(cue.sourceId)?.splashRadius ?? 0);
+        this.play(profile.shot, from);
         const impact = () => {
+          this.play(profile.impact, to);
           this.o.effects.ring(to, rx, ry);
           for (const id of cue.targetIds) if (typeof id === 'number') this.o.flashUnit?.(id);
         };
         if (!this.o.effects.projectile('orb', from, to, impact)) impact();
       }
     }
+  }
+
+  private cuesOf(events: readonly SimEvent[]): AttackCue[] {
+    return attackCues(events, (id) => this.championOf(id)?.behavior);
+  }
+
+  /** Topun gittiği yer: büyücüye en yakın kurban (alanın merkezi); yapılarda ilk hedef. */
+  private spellTarget(cue: AttackCue): number | string {
+    const from = this.positions.get(cue.sourceId);
+    let best = cue.targetId;
+    let bestDist = Infinity;
+    for (const id of cue.targetIds) {
+      const at = typeof id === 'number' ? this.positions.get(id) : undefined;
+      if (!from || !at) continue;
+      const dist = Math.hypot(at.x - from.x, at.y - from.y);
+      if (dist < bestDist) [best, bestDist] = [id, dist];
+    }
+    return best;
   }
 
   /** Savaşta karşı takımın birimleri, baskında ayakta yapılar. */

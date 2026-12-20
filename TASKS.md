@@ -129,6 +129,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Ses dosyaları (`public/assets/sounds/`, yoksa sentez), savaş atmosferi (war_horn, battle_loop), savaş boyunca nidalar, goblin/dev ayak sesi hatası, menüde ses kaynağı — Kutay, feat/client-ses-dosya (PR #81 açık)
 - [x] Uçan ok ve büyü topu (efekt atlası, online dahil), savaş üst şeridi can barları, arayüz görselleri (logo, altın/odun, sancak, meteor, ses), Türkçe adlar — Kutay, feat/client-gorsel (PR açık, önce #81)
 - [x] Büyücü vuruşu: top varınca hasar alan tüm birimler parlar — Burak (Kutay'ın yerine), feat/client-buyucu-vurus
+- [x] Büyücü atışı: mavi alev topu ve patlama, düz uçuş, atış başına tek top, animasyonla eş zamanlı — Burak (Kutay'ın yerine), feat/client-mavi-ates
 - [x] Hata: online'da saldıranın ekranı boş kalıyor, baskın açılmıyor — Burak (Kutay'ın onayıyla), feat/client-baskin-bos-ekran
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Yayında şampiyon kilidi açık: `ENFORCE_CHAMPION_LOCKS=true` (`/health` ve `pnpm smoke` canlıda geçti) — Burak

@@ -33,6 +33,7 @@ import { meteorEffect, type MeteorEvent } from '../battle/meteorEvent';
 import { MeteorView } from '../battle/MeteorView';
 import { buildLocalMatchInput } from '../battle/matchInput';
 import { squadStartHp, teamSummary } from '../battle/summary';
+import { castIntervalMs } from '../battle/castCycle';
 import { UnitView } from '../battle/UnitView';
 import { panAt, sound } from '../audio/SoundManager';
 import { METEOR_DUCK } from '../effects/impactConfig';
@@ -180,6 +181,8 @@ export class BattleScene extends PhaseScene {
       radii: (r) => groupScreenRadii(r, this.arenaView.iso),
       panOf: (p) => this.panOf(p),
       flashUnit: (id) => this.views.get(id)?.flashHit(this.time.now),
+      holdFlash: (id, ms) => this.views.get(id)?.holdFlash(this.time.now, ms),
+      castUnit: (id) => this.views.get(id)?.castNow(this.time.now),
     });
     this.setupMeteor();
     sound.play('battleStart');
@@ -257,6 +260,7 @@ export class BattleScene extends PhaseScene {
 
     const events = buffer.takeEvents();
     for (const e of events) this.playEvent(e, now);
+    this.feedback.prepare(events, now);
     this.meteorView?.update(tick);
     this.targeting = expirePending(this.targeting, now, ABILITY_PENDING_TIMEOUT_MS);
     this.refreshMeteorButton();
@@ -467,6 +471,7 @@ export class BattleScene extends PhaseScene {
         sprite: championSprite(u.championId),
         initialFacing: INITIAL_FACING[side],
         id: u.id,
+        castIntervalMs: castIntervalMs(u.championId),
         onCue: (cue) => this.feedback.unitCue(u.id, cue),
       });
       this.uiCamera.ignore(view.container);
