@@ -8,6 +8,7 @@ import { IntroScene } from './scenes/phases';
 import { PlacementScene } from './scenes/PlacementScene';
 import { ResultScene } from './scenes/ResultScene';
 import { SquadScene } from './scenes/SquadScene';
+import { TransitionScene } from './scenes/TransitionScene';
 import { StatusScene } from './scenes/StatusScene';
 
 // Yatay ekran, mantıksal çözünürlük 1280x720; FIT ile web ve Android'e ölçeklenir.
@@ -32,6 +33,7 @@ new Phaser.Game({
     IntroScene,
     PlacementScene,
     BattleScene,
+    TransitionScene,
     ResultScene,
     ErrorScene,
     // En sonda: diğer sahnelerin üstünde çizilir.
