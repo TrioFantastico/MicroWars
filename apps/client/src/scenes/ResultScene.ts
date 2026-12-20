@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { SlotSurvivors } from '@microwars/shared';
 import { endReasonText } from '../battle/resultText';
-import { getSession, resetSession, SceneKey } from '../flow/session';
+import { getSession, isOnline, resetSession, SceneKey } from '../flow/session';
 import { Button } from '../ui/Button';
 import { SIDE_COLORS, type Side } from '../ui/side';
 import { addLabel, addTitle } from '../ui/text';
@@ -43,20 +43,24 @@ export class ResultScene extends Phaser.Scene {
       this.addColumn(width / 2 + COLUMN_DX, 'enemy', result.slots[enemy]);
     }
 
+    // Online oda tek maçlıktır: yeni maç Menü'den (Menü odadan çıkar).
+    const online = isOnline(session);
+    if (!online) {
+      new Button(
+        this,
+        width / 2 - BUTTON_DX,
+        BUTTON_Y,
+        'Tekrar Oyna',
+        () => {
+          resetSession(session.intent);
+          this.scene.start(SceneKey.Squad);
+        },
+        { width: BUTTON_WIDTH },
+      );
+    }
     new Button(
       this,
-      width / 2 - BUTTON_DX,
-      BUTTON_Y,
-      'Tekrar Oyna',
-      () => {
-        resetSession(session.intent);
-        this.scene.start(SceneKey.Squad);
-      },
-      { width: BUTTON_WIDTH },
-    );
-    new Button(
-      this,
-      width / 2 + BUTTON_DX,
+      online ? width / 2 : width / 2 + BUTTON_DX,
       BUTTON_Y,
       'Menü',
       () => this.scene.start(SceneKey.Menu),

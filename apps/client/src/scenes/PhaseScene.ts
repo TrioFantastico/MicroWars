@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { currentArena, getSession, type SceneKey } from '../flow/session';
+import { currentArena, getSession, isOnline, type SceneKey } from '../flow/session';
 import { ArenaView } from '../iso/ArenaView';
 import { Button } from '../ui/Button';
 import { Countdown } from '../ui/Countdown';
@@ -10,7 +10,6 @@ import { Colors } from '../ui/theme';
 /** UI yerleşimi: üst 64 px başlık/sayaç, alt 144 px bilgi ve butonlar (arena y 64-576). */
 const TOP_BAR_Y = 32;
 const INFO_Y = 600;
-const NOTE_Y = 624;
 const BUTTON_Y = 672;
 /** Arenanın üst ve alt şeritleri (px); yazıların okunması için yarı saydam koyu zemin. */
 export const TOP_BAR_HEIGHT = 64;
@@ -20,7 +19,8 @@ const BAR_ALPHA = 0.85;
 /**
  * Süreli aşama sahnelerinin ortak iskeleti: arena, başlık, geri sayım, "İleri".
  * Arena ana kamerada çizilir; UI ayrı kamerada, kamera hareketinden etkilenmez.
- * Süre dolunca ya da İleri'ye basılınca sonraki sahneye geçer.
+ * Antrenmanda süre dolunca ya da İleri'ye basılınca sonraki sahneye geçer; online'da
+ * sahneyi sunucunun aşaması değiştirir (İleri yok, sayaç bitince yalnızca onTimeUp).
  */
 export abstract class PhaseScene extends Phaser.Scene {
   protected countdown?: Countdown;
@@ -67,33 +67,35 @@ export abstract class PhaseScene extends Phaser.Scene {
   }
 
   /**
-   * Sağ üstteki sayaç. Varsayılan: duvar saatiyle geri sayım, bitince sonraki sahne.
+   * Sağ üstteki sayaç. Varsayılan: duvar saatiyle geri sayım; antrenmanda bitince sonraki sahne.
+   * Online'da bitiş sunucunun phaseEndsAt'i (cihaz saatine çevrilmiş).
    * Savaş kendi sayacını tick'ten kurar (savaşı sayaç değil kaynak bitirir).
    */
   protected createTimer(x: number, y: number): Phaser.GameObjects.GameObject {
     const session = getSession();
+    const online = isOnline(session);
     const endsAt =
-      session.intent.kind !== 'training' && session.phaseEndsAt !== undefined
+      online && session.phaseEndsAt !== undefined
         ? session.phaseEndsAt
         : Date.now() + this.durationSeconds() * MS_PER_SECOND;
-    this.countdown = new Countdown(this, x, y, endsAt, () => this.leave());
+    this.countdown = new Countdown(this, x, y, endsAt, () =>
+      online ? this.onTimeUp() : this.leave(),
+    );
     return this.countdown.gameObject;
   }
 
-  /** Alt şerit içeriği: varsayılan kadro bilgisi ve "İleri". Yerleşim kendi çubuğunu kurar. */
+  /** Alt şerit içeriği: kadro bilgisi, antrenmanda "İleri". Yerleşim kendi çubuğunu kurar. */
   protected buildBottomBar(): void {
     const { width } = this.scale;
     const session = getSession();
-    this.ui.add([
-      addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.join(', ')}`),
-      new Button(this, width / 2, BUTTON_Y, 'İleri', () => this.leave()),
-    ]);
-    if (session.intent.kind !== 'training') {
-      this.ui.add(
-        addLabel(this, width / 2, NOTE_Y, 'Online bağlantı henüz yok; yerel akış oynatılıyor.'),
-      );
+    this.ui.add(addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.join(', ')}`));
+    if (!isOnline(session)) {
+      this.ui.add(new Button(this, width / 2, BUTTON_Y, 'İleri', () => this.leave()));
     }
   }
+
+  /** Online'da sayaç bitti; sahneyi sunucu değiştirir. */
+  protected onTimeUp(): void {}
 
   protected leave(): void {
     if (this.leaving) return;

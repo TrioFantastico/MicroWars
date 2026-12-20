@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ROOM_CODE_LENGTH } from '@microwars/shared';
 import { resetSession, SceneKey, type MatchIntent } from '../flow/session';
+import { leaveMatch } from '../net/OnlineMatch';
 import { Button } from '../ui/Button';
 import { addLabel } from '../ui/text';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -8,6 +9,11 @@ import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const KEY_SIZE = 72;
 const KEY_GAP = 12;
+
+/** Antrenman yalnızca geliştirmede veya `?antrenman=1` ile görünür. */
+function trainingVisible(): boolean {
+  return import.meta.env.DEV || new URLSearchParams(location.search).get('antrenman') === '1';
+}
 
 export class MenuScene extends Phaser.Scene {
   private code = '';
@@ -20,6 +26,9 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Menü'ye her dönüş açık odadan çıkar (Sonuç, hata, Vazgeç).
+    leaveMatch();
+    this.keypad = undefined;
     this.code = '';
     const { width } = this.scale;
     const cx = width / 2;
@@ -34,7 +43,9 @@ export class MenuScene extends Phaser.Scene {
 
     new Button(this, cx, 280, 'Oda Aç', () => this.start({ kind: 'create' }));
     new Button(this, cx, 370, 'Kodla Katıl', () => this.showKeypad());
-    new Button(this, cx, 460, 'Antrenman', () => this.start({ kind: 'training' }));
+    if (trainingVisible()) {
+      new Button(this, cx, 460, 'Antrenman', () => this.start({ kind: 'training' }));
+    }
 
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => this.onKey(event));
   }

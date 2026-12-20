@@ -15,7 +15,8 @@ import { LocalSimSource } from '../battle/LocalSimSource';
 import { buildLocalMatchInput } from '../battle/matchInput';
 import { slotStartHp, teamSummary } from '../battle/summary';
 import { UnitView } from '../battle/UnitView';
-import { getSession, SceneKey, updateSession } from '../flow/session';
+import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
+import { currentMatch } from '../net/OnlineMatch';
 import { groupScreenRadii } from '../placement/groupShape';
 import { SIDE_COLORS, sideOf, teamPalette, type Side } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -72,8 +73,24 @@ export class BattleScene extends PhaseScene {
     super.create();
     this.forward = { 0: this.forwardOf(0), 1: this.forwardOf(1) };
 
+    this.source = this.createSource();
+    this.buffer = new FrameBuffer(this.source.frameIntervalMs);
+    this.source.onFrame((f) => {
+      this.captureStartHp(f.units);
+      this.buffer.pushFrame(f);
+    });
+    this.source.onEvents((e) => this.buffer.pushEvents(e));
+    this.source.onEnd((r) => this.finish(r));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
+    this.source.start();
+  }
+
+  /** Online'da sunucu kaynağı (tamponlu), antrenmanda yerel sim. */
+  private createSource(): BattleSource {
     const session = getSession();
-    this.source = new LocalSimSource(
+    const online = isOnline(session) ? currentMatch() : null;
+    if (online) return online.source;
+    return new LocalSimSource(
       balance,
       buildLocalMatchInput({
         seed: Math.floor(Math.random() * SEED_RANGE),
@@ -84,15 +101,6 @@ export class BattleScene extends PhaseScene {
         opponentSquad: session.opponentSquad,
       }),
     );
-    this.buffer = new FrameBuffer(this.source.frameIntervalMs);
-    this.source.onFrame((f) => {
-      this.captureStartHp(f.units);
-      this.buffer.pushFrame(f);
-    });
-    this.source.onEvents((e) => this.buffer.pushEvents(e));
-    this.source.onEnd((r) => this.finish(r));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
-    this.source.start();
   }
 
   /** Sayaç tick'ten; bitince sahneyi değiştirmez. */
