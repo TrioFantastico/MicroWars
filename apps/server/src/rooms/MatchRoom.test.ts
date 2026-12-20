@@ -26,7 +26,7 @@ import { config } from '../config.js';
 import type { MatchRecord } from '../db/matches.js';
 import type { PlayerProfile } from '../db/players.js';
 import type { RaidSettlement } from '../db/raids.js';
-import { NO_RESOURCES, sumResources, type RaidTransfers } from '../economy.js';
+import { NO_RESOURCES, raidTransfers, sumResources, type RaidTransfers } from '../economy.js';
 import { createMatchRoom } from './MatchRoom.js';
 import type { MatchState } from './MatchState.js';
 
@@ -93,6 +93,24 @@ const raidBalance: Balance = {
       { ...c, hp: c.hp * 50, damage: c.damage * 50, speed: c.speed * 20 },
     ]),
   ),
+};
+/**
+ * Oyunun kendi değerleri; yalnızca bekleme aşamaları ve savaş kısa. Savaş temas olmadan bittiği
+ * için kadro baskına eksiksiz gelir. Ödeme sahte değil: gerçek `raidTransfers`, bellekteki kasalar.
+ */
+const LOOT_ROOM = 'loot-test';
+const lootBalance: Balance = {
+  ...testBalance,
+  timings: {
+    ...testBalance.timings,
+    battleMaxSeconds: 0.1,
+    raidMaxSeconds: balance.timings.raidMaxSeconds,
+  },
+};
+/** Savunmacı kasası: altında %5 sınırı, odunda %20 payı belirleyici olsun. */
+const lootWallets = {
+  attacker: { gold: 0, wood: 0 },
+  defender: { gold: 1000, wood: 100_000 },
 };
 /** Baskın süresi hemen dolar, ağ payı uzundur. */
 const GRACE_ROOM = 'grace-test';
@@ -182,6 +200,21 @@ describe('MatchRoom', () => {
     server.define(DECISION_ROOM, createMatchRoom({ ...deps, balance: decisionBalance }));
     server.define(RAID_ROOM, createMatchRoom({ ...deps, balance: raidBalance }));
     server.define(
+      LOOT_ROOM,
+      createMatchRoom({
+        ...deps,
+        balance: lootBalance,
+        players: { ...players, getVillage: async () => createDefaultVillage(balance) },
+        raids: {
+          settleRaid: async (settlement: RaidSettlement) => {
+            settled.push(settlement);
+            const { attacker, defender } = lootWallets;
+            return raidTransfers(settlement.result, attacker, defender, lootBalance);
+          },
+        },
+      }),
+    );
+    server.define(
       GRACE_ROOM,
       createMatchRoom({ ...deps, balance: testBalance, raidGraceSeconds: 4 }),
     );
@@ -258,9 +291,9 @@ describe('MatchRoom', () => {
     const { battleWin, battleLoss } = balance.economy;
     return winner === 0 ? [battleWin, battleLoss] : [battleLoss, battleWin];
   };
-  const startMatch = async (roomName?: string) => {
-    const a = await create({}, roomName);
-    const b = await join(a.room.roomId);
+  const startMatch = async (roomName?: string, overrides: object = {}) => {
+    const a = await create(overrides, roomName);
+    const b = await join(a.room.roomId, 'p1', overrides);
     await Promise.all([untilPhase(a, 'placement'), untilPhase(b, 'placement')]);
     return { a, b };
   };
@@ -569,8 +602,8 @@ describe('MatchRoom', () => {
 
   describe('baskın', () => {
     /** Savaşı bitmiş maç; geçiş kısa, baskın kendiliğinden başlar. */
-    const finishBattle = async (roomName = RAID_ROOM) => {
-      const { a, b } = await startMatch(roomName);
+    const finishBattle = async (roomName = RAID_ROOM, overrides?: object) => {
+      const { a, b } = await startMatch(roomName, overrides);
       a.room.send(ClientMessage.Ready, {});
       b.room.send(ClientMessage.Ready, {});
       await Promise.all([a, b].map((p) => until(() => expect(p.transitions).toHaveLength(1))));
@@ -631,6 +664,39 @@ describe('MatchRoom', () => {
       expect(attacker.reports[0]).toMatchObject({
         ...shared,
         earned: sumResources(battleWin, loot, conquestBonus),
+      });
+      expect(defender.reports[0]).toMatchObject({ ...shared, earned: battleLoss });
+    });
+
+    it('goblin kadrosu varsayılan köyden ganimet alır; pay ve %5 sınırı bu ganimetten hesaplanır', async () => {
+      const goblins = ['goblin', 'goblin', 'barbar', 'barbar', 'okcu'];
+      const { attacker, defender } = await finishBattle(LOOT_ROOM, { squad: goblins });
+      await untilStart(attacker);
+      const input = attacker.raidStarts[0]!;
+      expect(input.attacker.slots.map((slot) => slot.championId)).toEqual(goblins);
+      expect(input.village).toEqual(createDefaultVillage(balance));
+      attacker.room.send(ClientMessage.RaidSubmit, { commands });
+      await untilReports(attacker, defender);
+
+      const { result } = settled[0]!;
+      expect(result).toEqual(runRaid(lootBalance, input, commands).result);
+      const { gold, wood } = result.loot;
+      for (const amount of [gold, wood]) {
+        expect(amount).toBeGreaterThan(0);
+        expect(Number.isInteger(amount)).toBe(true);
+      }
+
+      const { raidRealTransferRatio, defenderMaxLossRatio } = balance.economy;
+      const share = Math.floor(gold * raidRealTransferRatio);
+      const cap = Math.floor(lootWallets.defender.gold * defenderMaxLossRatio);
+      expect(cap).toBeLessThan(share);
+      const defenderLoss = { gold: cap, wood: Math.floor(wood * raidRealTransferRatio) };
+      const bonus = result.townHallDestroyed ? balance.economy.conquestBonus : null;
+      const shared = { raid: result, defenderLoss, conquestBonus: bonus };
+      // Sınır saldıranın ganimetini azaltmaz.
+      expect(attacker.reports[0]).toMatchObject({
+        ...shared,
+        earned: sumResources(battleWin, result.loot, bonus),
       });
       expect(defender.reports[0]).toMatchObject({ ...shared, earned: battleLoss });
     });
