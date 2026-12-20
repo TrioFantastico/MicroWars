@@ -14,13 +14,13 @@ src/
   index.ts             Colyseus Server + WebSocketTransport, oda tanımı
   config.ts            .env yükleme, PORT
   economy.ts           battleRewards(): meydan ödülü; raidTransfers(): baskın ekonomisi (saf hesap)
-  village.ts           köy kaydı: kayıttan okuma denetimi, savunma taşıma (saf; kurallar sim validateVillage'da)
+  village.ts           köy kaydı: kayıttan okuma denetimi, savunma taşıma ve yükseltme (saf; kurallar sim validateVillage'da)
   engine.ts            createEngine(), createRaid(): motor seçiminin tek yeri
-  http.ts              Express uçları (/health, /auth/guest, /me, GET+PUT /me/village, /champions/unlock)
+  http.ts              Express uçları (/health, /auth/guest, /me, GET+PUT /me/village, /me/village/upgrade, /champions/unlock)
   auth/token.ts        oturum token'ı: signToken, verifyToken (tek doğrulama noktası)
   db/client.ts         Prisma Client + pg adapter (createDb)
   db/newPlayer.ts      yeni oyuncu verisi: başlangıç altını, bedelsiz şampiyonlar, varsayılan köy
-  db/players.ts        PlayerStore: misafir bul/oluştur, profil, köy okuma/kaydetme, şampiyon kilidi açma
+  db/players.ts        PlayerStore: misafir bul/oluştur, profil, köy okuma/kaydetme, savunma yükseltme, şampiyon kilidi açma
   db/matches.ts        MatchStore: maç kaydı ve ödül dağıtımı (tek transaction)
   db/raids.ts          RaidStore: baskın transferleri ve baskın sonucu kaydı (tek transaction, maç başına bir kez)
   db/seed.ts           geliştirme verisi (3 oyuncu)
