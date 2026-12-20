@@ -55,7 +55,7 @@
 - Can çubuğu daire çapında, 2 px, zemini yarı saydam (kalabalıkta birimleri kapatmasın).
 - İleri atılma yönü rakip tarafa doğru (hedef karede yok); süre görsel sabit.
 - Plan (PR 1-7): sahne akışı, arena, yerleşim, savaş + LocalSimSource, Colyseus, meteor, asset yükleyici.
-- İzdüşüm: 2:1, `isoForArena` arena ölçüsünden origin ve karo hesaplar; arena her ölçüde ekranda x 128-1152, y 64-576 kutusuna oturur (40x24 → origin 512, 24x40 → 768; ikisinde de karo 32x16). Grup/birim boyutu `arenaView.iso` ile; üst 64 / alt 144 px UI. Takım 1 için önce (W-x, H-y): her oyuncu kendi yarısını altta görür.
+- İzdüşüm: 2:1, `isoForArena` arena ölçüsünden origin ve karo hesaplar; arena her ölçüde ekranda x 128-1152, y 64-576 kutusuna oturur. Arena 24x40 (genişlik 24, yükseklik 40, dikey; PR #24) → origin 768, karo 32x16; takım 0 y 22-40, takım 1 y 0-18. Grup/birim boyutu `arenaView.iso` ile; üst 64 / alt 144 px UI. Takım 1 için önce (W-x, H-y): her oyuncu kendi yarısını altta görür.
 - UI ayrı kamerada (`PhaseScene.ui` + `uiCamera`); ana kamera yalnız arenayı çizer, böylece kamera zoom/pan UI'ı etkilemez. Yeni UI nesneleri `this.ui`'a eklenmeli.
 - Arena `session.arenaId`'den (şimdilik balance.arenas'taki ilk arena); online'da sunucudan gelecek.
 - Vitest'in workspace paketlerini kaynaktan çözmesi için vite.config'e `ssr.resolve.conditions` eklendi.
