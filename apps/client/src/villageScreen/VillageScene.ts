@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { balance, type Vec2 } from '@microwars/shared';
+import { balance, type Vec2, type VillageStructure } from '@microwars/shared';
 import { SceneKey } from '../flow/session';
 import type { ScreenBox } from '../iso/projection';
 import { getDeviceId } from '../net/device';
@@ -10,7 +10,13 @@ import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 import { footprintCorners } from '../village/projection';
 import { structureSizeOf } from '../village/StructureView';
 import { VillageView } from '../village/VillageView';
-import { fetchVillageScreen, saveVillage, type VillageScreenData } from './api';
+import {
+  fetchVillageScreen,
+  saveVillage,
+  upgradeDefense,
+  type PlayerSummary,
+  type VillageScreenData,
+} from './api';
 import {
   createDraft,
   isDefenseType,
@@ -24,6 +30,7 @@ import {
   type VillageDraft,
 } from './draft';
 import { screenToTile, screenToVillagePoint } from './tilePick';
+import { defenseUpgradeInfo, formatStatChange, resourceLabel, upgradeErrorText } from './upgrade';
 
 /** Görsel sabitler (oyun değeri değil). */
 const TOP_BAR_HEIGHT = 64;
@@ -31,8 +38,19 @@ const TOP_BAR_Y = TOP_BAR_HEIGHT / 2;
 const BAR_ALPHA = 0.85;
 const MENU_BUTTON = { x: 130, width: 230 } as const;
 const RESOURCES_RIGHT_MARGIN = 24;
-/** Sağdaki yapı paneli (px). */
-const PANEL = { width: 260, padding: 24, titleDy: 40, nameDy: 100, hintDy: 140 } as const;
+/** Sağdaki yapı paneli (px); satırların üst çubuktan uzaklığı. */
+const PANEL = {
+  width: 260,
+  padding: 24,
+  titleDy: 40,
+  nameDy: 100,
+  hintDy: 135,
+  levelDy: 180,
+  statsDy: 225,
+  costDy: 285,
+  buttonDy: 345,
+  reasonDy: 405,
+} as const;
 /** Alt çubuk: Geri Al, Sıfırla, Kaydet ve doğrulama / kayıt mesajı. */
 const BOTTOM_BAR = { height: 96, margin: 24, buttonWidth: 150, buttonGap: 16 } as const;
 /** Köy kutusunun üst/alt çubuk ve panelden uzaklığı; kutu oranı izdüşüm gereği 2:1. */
@@ -46,6 +64,9 @@ const ERROR_BUTTON_Y = 420;
 const UNREACHABLE_TEXT = 'Sunucuya bağlanılamadı';
 const SAVED_TEXT = 'Kaydedildi';
 const SAVING_TEXT = 'Kaydediliyor…';
+const UPGRADE_TEXT = 'Yükselt';
+const UPGRADING_TEXT = 'Yükseltiliyor…';
+const UPGRADED_TEXT = 'Yükseltildi';
 const MENU_TEXT = 'Menü';
 const MENU_CONFIRM_TEXT = 'Kaydetmeden çık?';
 const HINT_NONE = 'Taşımak için bir savunmayı sürükle';
@@ -90,15 +111,25 @@ export class VillageScene extends Phaser.Scene {
   private dragging = false;
   /** Sürükleme başındaki taslak; her hareket ondan türetilir (tek geri alma adımı). */
   private dragBase?: VillageDraft;
-  private saving = false;
+  /** Kayıt veya yükseltme isteği sürüyor; yanıt gelene kadar düzenleme ve butonlar kapalı. */
+  private busy = false;
   private menuArmed = false;
   /** Kayıt sonucu mesajı; taslak değişince silinir. */
   private notice: { text: string; color: string } | null = null;
   private tinted: string | null = null;
+  private player?: PlayerSummary;
+  /** Zemin süslerinin çizildiği yapı konumları; değişince zemin yeniden çizilir. */
+  private terrainKey = '';
 
   private message?: Phaser.GameObjects.Text;
   private panelName?: Phaser.GameObjects.Text;
   private panelHint?: Phaser.GameObjects.Text;
+  private panelLevel?: Phaser.GameObjects.Text;
+  private panelStats?: Phaser.GameObjects.Text;
+  private panelCost?: Phaser.GameObjects.Text;
+  private panelReason?: Phaser.GameObjects.Text;
+  private upgradeButton?: Button;
+  private resources?: Phaser.GameObjects.Text;
   private undoButton?: Button;
   private resetButton?: Button;
   private saveButton?: Button;
@@ -114,7 +145,7 @@ export class VillageScene extends Phaser.Scene {
     this.selectedId = null;
     this.press = null;
     this.dragging = false;
-    this.saving = false;
+    this.busy = false;
     this.menuArmed = false;
     this.notice = null;
     this.tinted = null;
@@ -171,7 +202,9 @@ export class VillageScene extends Phaser.Scene {
   private showVillage({ token, player, village }: VillageScreenData): void {
     this.status?.destroy();
     this.token = token;
+    this.player = player;
     this.draft = createDraft(village);
+    this.terrainKey = positionsKey(this.draft);
     const { width, height } = this.scale;
 
     this.view = new VillageView(this, village, balance.village.entryLane, this.villageBox());
@@ -214,15 +247,32 @@ export class VillageScene extends Phaser.Scene {
       TOP_BAR_HEIGHT + PANEL.hintDy,
       '',
     ).setWordWrapWidth(PANEL.width - 2 * PANEL.padding);
+    const panelLine = (dy: number, color?: string) =>
+      addLabel(this, panelCenter, TOP_BAR_HEIGHT + dy, '', color).setWordWrapWidth(
+        PANEL.width - 2 * PANEL.padding,
+      );
+    this.panelLevel = panelLine(PANEL.levelDy, TextColors.primary);
+    this.panelStats = panelLine(PANEL.statsDy);
+    this.panelCost = panelLine(PANEL.costDy, TextColors.primary);
+    this.panelReason = panelLine(PANEL.reasonDy, TextColors.warning);
+    this.upgradeButton = new Button(
+      this,
+      panelCenter,
+      TOP_BAR_HEIGHT + PANEL.buttonDy,
+      UPGRADE_TEXT,
+      () => void this.upgrade(),
+      { width: PANEL.width - 2 * PANEL.padding },
+    );
+    this.resources = addLabel(
+      this,
+      width - RESOURCES_RIGHT_MARGIN,
+      TOP_BAR_Y,
+      '',
+      TextColors.primary,
+    ).setOrigin(1, 0.5);
 
     this.ui.add([
-      addLabel(
-        this,
-        width - RESOURCES_RIGHT_MARGIN,
-        TOP_BAR_Y,
-        `Altın: ${player.gold}   Odun: ${player.wood}`,
-        TextColors.primary,
-      ).setOrigin(1, 0.5),
+      this.resources,
       this.add
         .rectangle(
           panelX,
@@ -239,6 +289,11 @@ export class VillageScene extends Phaser.Scene {
       addLabel(this, panelCenter, TOP_BAR_HEIGHT + PANEL.titleDy, 'Yapılar', TextColors.primary),
       this.panelName,
       this.panelHint,
+      this.panelLevel,
+      this.panelStats,
+      this.panelCost,
+      this.upgradeButton,
+      this.panelReason,
       this.message,
       this.undoButton,
       this.resetButton,
@@ -260,7 +315,7 @@ export class VillageScene extends Phaser.Scene {
 
   private onDown(pointer: Phaser.Input.Pointer): void {
     const { view, draft } = this;
-    if (!view || !draft || this.saving) return;
+    if (!view || !draft || this.busy) return;
     const p = { x: pointer.x, y: pointer.y };
     if (!this.inVillageArea(p)) return;
     const at = screenToVillagePoint(p, view.village, view.iso);
@@ -290,10 +345,13 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private onUp(): void {
-    if (this.dragging) this.view?.showGrid(false);
+    const wasDragging = this.dragging;
+    if (wasDragging) this.view?.showGrid(false);
     this.dragging = false;
     this.dragBase = undefined;
     this.press = null;
+    // Bırakınca zemin süsleri yeni konumlara göre yeniden çizilir (refresh içinde).
+    if (wasDragging) this.refresh();
   }
 
   /** Taslağı değiştirir; gerçekten değiştiyse kayıt mesajı silinir. */
@@ -305,8 +363,8 @@ export class VillageScene extends Phaser.Scene {
 
   private async save(): Promise<void> {
     const draft = this.draft;
-    if (!draft || this.saving) return;
-    this.saving = true;
+    if (!draft || this.busy) return;
+    this.busy = true;
     this.notice = { text: SAVING_TEXT, color: TextColors.muted };
     this.refresh();
     try {
@@ -329,7 +387,41 @@ export class VillageScene extends Phaser.Scene {
       this.notice = { text: UNREACHABLE_TEXT, color: TextColors.warning };
     }
     if (!this.alive) return;
-    this.saving = false;
+    this.busy = false;
+    this.refresh();
+  }
+
+  /** Seçili savunmayı bir seviye yükseltir; yanıt gelene kadar buton kapalı (çift istek iki seviye atlar). */
+  private async upgrade(): Promise<void> {
+    const { draft, player } = this;
+    const selected = draft?.structures.find((s) => s.id === this.selectedId);
+    if (!draft || !player || !selected || !isDefenseType(selected.type) || this.busy) return;
+    if (defenseUpgradeInfo(selected, player, isDirty(draft)).blocked) return;
+    this.busy = true;
+    this.notice = { text: UPGRADING_TEXT, color: TextColors.muted };
+    this.refresh();
+    try {
+      const { token, result } = await upgradeDefense(
+        serverEndpoints(SERVER_URL).http,
+        getDeviceId(),
+        this.token,
+        selected.id,
+      );
+      this.token = token;
+      if (!this.alive) return;
+      if (result.ok) {
+        this.player = result.player;
+        this.draft = createDraft(result.village);
+        this.notice = { text: UPGRADED_TEXT, color: TextColors.primary };
+      } else {
+        this.notice = { text: upgradeErrorText(result.error), color: TextColors.warning };
+      }
+    } catch (error) {
+      console.warn('savunma yükseltilemedi', error);
+      this.notice = { text: UNREACHABLE_TEXT, color: TextColors.warning };
+    }
+    if (!this.alive) return;
+    this.busy = false;
     this.refresh();
   }
 
@@ -346,7 +438,16 @@ export class VillageScene extends Phaser.Scene {
   private refresh(): void {
     const { view, draft } = this;
     if (!view || !draft) return;
-    for (const s of draft.structures) view.moveStructure(s.id, s);
+    for (const s of draft.structures) {
+      view.moveStructure(s.id, s);
+      view.structure(s.id)?.setBadge(isDefenseType(s.type) ? String(s.level ?? 1) : null);
+    }
+    // Süsler yapı altına gelmesin: sürükleme bitince (her harekette değil) zemin yeniden çizilir.
+    const key = positionsKey(draft);
+    if (!this.dragging && key !== this.terrainKey) {
+      this.terrainKey = key;
+      view.redrawTerrain(draft.structures);
+    }
     const dirty = isDirty(draft);
     const validation = validateDraft(draft);
 
@@ -361,9 +462,9 @@ export class VillageScene extends Phaser.Scene {
       this.tinted = tinted;
     }
 
-    this.undoButton?.setEnabled(draft.history.length > 0 && !this.saving);
-    this.resetButton?.setEnabled(dirty && !this.saving);
-    this.saveButton?.setEnabled(dirty && validation.ok && !this.saving);
+    this.undoButton?.setEnabled(draft.history.length > 0 && !this.busy);
+    this.resetButton?.setEnabled(dirty && !this.busy);
+    this.saveButton?.setEnabled(dirty && validation.ok && !this.busy);
     if (!dirty && this.menuArmed) {
       this.menuArmed = false;
       this.menuButton.setText(MENU_TEXT);
@@ -378,6 +479,7 @@ export class VillageScene extends Phaser.Scene {
     this.panelHint?.setText(
       !selected ? HINT_NONE : isDefenseType(selected.type) ? HINT_DEFENSE : HINT_FIXED,
     );
+    this.refreshUpgrade(selected && isDefenseType(selected.type) ? selected : undefined, dirty);
 
     const g = this.selection!;
     g.clear();
@@ -396,6 +498,26 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  /** Bakiye ve seçili savunmanın yükseltme bilgisi (seviye, stat farkı, bedel, buton, neden). */
+  private refreshUpgrade(defense: VillageStructure | undefined, dirty: boolean): void {
+    const { player } = this;
+    if (!player) return;
+    this.resources?.setText(`Altın: ${player.gold}   Odun: ${player.wood}`);
+    const info = defense && defenseUpgradeInfo(defense, player, dirty);
+    const next = info?.next;
+    this.panelLevel?.setText(info ? `Sv ${info.level}/${info.maxLevel}` : '');
+    this.panelStats?.setText(
+      next ? [`Sv ${info.level + 1}:`, ...next.stats.map(formatStatChange)].join('\n') : '',
+    );
+    this.panelCost?.setText(
+      next ? `Bedel: ${next.cost.amount} ${resourceLabel(next.cost.resource)}` : '',
+    );
+    this.upgradeButton
+      ?.setVisible(info !== undefined)
+      .setEnabled(!!info && !info.blocked && !this.busy);
+    this.panelReason?.setText(info?.blocked ?? '');
+  }
+
   private showUnreachable(): void {
     const { width } = this.scale;
     this.status?.setText(UNREACHABLE_TEXT).setColor(TextColors.warning);
@@ -404,3 +526,7 @@ export class VillageScene extends Phaser.Scene {
     );
   }
 }
+
+/** Yapı konumlarının anahtarı (zemin süsleri bu konumlara göre çizilir). */
+const positionsKey = (draft: VillageDraft): string =>
+  draft.structures.map((s) => `${s.id}:${s.x},${s.y}`).join(';');
