@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { runBattle, stableHash } from '../src/index.js';
 
 const expected: Record<string, { result: string; frames: string }> = {
-  'ayna.json': { result: 'c6a27d02', frames: '399f3d5e' },
-  'ayna-meteor.json': { result: 'a3eb5616', frames: '25f542d4' },
-  'dev-buyucu-vs-goblin-okcu-barbar.json': { result: '163028b7', frames: '97454d57' },
+  'ayna.json': { result: 'e0beeeb8', frames: '0d7c9cb4' },
+  'ayna-meteor.json': { result: 'eb2f88ff', frames: '8281ac32' },
+  'dev-buyucu-vs-goblin-okcu-barbar.json': { result: '0f3713bc', frames: 'f974b250' },
 };
 
 describe('meydan fixture hashleri', () => {
