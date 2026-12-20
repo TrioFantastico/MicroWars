@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), yayın hazırlığı
+**Son güncelleme:** 2026-12-20, Burak (C), CI'da Postgres testleri
 
 ## Bitenler
 
@@ -41,6 +41,8 @@ Onaylı sıra (Burak, 2026-12-20). Kadro aşaması iptal edildi (ekip, 2026-12-2
 
 Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'i, atlas, takım maskesi) main'de (PR #23). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
+Okçu, dev, goblin ve büyücü aynı komutla üretilir. Son argüman olarak `okcu`, `dev`, `goblin` veya `buyucu` verin. Dev 96 px, diğerleri 64 px kare kullanır. Her atlasın ayak noktası (0.5, 0.75) konumundadır. İki takımın önizlemeleri `assets/renders/<id>/preview.png` dosyasındadır.
+
 ## Bilinen buglar
 
 - (yok)
@@ -52,7 +54,7 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'
 - `pnpm --filter @microwars/server test` / `typecheck` / `build`
 - Prisma: `db:migrate`, `db:seed`, `db:generate` (ilk kurulum: kökte `.env.example` → `.env`, sonra `db:migrate`, `db:seed`)
 - `.env`'de `SESSION_SECRET` zorunlu, yoksa sunucu açılmaz.
-- Depo testleri gerçek Postgres ister: `TEST_DATABASE_URL=... pnpm --filter @microwars/server test`; verilmezse atlanır (CI'da da). Ayrı bir veritabanı kullan (ör. `microwars_test`), önce `DATABASE_URL=<test adresi> prisma migrate deploy`.
+- Depo testleri gerçek Postgres ister: `TEST_DATABASE_URL=... pnpm --filter @microwars/server test`; verilmezse atlanır. CI'da Postgres servisiyle koşar (`.github/workflows`). Ayrı bir veritabanı kullan (ör. `microwars_test`), önce `DATABASE_URL=<test adresi> prisma migrate deploy`.
 
 ## Verilmiş kararlar ve nedenleri
 

@@ -49,6 +49,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Şampiyon kilidi: başlangıç altını, `POST /champions/unlock`, `ENFORCE_CHAMPION_LOCKS`
 - [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
 - [x] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar, PR #23)
+- [x] Okçu, dev, goblin ve büyücü için 110’ar karelik atlaslar ve takım maskeleri
 
 ## Blok 2 (saat 10-20)
 
@@ -87,10 +88,11 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme)
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
 - [x] Yayın hazırlığı (server): Dockerfile, açılışta migration, ortam denetimi, CORS kısıtı, `docs/deploy.md`
+- [x] CI: Postgres servisi, depo testleri CI'da koşar
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
 - [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
 - [x] aoe yan hedef hasar oranı `splashDamageRatio` (shared + sim; merge edildi, PR #42)
-- [x] Denge aracı akıllı bırakma seçeneği `--akilli` (PR açık)
+- [x] Denge aracı akıllı bırakma seçeneği `--akilli` (merge edildi, PR #46)
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [ ] Web yayını
