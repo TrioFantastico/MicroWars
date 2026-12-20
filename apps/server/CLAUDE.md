@@ -13,13 +13,14 @@ prisma.config.ts       Prisma 7 ayarı (DATABASE_URL kök .env'den)
 src/
   index.ts             Colyseus Server + WebSocketTransport, oda tanımı
   config.ts            .env yükleme, PORT
+  economy.ts           battleRewards(): meydan ödülü hesabı
   engine.ts            createEngine(): motor seçiminin tek yeri
   http.ts              Express uçları (/health, /auth/guest, /me, /me/village, /champions/unlock)
   auth/token.ts        oturum token'ı: signToken, verifyToken (tek doğrulama noktası)
   db/client.ts         Prisma Client + pg adapter (createDb)
   db/newPlayer.ts      yeni oyuncu verisi: başlangıç altını, bedelsiz şampiyonlar, varsayılan köy
   db/players.ts        PlayerStore: misafir bul/oluştur, profil, köy, şampiyon kilidi açma
-  db/matches.ts        MatchStore: maç kaydı
+  db/matches.ts        MatchStore: maç kaydı ve ödül dağıtımı (tek transaction)
   db/seed.ts           geliştirme verisi (3 oyuncu)
   rooms/MatchRoom.ts   1v1 oda: createMatchRoom({ players, matches, balance }); onAuth, aşamalar, yerleşim, savaş, yeniden bağlanma
   rooms/BattleRunner.ts motoru tick tick sürer: komut kuyruğu, yayınlanacak olaylar

@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { ErrorCode, matchMaker, Room, ServerError, type Client } from '@colyseus/core';
+import { CloseCode, ErrorCode, matchMaker, Room, ServerError, type Client } from '@colyseus/core';
 import {
   ClientMessage,
   defaultPlacements,
@@ -10,17 +10,22 @@ import {
   type Balance,
   type BattleResult,
   type MatchPhase,
+  type MatchReport,
   type Placement,
   type PlayerSetup,
+  type Resources,
+  type ServerMessagePayloads,
   type SimFrame,
   type SquadSlot,
   type Team,
+  type TransitionResult,
 } from '@microwars/shared';
-import { validatePlacements, validateSquad } from '@microwars/sim';
+import { transition, validatePlacements, validateSquad } from '@microwars/sim';
 import { verifyToken } from '../auth/token.js';
 import { config } from '../config.js';
 import { MAX_SEED, type MatchStore } from '../db/matches.js';
 import type { PlayerStore } from '../db/players.js';
+import { battleRewards, NO_RESOURCES } from '../economy.js';
 import { createEngine } from '../engine.js';
 import { BattleRunner } from './BattleRunner.js';
 import { createInitialState, PlayerState, UnitState, type MatchState } from './MatchState.js';
@@ -44,12 +49,19 @@ interface PlayerAuth {
   squad: SquadSlot[];
 }
 
+/** Maçta bir kez yollanan mesajlar; kopuk oyuncu için dönene kadar saklanır. */
+type OneTimeMessage = {
+  [T in 'battleResult' | 'transition' | 'report']: { type: T; payload: ServerMessagePayloads[T] };
+}['battleResult' | 'transition' | 'report'];
+
 /** Oyuncunun istemcilere açılmayan verisi. */
 interface Combatant extends PlayerAuth {
   team: Team;
   placements: Placement[];
-  /** Kopukken biten savaşın sonucu; dönünce yollanır. */
-  missedResult?: BattleResult;
+  /** Kopukken kaçırdığı tek seferlik mesajlar, yollanma sırasıyla; dönünce yollanır. */
+  missed: OneTimeMessage[];
+  /** room.leave() ile çıktı: savaş bitmeden çıktıysa ödül almaz. */
+  left: boolean;
 }
 
 /** Boşta olan 6 haneli oda kodu; ilk hane 0 olmaz. */
@@ -85,7 +97,11 @@ export function createMatchRoom({
     battle: { runner: BattleRunner; seed: number } | undefined;
     /** Son olaylardan sonra yollanacak savaş sonucu. */
     pendingResult: BattleResult | undefined;
-    saving: Promise<void> | undefined;
+    /** Maç kaydı; takım sırasına göre gerçekten dağıtılan ödüllerle çözülür. */
+    saving: Promise<readonly [Resources, Resources]> | undefined;
+    battleResult: BattleResult | undefined;
+    /** Kazananın geçişten çıkan birlikleri: baskının kadrosu. */
+    transitionResult: TransitionResult | undefined;
 
     /** Oda açılmadan ve koltuk ayrılmadan önce çalışır; hem create hem joinById için. */
     static override async onAuth(_token: string, options: unknown): Promise<PlayerAuth> {
@@ -132,6 +148,9 @@ export function createMatchRoom({
       this.onMessage(ClientMessage.Ability, (client, message: unknown) =>
         this.handleAbility(client, message),
       );
+      this.onMessage(ClientMessage.RaidDecision, (client, message: unknown) =>
+        this.handleRaidDecision(client, message),
+      );
       this.onMessage('*', (client, type) =>
         this.sendError(client, 'unsupportedMessage', `Desteklenmeyen mesaj: ${String(type)}`),
       );
@@ -146,7 +165,13 @@ export function createMatchRoom({
         throw new ServerError(ErrorCode.APPLICATION_ERROR, 'Kendi odana ikinci kez katılamazsın');
       }
       const team = this.assignTeam(auth.playerId);
-      this.combatants.set(client.sessionId, { ...auth, team, placements: [] });
+      this.combatants.set(client.sessionId, {
+        ...auth,
+        team,
+        placements: [],
+        missed: [],
+        left: false,
+      });
 
       const player = new PlayerState();
       player.sessionId = client.sessionId;
@@ -172,20 +197,19 @@ export function createMatchRoom({
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = true;
       const combatant = this.combatants.get(client.sessionId);
-      if (combatant?.missedResult) {
-        client.send(ServerMessage.BattleResult, combatant.missedResult);
-        combatant.missedResult = undefined;
-      }
+      for (const { type, payload } of combatant?.missed.splice(0) ?? []) client.send(type, payload);
     }
 
     /** Oyuncu kendi isteğiyle çıktı veya yeniden bağlanma süresi doldu. */
-    override onLeave(client: Client): void {
+    override onLeave(client: Client, code?: number): void {
       if (this.state.phase === 'waiting') {
         this.state.players.delete(client.sessionId);
         this.combatants.delete(client.sessionId);
         return;
       }
       // Maç başladıysa oyuncu yerinde kalır ve maç sürer.
+      const combatant = this.combatants.get(client.sessionId);
+      if (combatant && code === CloseCode.CONSENTED) combatant.left = true;
       this.markDisconnected(client);
     }
 
@@ -206,14 +230,23 @@ export function createMatchRoom({
         this.broadcast(ServerMessage.BattleEvents, { events }, { afterNextPatch: true });
       }
       if (this.pendingResult) {
-        this.broadcast(ServerMessage.BattleResult, this.pendingResult, { afterNextPatch: true });
-        for (const [sessionId, combatant] of this.combatants) {
-          if (!this.state.players.get(sessionId)?.connected) {
-            combatant.missedResult = this.pendingResult;
-          }
+        this.broadcastOnce({ type: ServerMessage.BattleResult, payload: this.pendingResult });
+        if (this.transitionResult) {
+          this.broadcastOnce({ type: ServerMessage.Transition, payload: this.transitionResult });
         }
         this.pendingResult = undefined;
         this.battle = undefined;
+      }
+    }
+
+    /**
+     * Herkese yollar, kopuk oyuncunun dönüşüne saklar. client.send kullanılmaz: Colyseus onu aynı
+     * yamadaki broadcast'lerden önce iletir, sonuç son battleEvents'in önüne geçerdi.
+     */
+    broadcastOnce(message: OneTimeMessage): void {
+      this.broadcast(message.type, message.payload, { afterNextPatch: true });
+      for (const [sessionId, combatant] of this.combatants) {
+        if (!this.state.players.get(sessionId)?.connected) combatant.missed.push(message);
       }
     }
 
@@ -238,6 +271,8 @@ export function createMatchRoom({
       } else if (duration !== null) {
         this.phaseTimer = this.clock.setTimeout(() => this.advancePhase(), duration);
       }
+      if (phase === 'raid') this.startRaid();
+      if (phase === 'result') void this.sendReports();
     }
 
     advancePhase(): void {
@@ -257,6 +292,12 @@ export function createMatchRoom({
       this.battle = { runner, seed };
       this.finishIfAbandoned();
     }
+
+    /**
+     * RaidEngine gelince burada RaidInput (transitionResult + savunmacının köyü) kurulup
+     * raidStart yollanacak. Şimdilik baskın aşaması yalnızca süreyle ilerler.
+     */
+    startRaid(): void {}
 
     byTeam(): [Combatant, Combatant] {
       const [first, second] = [...this.combatants.values()];
@@ -328,13 +369,43 @@ export function createMatchRoom({
     finishBattle(result: BattleResult, seed: number): void {
       this.state.winner = result.winner;
       this.pendingResult = result;
+      this.battleResult = result;
+      this.transitionResult = transition(result, balance);
       const [team0, team1] = this.byTeam();
+      const rewards = battleRewards(result.winner, [team0.left, team1.left], balance);
       this.saving = matches
-        .saveMatch({ seed, playerIds: [team0.playerId, team1.playerId], result })
-        .catch((error: unknown) => {
-          console.error(`Maç kaydedilemedi (oda ${this.roomId}):`, error);
-        });
+        .saveMatch({ seed, playerIds: [team0.playerId, team1.playerId], result, rewards })
+        .then(
+          () => rewards,
+          (error: unknown) => {
+            console.error(`Maç kaydedilemedi (oda ${this.roomId}):`, error);
+            return [NO_RESOURCES, NO_RESOURCES] as const;
+          },
+        );
       this.advancePhase();
+    }
+
+    /** Herkese kendi raporunu yollar. Kaydı bekler: rapor yalnızca gerçekten verilen ödülü gösterir. */
+    async sendReports(): Promise<void> {
+      const battle = this.battleResult;
+      const earned = await this.saving;
+      if (!battle || !earned) return;
+      for (const [sessionId, combatant] of this.combatants) {
+        const report: MatchReport = {
+          winner: battle.winner,
+          battle,
+          raid: null,
+          earned: earned[combatant.team],
+          defenderLoss: NO_RESOURCES,
+          conquestBonus: null,
+        };
+        const client = this.clients.find((c) => c.sessionId === sessionId);
+        if (client && this.state.players.get(sessionId)?.connected) {
+          client.send(ServerMessage.Report, report, { afterNextPatch: true });
+        } else {
+          combatant.missed.push({ type: ServerMessage.Report, payload: report });
+        }
+      }
     }
 
     /** Yerleşim bitince herkese rakibinin tam dizilimini yollar (yerleşmeyenler varsayılan sırada). */
@@ -389,6 +460,27 @@ export function createMatchRoom({
         return;
       }
       this.battle.runner.queueAbility(combatant.team, { abilityId, x, y });
+    }
+
+    /**
+     * Kazananın baskın kararı: true baskını hemen başlatır, false doğrudan sonuca geçer.
+     * Karar gelmezse geçiş süresi dolunca baskın başlar.
+     */
+    handleRaidDecision(client: Client, message: unknown): void {
+      if (this.state.phase !== 'transition') {
+        this.sendError(client, 'wrongPhase', 'Baskın kararı yalnızca geçişte verilebilir');
+        return;
+      }
+      if (this.combatants.get(client.sessionId)?.team !== this.state.winner) {
+        this.sendError(client, 'notWinner', 'Baskın kararını yalnızca kazanan verir');
+        return;
+      }
+      const raid = (message as { raid?: unknown } | null | undefined)?.raid;
+      if (typeof raid !== 'boolean') {
+        this.sendError(client, 'invalidRaidDecision', 'Geçersiz baskın kararı');
+        return;
+      }
+      this.enterPhase(raid ? 'raid' : 'result');
     }
 
     /** Yerleşim yapabilecek oyuncu; aşama uygun değilse veya hazır dediyse hata yollar. */
