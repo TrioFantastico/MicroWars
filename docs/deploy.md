@@ -22,14 +22,15 @@ Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `a
 
 ## Değişkenler
 
-| Değişken                 | Zorunlu | Değer                                                                           |
-| ------------------------ | ------- | ------------------------------------------------------------------------------- |
-| `DATABASE_URL`           | evet    | `${{Postgres.DATABASE_URL}}`                                                    |
-| `SESSION_SECRET`         | evet    | `openssl rand -hex 32` çıktısı. Değişirse açık oturumlar düşer.                 |
-| `CLIENT_ORIGIN`          | evet    | İstemci adresi, yol olmadan: `https://oyun.example.com`. Birden çoksa virgülle. |
-| `ENFORCE_CHAMPION_LOCKS` | hayır   | `true`: kilitli şampiyonlu kadro reddedilir. Varsayılan kapalı.                 |
-| `PORT`                   | —       | Railway verir, elle girme.                                                      |
-| `NODE_ENV`               | —       | Dockerfile `production` yapar, elle girme.                                      |
+| Değişken                   | Zorunlu | Değer                                                                           |
+| -------------------------- | ------- | ------------------------------------------------------------------------------- |
+| `DATABASE_URL`             | evet    | `${{Postgres.DATABASE_URL}}`                                                    |
+| `SESSION_SECRET`           | evet    | `openssl rand -hex 32` çıktısı. Değişirse açık oturumlar düşer.                 |
+| `CLIENT_ORIGIN`            | evet    | İstemci adresi, yol olmadan: `https://oyun.example.com`. Birden çoksa virgülle. |
+| `ENFORCE_CHAMPION_LOCKS`   | hayır   | `true`: kilitli şampiyonlu kadro reddedilir. Varsayılan kapalı.                 |
+| `RATE_LIMIT_GUEST_PER_MIN` | hayır   | IP başına dakikada yeni misafir hesabı sınırı. Varsayılan 30.                   |
+| `PORT`                     | —       | Railway verir, elle girme.                                                      |
+| `NODE_ENV`                 | —       | Dockerfile `production` yapar, elle girme.                                      |
 
 - Android (Capacitor) uygulamasının adresi varsayılan ayarla `https://localhost`'tur: APK yayınlanınca `CLIENT_ORIGIN`'e eklenmeli.
 - Şu anki `CLIENT_ORIGIN`: `http://localhost:5173,https://microwarsclient-production.up.railway.app`. Yerel geliştirme de yayındaki sunucuya bağlanabilsin diye `localhost` kalır.

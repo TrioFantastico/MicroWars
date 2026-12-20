@@ -29,7 +29,7 @@
 - İstemci yayını: https://microwarsclient-production.up.railway.app, `deploy/client.Dockerfile` + Caddy; ayarlar `docs/deploy.md` "İstemci" bölümünde.
 - Ortam denetimi (`src/env.ts`, `src/checkEnv.ts`): production'da `DATABASE_URL`, `SESSION_SECRET` (örnek değer de olmaz) ve `CLIENT_ORIGIN` yoksa hepsini listeleyip durur.
 - Adres kısıtı (`src/cors.ts`): production'da yalnız `CLIENT_ORIGIN`.
-- İstek sınırları (`src/rateLimit.ts`): IP başına dakikada 5 yeni misafir hesabı, 20 `POST /me/village/upgrade`, 20 `POST /champions/unlock`, 30 `PUT /me/village`. Aşılınca 429 `rateLimited` + `Retry-After`. Var olan cihazın girişi sayılmaz: istemci her oda ve köy açılışında `/auth/guest` çağırır. Sayaçlar bellekte, yeniden başlatınca sıfırlanır.
+- İstek sınırları (`src/rateLimit.ts`): IP başına dakikada 30 yeni misafir hesabı (`RATE_LIMIT_GUEST_PER_MIN` ile ayarlanır; sunumda herkes aynı Wi-Fi'da), 20 `POST /me/village/upgrade`, 20 `POST /champions/unlock`, 30 `PUT /me/village`. Aşılınca 429 `rateLimited` + `Retry-After`. Var olan cihazın girişi sayılmaz: istemci her oda ve köy açılışında `/auth/guest` çağırır. Sayaçlar bellekte, yeniden başlatınca sıfırlanır.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
