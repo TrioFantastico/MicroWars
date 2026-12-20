@@ -3,8 +3,11 @@ import {
   FILE_LEVEL,
   fileForSound,
   isAudioResponse,
+  gainForRms,
+  ONE_SHOT_FILES,
+  type OneShotFile,
   leadingSilenceS,
-  levelGain,
+  soundRms,
   pickVariant,
   SOUND_FILE_NAMES,
   variantUrls,
@@ -71,7 +74,18 @@ export function panAt(x: number, width: number): number {
 /** Ses testi için: dosya mı, sentez mi (yükleniyor: istek sürüyor). */
 export type FileStatus = 'loading' | 'file' | 'synth';
 
+/** Ses testi: çözülmüş bir çeşidin numarası (1: <ad>, 2: <ad>_2 …) ve eşitleme bilgisi. */
+export interface VariantInfo {
+  variant: number;
+  /** Sesli kısmın ham RMS'i (dBFS) ve uygulanan toplam kazanç. */
+  rmsDb: number;
+  gain: number;
+  durationMs: number;
+}
+
 interface DecodedFile {
+  variant: number;
+  rmsDb: number;
   buffer: AudioBuffer;
   /** Baştaki sessizlik atlanır (s). */
   offsetS: number;
@@ -112,7 +126,8 @@ export class SoundManager {
   }));
   private readonly listeners = new Set<(muted: boolean) => void>();
   /** İndirilen (henüz çözülmemiş) dosyalar; null: istek sürüyor. */
-  private raw: Map<SoundFileName, ArrayBuffer[]> | null = null;
+  private raw: Map<SoundFileName, RawFile[]> | null = null;
+  private fetched: Promise<void> = Promise.resolve();
   private readonly files = new Map<SoundFileName, DecodedFile[]>();
   private readonly loops = new Map<string, LoopVoice>();
   private decoding = false;
@@ -123,7 +138,42 @@ export class SoundManager {
     if (typeof window === 'undefined') return;
     for (const type of UNLOCK_EVENTS)
       window.addEventListener(type, this.unlockHandler, { capture: true });
-    void this.fetchFiles();
+    this.fetched = this.fetchFiles();
+  }
+
+  /** Dosya istekleri bitince (ses testi listeyi buna göre kurar). */
+  whenFilesFetched(): Promise<void> {
+    return this.fetched;
+  }
+
+  /** İndirilen çeşit numaraları (1: <ad>, 2: <ad>_2 …); çözülmeden de belli. */
+  fetchedVariants(name: SoundFileName): number[] {
+    return (this.raw?.get(name) ?? []).map((r) => r.variant);
+  }
+
+  /** Çözülmüş çeşitler (ses testi); ilk dokunuştan önce boş. */
+  variants(name: SoundFileName): VariantInfo[] {
+    return (this.files.get(name) ?? []).map((f) => ({
+      variant: f.variant,
+      rmsDb: f.rmsDb,
+      gain: f.gain,
+      durationMs: (f.buffer.duration - f.offsetS) * 1000,
+    }));
+  }
+
+  /** Ses testi: belirli bir çeşidi çalar (sınırlayıcıdan geçmez). Yoksa false. */
+  playVariant(name: OneShotFile, variant: number, options: PlayOptions = {}): boolean {
+    const file = this.files.get(name)?.find((f) => f.variant === variant);
+    const ctx = this.ctx;
+    const buses = this.buses;
+    if (!file || this.muted || !ctx || !buses || ctx.state !== 'running') return false;
+    try {
+      this.playFile(ctx, buses, RECIPES[ONE_SHOT_FILES[name]], file, options);
+      return true;
+    } catch (error) {
+      console.warn('ses dosyası çalınamadı', error);
+      return false;
+    }
   }
 
   /** Ses testi: adın dosyası var mı (indirildiyse 'file'). */
@@ -303,7 +353,7 @@ export class SoundManager {
 
   /** Tüm adların çeşitlerini indirir; olmayan dosya (404 ya da HTML) yok sayılır. */
   private async fetchFiles(): Promise<void> {
-    const found = new Map<SoundFileName, ArrayBuffer[]>();
+    const found = new Map<SoundFileName, RawFile[]>();
     if (typeof fetch !== 'function') {
       this.raw = found;
       return;
@@ -312,7 +362,7 @@ export class SoundManager {
     await Promise.all(
       SOUND_FILE_NAMES.map(async (name) => {
         const buffers = await Promise.all(variantUrls(name, base).map(fetchAudio));
-        const ok = buffers.filter((b): b is ArrayBuffer => b !== null);
+        const ok = buffers.flatMap((data, i) => (data ? [{ variant: i + 1, data }] : []));
         if (ok.length) found.set(name, ok);
       }),
     );
@@ -328,17 +378,19 @@ export class SoundManager {
     await Promise.all(
       [...raw].map(async ([name, buffers]) => {
         const decoded: DecodedFile[] = [];
-        for (const data of buffers) {
+        for (const { variant, data } of buffers) {
           try {
             const buffer = await ctx.decodeAudioData(data);
             const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
               buffer.getChannelData(i),
             );
             const offsetS = leadingSilenceS(channels, buffer.sampleRate);
-            const gain = levelGain(channels, buffer.sampleRate, offsetS) * (FILE_LEVEL[name] ?? 1);
-            decoded.push({ buffer, offsetS, gain });
+            const rms = soundRms(channels, buffer.sampleRate, offsetS);
+            const gain = gainForRms(rms) * (FILE_LEVEL[name] ?? 1);
+            const rmsDb = rms > 0 ? 20 * Math.log10(rms) : -Infinity;
+            decoded.push({ variant, rmsDb, buffer, offsetS, gain });
           } catch (error) {
-            console.warn(`ses dosyası çözülemedi: ${name}`, error);
+            console.warn(`ses dosyası çözülemedi: ${name} (${variant})`, error);
           }
         }
         if (decoded.length) this.files.set(name, decoded);
@@ -635,6 +687,11 @@ export class SoundManager {
     }
     source.stop(end + ATTACK_S);
   }
+}
+
+interface RawFile {
+  variant: number;
+  data: ArrayBuffer;
 }
 
 const clampPan = (pan: number): number => Math.max(-1, Math.min(1, pan));

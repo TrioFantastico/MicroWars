@@ -212,6 +212,35 @@ describe('SoundManager (sahte WebAudio)', () => {
     expect(m.setLoop('run', 'goblin_run', 0.5)).toBe(false);
   });
 
+  it('çeşitler numarasıyla tutulur (eksik _2 numarayı kaydırmaz), ayrı ayrı çalınır', async () => {
+    const present = ['dev_step.mp3', 'dev_step_3.mp3'];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve({
+          ok: true,
+          headers: {
+            get: () => (present.some((p) => url.endsWith(`/${p}`)) ? 'audio/mpeg' : 'text/html'),
+          },
+          arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
+        }),
+      ),
+    );
+    const m = await unlocked();
+    await m.whenFilesFetched();
+    expect(m.fetchedVariants('dev_step')).toEqual([1, 3]);
+    await vi.waitFor(() => expect(m.variants('dev_step')).toHaveLength(2));
+    const [first, third] = m.variants('dev_step');
+    expect(third!.variant).toBe(3);
+    // Sahte dosyanın sesli kısmı 0.3 sabit: RMS ≈ -10.5 dBFS, iki çeşit aynı düzeye eşitlenir.
+    expect(first!.rmsDb).toBeCloseTo(20 * Math.log10(0.3), 0);
+    expect(third!.gain).toBeCloseTo(first!.gain);
+    sources = [];
+    expect(m.playVariant('dev_step', 3)).toBe(true);
+    expect(m.playVariant('dev_step', 2)).toBe(false);
+    expect(sources).toHaveLength(1);
+  });
+
   it('WebAudio yoksa sessizce devam eder', async () => {
     vi.stubGlobal('window', {
       addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
