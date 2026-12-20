@@ -144,6 +144,7 @@ export const BalanceSchema = z
   .strictObject({
     version: z.number().int().positive(),
     timings: z.strictObject({
+      squadSeconds: positive,
       introSeconds: positive,
       placementSeconds: positive,
       battleMaxSeconds: positive,
