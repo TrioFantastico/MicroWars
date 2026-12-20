@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   balance,
@@ -11,6 +12,7 @@ import {
   type BattleResult,
   type MatchReport,
   type MatchStateShape,
+  type RaidInput,
   type Resources,
   type ServerMessagePayloads,
   type Team,
@@ -55,7 +57,18 @@ async function guest(team: Team) {
   return { team, token, before };
 }
 
-function play(room: Room<unknown, MatchStateShape>, team: Team) {
+/** Sayfa yenileme: bağlantı izinsiz kapanır, yeni istemci saklı token ile aynı koltuğa döner. */
+async function refresh(room: Room<unknown, MatchStateShape>) {
+  const token = room.reconnectionToken;
+  room.removeAllListeners();
+  room.reconnection.enabled = false;
+  await room.leave(false);
+  const back = await new Client(server).reconnect<MatchStateShape>(token);
+  rooms.splice(rooms.indexOf(room), 1, back);
+  return back;
+}
+
+function play(first: Room<unknown, MatchStateShape>, team: Team) {
   const placements = defaultPlacements(
     {
       squad: squad.map((championId) => ({ championId })),
@@ -70,44 +83,56 @@ function play(room: Room<unknown, MatchStateShape>, team: Team) {
     let ready = false;
     let winner: Team | undefined;
     let submitted = false;
+    let firstRaid: RaidInput | undefined;
     const fail = (message: string) => reject(new Error(`Takım ${team} ${message}`));
-    room.onError((code, message) => fail(`${code} ${message}`));
-    room.onLeave((code) => fail(`oda kapandı ${code}`));
-    room.onDrop((code) => fail(`bağlantı kesildi ${code}`));
-    room.onMessage(ServerMessage.Error, ({ code, message }: ServerMessagePayloads['error']) =>
-      fail(`${code} ${message}`),
-    );
-    room.onMessage(ServerMessage.BattleEvents, () => {});
-    room.onMessage(ServerMessage.Transition, () => {});
-    room.onMessage(ServerMessage.OpponentPlacements, () =>
-      console.log(`Takım ${team} rakip yerleşimini aldı, savaş başladı`),
-    );
-    room.onStateChange((state) => {
-      if (ready || state.phase !== 'placement') return;
-      ready = true;
-      room.send(ClientMessage.Place, { placements });
-      room.send(ClientMessage.Ready, {});
-      console.log(`Takım ${team} yerleşim ve hazır gönderdi`);
-    });
-    room.onMessage(ServerMessage.BattleResult, (result: BattleResult) => {
-      winner = result.winner;
-      if (winner !== team) return;
-      console.log(`Savaşı takım ${team} kazandı`);
-      room.send(ClientMessage.RaidDecision, { raid: true });
-      console.log('Kazanan baskını kabul etti');
-    });
-    room.onMessage(ServerMessage.RaidStart, () => {
-      if (winner !== team || submitted) return fail('beklenmeyen raidStart');
-      room.send(ClientMessage.RaidSubmit, { commands: [] });
-      submitted = true;
-      console.log('Baskın başladı, komutsuz raidSubmit gönderildi');
-    });
-    room.onMessage(ServerMessage.Report, (report: MatchReport) => {
-      if (!ready || report.winner !== winner || !report.raid || (team === winner && !submitted))
-        return fail('eksik veya tutarsız maç raporu');
-      console.log(`Takım ${team} baskın raporunu aldı`);
-      resolve(report);
-    });
+    const listen = (room: Room<unknown, MatchStateShape>) => {
+      room.onError((code, message) => fail(`${code} ${message}`));
+      room.onLeave((code) => fail(`oda kapandı ${code}`));
+      room.onDrop((code) => fail(`bağlantı kesildi ${code}`));
+      room.onMessage(ServerMessage.Error, ({ code, message }: ServerMessagePayloads['error']) =>
+        fail(`${code} ${message}`),
+      );
+      room.onMessage(ServerMessage.BattleEvents, () => {});
+      room.onMessage(ServerMessage.Transition, () => {});
+      room.onMessage(ServerMessage.OpponentPlacements, () =>
+        console.log(`Takım ${team} rakip yerleşimini aldı, savaş başladı`),
+      );
+      room.onStateChange((state) => {
+        if (ready || state.phase !== 'placement') return;
+        ready = true;
+        room.send(ClientMessage.Place, { placements });
+        room.send(ClientMessage.Ready, {});
+        console.log(`Takım ${team} yerleşim ve hazır gönderdi`);
+      });
+      room.onMessage(ServerMessage.BattleResult, (result: BattleResult) => {
+        winner = result.winner;
+        if (winner !== team) return;
+        console.log(`Savaşı takım ${team} kazandı`);
+        room.send(ClientMessage.RaidDecision, { raid: true });
+        console.log('Kazanan baskını kabul etti');
+      });
+      room.onMessage(ServerMessage.RaidStart, (input: RaidInput) => {
+        if (winner !== team || submitted) return fail('beklenmeyen raidStart');
+        if (!firstRaid) {
+          firstRaid = input;
+          console.log('Baskın başladı, saldıran sayfayı yeniliyor');
+          refresh(room).then(listen, (error: unknown) => fail(`dönemedi: ${String(error)}`));
+          return;
+        }
+        if (room.state?.phase !== 'raid') return fail('dönüşte raidStart durumdan önce geldi');
+        if (!isDeepStrictEqual(input, firstRaid)) return fail('dönüşte farklı raidStart geldi');
+        room.send(ClientMessage.RaidSubmit, { commands: [] });
+        submitted = true;
+        console.log('Yenileyen saldıran aynı raidStart ile döndü, komutsuz raidSubmit gönderdi');
+      });
+      room.onMessage(ServerMessage.Report, (report: MatchReport) => {
+        if (!ready || report.winner !== winner || !report.raid || (team === winner && !submitted))
+          return fail('eksik veya tutarsız maç raporu');
+        console.log(`Takım ${team} baskın raporunu aldı`);
+        resolve(report);
+      });
+    };
+    listen(first);
   });
 }
 
