@@ -62,8 +62,13 @@ const SEED_RANGE = 0x7fffffff;
 
 /** Alt şerit: solda kendi, sağda rakip slotları (px). */
 const SLOT = { width: 104, height: 64, gap: 8, margin: 24, y: 664 } as const;
-const HP_BAR = { y: 608, height: 14 } as const;
-const SIDE_LABEL_Y = 588;
+/**
+ * Üst şerit can barları: solda kendi, sağda rakip, ortada sayaç. Rakip barı sağ üstteki ses
+ * butonuna değmesin diye sağdan rightMargin kadar içeride biter. Kendi barı soldan, rakibinki
+ * sağdan dolar (boşalırken kenara çekilir).
+ */
+const TOP_HP = { y: 40, height: 16, width: 440, margin: 24, rightMargin: 80, labelY: 15 } as const;
+const TIMER_FONT = '44px';
 const SLOT_NAME_DY = -14;
 const SLOT_COUNT_DY = 12;
 
@@ -90,7 +95,7 @@ const otherTeam = (team: Team): Team => (team === 0 ? 1 : 0);
  * değerleyerek çizer. Kural hesaplamaz; savaşı kaynağın onEnd'i bitirir.
  */
 export class BattleScene extends PhaseScene {
-  protected readonly heading = 'Meydan Savaşı';
+  protected readonly heading = '';
   /** Kazanınca Geçiş; kaybedince antrenmanda Sonuç, online'da "Rakip karar veriyor". */
   protected get next(): SceneKey {
     const session = getSession();
@@ -212,11 +217,17 @@ export class BattleScene extends PhaseScene {
     this.timerText = this.add
       .text(x, y, String(this.durationSeconds()), {
         fontFamily: FONT_FAMILY,
-        fontSize: FontSize.heading,
+        fontSize: TIMER_FONT,
+        fontStyle: 'bold',
         color: TextColors.primary,
       })
       .setOrigin(0.5);
     return this.timerText;
+  }
+
+  /** Sayaç üst şeridin ortasında, iki can barının arasında. */
+  protected override timerX(): number {
+    return this.scale.width / 2;
   }
 
   /** İleri yok: solda kendi, sağda rakibin slotları; kalan asker ve can oranı. */
@@ -487,18 +498,25 @@ export class BattleScene extends PhaseScene {
       ]);
       return count;
     });
-    const hpFill = this.add
-      .rectangle(left, HP_BAR.y, total, HP_BAR.height, color)
-      .setOrigin(0, 0.5);
+    return { counts, startHp: squadStartHp(squad, balance.champions), hpFill: this.topHpBar(side) };
+  }
+
+  /** Üst şeritte takımın can barı (değer: slot oranlarının ortalaması, teamSummary). */
+  private topHpBar(side: Side): Phaser.GameObjects.Rectangle {
+    const own = side === 'own';
+    const x = own ? TOP_HP.margin : this.scale.width - TOP_HP.rightMargin;
+    const originX = own ? 0 : 1;
+    const fill = this.add
+      .rectangle(x, TOP_HP.y, TOP_HP.width, TOP_HP.height, SIDE_COLORS[side].unit)
+      .setOrigin(originX, 0.5);
     this.ui.add([
-      this.add.rectangle(left, HP_BAR.y, total, HP_BAR.height, Colors.hpBack).setOrigin(0, 0.5),
-      hpFill,
-      this.addText(left, SIDE_LABEL_Y, side === 'own' ? 'Sen' : 'Rakip', FontSize.tiny).setOrigin(
-        0,
-        0.5,
-      ),
+      this.add
+        .rectangle(x, TOP_HP.y, TOP_HP.width, TOP_HP.height, Colors.hpBack)
+        .setOrigin(originX, 0.5),
+      fill,
+      this.addText(x, TOP_HP.labelY, own ? 'Sen' : 'Rakip', FontSize.tiny).setOrigin(originX, 0.5),
     ]);
-    return { counts, startHp: squadStartHp(squad, balance.champions), hpFill };
+    return fill;
   }
 
   /** Takımın rakip tarafa doğru ekran yönü (ileri atılma için). */
