@@ -53,6 +53,7 @@ export class LobbyScene extends Phaser.Scene {
   private async connect(): Promise<void> {
     try {
       const match = await connectMatch(this.game);
+      if (match === null) return;
       // Bağlanırken Vazgeç'e basıldı: oda açıldıysa çık.
       if (this.cancelled) {
         match.leave();

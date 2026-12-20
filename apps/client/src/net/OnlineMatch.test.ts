@@ -1,10 +1,25 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Phaser from 'phaser';
 import type { Room } from '@colyseus/sdk';
 import { ServerMessage } from '@microwars/shared';
 import { getSession, resetSession, SceneKey } from '../flow/session';
-import { OnlineMatch } from './OnlineMatch';
+import { connectMatch, currentMatch, leaveMatch, NetError, OnlineMatch } from './OnlineMatch';
 import { RAID_RESUME_MIN_MS } from './raidSubmit';
+
+const { guestLogin, joinOrCreate, create } = vi.hoisted(() => ({
+  guestLogin: vi.fn(),
+  joinOrCreate: vi.fn(),
+  create: vi.fn(),
+}));
+vi.mock('./device', () => ({ getDeviceId: () => 'device' }));
+vi.mock('./auth', () => ({ guestLogin }));
+vi.mock('@colyseus/sdk', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@colyseus/sdk')>()),
+  Client: class {
+    joinOrCreate = joinOrCreate;
+    create = create;
+  },
+}));
 
 /** Phaser SceneManager gibi: start/stop kuyruğa girer, sıradaki karede (step) işlenir. */
 class FakeScenes {
@@ -85,6 +100,83 @@ function open(scene: string, resumed = false) {
   );
   return { scenes, room, match };
 }
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe('connectMatch', () => {
+  const game = { scene: new FakeScenes([SceneKey.Lobby]) } as unknown as Phaser.Game;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    resetSession({ kind: 'quick' });
+    guestLogin.mockResolvedValue({ token: 'token' });
+  });
+  afterEach(() => leaveMatch());
+
+  it.each([true, false])('geç gelen hızlı odayı bırakır (Vazgeç: %s)', async (cancel) => {
+    const pending = deferred<FakeRoom>();
+    joinOrCreate.mockReturnValueOnce(pending.promise);
+    const first = connectMatch(game);
+    await Promise.resolve();
+    expect(joinOrCreate).toHaveBeenCalledOnce();
+
+    if (cancel) {
+      leaveMatch();
+      resetSession({ kind: 'create' });
+      create.mockResolvedValueOnce(new FakeRoom());
+    } else {
+      joinOrCreate.mockResolvedValueOnce(new FakeRoom());
+    }
+    const latest = await connectMatch(game);
+    expect(latest).toBeInstanceOf(OnlineMatch);
+    const lateRoom = new FakeRoom();
+    pending.resolve(lateRoom);
+    expect(await first).toBeNull();
+    expect(lateRoom.leaves).toBe(1);
+    expect(currentMatch()).toBe(latest);
+  });
+
+  it('giriş sırasında ikinci çağrı gelirse yalnız sonuncusu oda arar', async () => {
+    joinOrCreate.mockResolvedValueOnce(new FakeRoom());
+    const first = connectMatch(game);
+    const second = connectMatch(game);
+    expect(await first).toBeNull();
+    expect(await second).toBeInstanceOf(OnlineMatch);
+    expect(joinOrCreate).toHaveBeenCalledOnce();
+  });
+
+  it.each(['login', 'join'])('iptalden sonraki hatayı sessizce yok sayar (%s)', async (step) => {
+    const pending = deferred<never>();
+    const request = step === 'login' ? guestLogin : joinOrCreate;
+    request.mockReturnValueOnce(pending.promise);
+    const match = connectMatch(game);
+    await Promise.resolve();
+    expect(request).toHaveBeenCalledOnce();
+    leaveMatch();
+    pending.reject(new Error('offline'));
+    expect(await match).toBeNull();
+  });
+
+  it('bağlandığı maçı etkinleştirir', async () => {
+    joinOrCreate.mockResolvedValueOnce(new FakeRoom());
+    const match = await connectMatch(game);
+    expect(match).toBeInstanceOf(OnlineMatch);
+    expect(currentMatch()).toBe(match);
+  });
+
+  it('güncel denemenin oda hatasını NetError olarak iletir', async () => {
+    joinOrCreate.mockRejectedValueOnce(new Error('offline'));
+    await expect(connectMatch(game)).rejects.toBeInstanceOf(NetError);
+  });
+});
 
 describe('OnlineMatch sahne geçişi', () => {
   beforeEach(() => resetSession({ kind: 'create' }));
