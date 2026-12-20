@@ -1,0 +1,8 @@
+# PORT'u barındırma ortamı verir.
+:{$PORT:80} {
+	root * /srv
+	encode zstd gzip
+	# Görsellerin adında içerik özeti yok: tarayıcı her açılışta değişiklik sorar.
+	header Cache-Control no-cache
+	file_server
+}
