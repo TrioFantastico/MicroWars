@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import type { Team, Vec2 } from '@microwars/shared';
+import { arenaTerrainPlan } from '../terrain/plan';
+import { drawTerrain } from '../terrain/TerrainLayer';
 import { SIDE_COLORS } from '../ui/side';
 import { Colors, mixColor } from '../ui/theme';
 import { depthFromScreenY, DepthLayer } from './depth';
@@ -13,10 +15,12 @@ const NEUTRAL_TINT = 0.6;
 const ENEMY_DARKEN = 0.35;
 const TILE_LINE_ALPHA = 0.25;
 
+const TERRAIN_KEY = 'terrain:arena-ground';
+
 /**
- * * İzometrik arena zemini: karo ızgara, kendi yarı her zaman yeşil vurgulu,
- * * rakip yarı kırmızı tonda (bakış açısına göre), ortada tarafsız bant. Tanıtım, Yerleşim ve Savaş ortak kullanır.
- * Geçici şekiller; sprite yok.
+ * İzometrik arena zemini (Tanıtım, Yerleşim ve Savaş ortak): doğal zemin, kendi yarı çim,
+ * rakip yarı kuru ot, ortada toprak bant (bakış açısına göre); sınırlar düzensiz, süslerle örtülü.
+ * Sahne açılışında bir kez tek dokuya çizilir. Dokular yoksa eski karo zemin.
  */
 export class ArenaView extends Phaser.GameObjects.Container {
   private readonly ground: Phaser.GameObjects.Graphics;
@@ -27,13 +31,22 @@ export class ArenaView extends Phaser.GameObjects.Container {
     scene: Phaser.Scene,
     readonly arena: ArenaZones,
     readonly team: Team,
+    arenaId: string,
   ) {
     super(scene, 0, 0);
     this.iso = isoForArena(arena);
     this.ground = scene.add.graphics();
-    this.add(this.ground);
+    const terrain = drawTerrain(
+      scene,
+      TERRAIN_KEY,
+      arenaTerrainPlan(arena, team, arenaId),
+      (p) => this.toScreen(p),
+      this.iso,
+    );
+    this.add(terrain ?? this.ground);
+    if (terrain) this.ground.destroy();
+    else this.draw();
     this.setDepth(depthFromScreenY(0, DepthLayer.ground));
-    this.draw();
     scene.add.existing(this);
   }
 

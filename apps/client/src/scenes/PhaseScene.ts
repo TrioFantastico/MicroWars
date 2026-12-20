@@ -44,7 +44,7 @@ export abstract class PhaseScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const session = getSession();
 
-    this.arenaView = new ArenaView(this, currentArena(), session.team);
+    this.arenaView = new ArenaView(this, currentArena(), session.team, session.arenaId);
 
     this.ui = this.add.container(0, 0);
     // Şeritler önce eklenir: container çocukları ekleme sırasıyla çizilir, yazılar üstte kalır.

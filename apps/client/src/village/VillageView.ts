@@ -2,14 +2,19 @@ import Phaser from 'phaser';
 import type { FrameStructure, VillageLayout, Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import type { IsoConfig } from '../iso/projection';
+import { villageTerrainPlan } from '../terrain/plan';
+import { drawTerrain } from '../terrain/TerrainLayer';
 import { Colors, mixColor } from '../ui/theme';
 import { screenToVillage, villageIso, villageToScreen } from './projection';
-import { StructureView } from './StructureView';
+import { structureSizeOf, StructureView } from './StructureView';
 
 /** Görsel oranlar (oyun değeri değil). */
 const LANE_TINT = 0.35;
 const LANE_HIGHLIGHT_ALPHA = 0.35;
 const TILE_LINE_ALPHA = 0.25;
+const TERRAIN_KEY = 'terrain:village-ground';
+/** Köy süslerinin tohum anahtarı (köyün kimliği yok; herkeste aynı). */
+const TERRAIN_SEED_KEY = 'village';
 
 /** Giriş şeridi (köy x aralığı), balance.village.entryLane. */
 export interface EntryLane {
@@ -18,8 +23,8 @@ export interface EntryLane {
 }
 
 /**
- * Döndürülmüş izometrik köy (Baskın ve Köy ekranı ortak): karo zemin, vurgulu giriş şeridi
- * (sol altta), yapılar. Zemin tek kapsayıcıda; yapılar sahnede ayrı nesneler, birimlerle
+ * Döndürülmüş izometrik köy (Baskın ve Köy ekranı ortak): doğal zemin (çim, giriş şeridi toprak;
+ * dokular yoksa karo zemin), sürüklerken parlayan giriş şeridi (sol altta), yapılar. Zemin tek kapsayıcıda; yapılar sahnede ayrı nesneler, birimlerle
  * ekranY'ye göre birlikte sıralansın diye.
  */
 export class VillageView {
@@ -34,12 +39,31 @@ export class VillageView {
     readonly lane: EntryLane,
   ) {
     this.iso = villageIso(village);
-    const tiles = scene.add.graphics();
+    const terrain = drawTerrain(
+      scene,
+      TERRAIN_KEY,
+      villageTerrainPlan(
+        {
+          width: village.width,
+          height: village.height,
+          lane,
+          footprints: village.structures.map((s) => ({
+            x: s.x,
+            y: s.y,
+            ...structureSizeOf(s.type),
+          })),
+        },
+        TERRAIN_SEED_KEY,
+      ),
+      (p) => this.toScreen(p),
+      this.iso,
+    );
+    const tiles = terrain ?? scene.add.graphics();
     this.laneHighlight = scene.add.graphics().setVisible(false);
     this.ground = scene.add
       .container(0, 0, [tiles, this.laneHighlight])
       .setDepth(depthFromScreenY(0, DepthLayer.ground));
-    this.drawTiles(tiles);
+    if (!terrain) this.drawTiles(tiles as Phaser.GameObjects.Graphics);
     this.drawLane(this.laneHighlight, Colors.entryLane, LANE_HIGHLIGHT_ALPHA);
     for (const s of village.structures) {
       this.structures.set(s.id, new StructureView(scene, s.id, s.type, s, village, this.iso));
