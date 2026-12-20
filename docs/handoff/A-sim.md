@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — geçiş (`transition`); dikey arena 24x40 onaylandı ve merge edildi (PR #24)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — köy doğrulama (`validateVillage`, PR açık, ekip onayı bekleniyor)
 
 ## Bitenler
 
@@ -20,6 +20,7 @@
 - Not: C (Burak) #8 ile `src/validate.ts` ekledi (`validateSquad`, `validatePlacements`; istemci girdisinin kural denetimi, sunucu kullanır). Sim motoru bunlara bağlı değil.
 - Şampiyon kilidi (`feat/balance-kilit-acma`, shared): `champions.<id>.unlockCost` (barbar/okçu/goblin 0, dev 1500, büyücü 3000), `economy.startingGold` 1500; `upgrades.champion` kaldırıldı, `upgradeCost` yalnız `'defense'` izini alır. Sim etkilenmez (`applyLevel` aynen).
 - Geçiş `transition: TransitionFn` (`src/transition.ts`, testler `src/transition.test.ts`): yalnız kazananın slotları; sağ kalanlar eksik canın `healMissingHpRatio` kadarını iyileştirir, `floor(dead · reviveDeadRatio)` birim `applyLevel` azami canının `reviveHpRatio` katıyla döner (ayrıca iyileşmez), seviye taşınır. Oranlar `balance.transition`'dan.
+- Köy doğrulama `validateVillage(village, { ownedLevels }, balance)` (`src/validate.ts`, testler `src/validate.test.ts`): sabit binalar `balance.village.buildings` ile aynı id/tür/konumda ve eksiksiz; her yapı dikdörtgeni köy alanı içinde ve giriş şeridi dışında; yapılar çakışmaz; savunma sayısı `village.maxDefenses` sınırında; savunma seviyesi `ownedLevels[id]`'yi aşmaz (kayıtta olmayan savunma reddedilir). Shared: her yapıya `size: { w, h }` (belediye 4x4, maden/oduncu 3x3, savunmalar 2x2), `village.maxDefenses` (her tür 1), varsayılan okçu kulesi (16,7) → (17,7) (altın madeniyle çakışıyordu).
 - CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
@@ -71,4 +72,5 @@
 - Baskına özel trait'ler (prioritizeDefenses, resourceDamage, resourceApproachSpeed) meydanda etkisizdir.
 - (2026-12-20, ekip onaylı) Şampiyonlar altınla yükseltilmez, altın kilit açar (`unlockCost`). `SquadSlot.level` kalır (ileride çağ kademesi), sunucu şimdilik hep 1 doldurur; sim seviyeyi yine `applyLevel` ile uygular. Kilit kontrolü sunucuda (`ENFORCE_CHAMPION_LOCKS`), balance.json'da alanı yok.
 - Geçiş: kazananın her slotu sonuçta kalır (hiç birimi kalmayan slot `units: []`, `revived: 0`). `units` sırası: önce iyileşen sağ kalanlar (BattleResult sırasıyla), sonra dönenler. Can değerleri yuvarlanmaz (sim kayan noktayla çalışır). Dönenlerin azami canı slot seviyesine göre `applyLevel` ile hesaplanır. Girdi değiştirilmez.
+- (2026-12-20, kullanıcı kararı) Köy geometrisi: yapı konumu dikdörtgenin merkezi, boyut `balance.{buildings,defenses}.<tür>.size`; kodda boyut veya kare varsayımı yok. Kenar teması çakışma değildir (yalnız pozitif alanlı kesişme); sol kenar `entryLane.maxX`'e değebilir. Sahip olunan seviyeler yapı id'sine göre gelir (`Record<id, Level>`, sunucu `Village.defenses` kaydından). Sonuç temizlenmiş kopya: köy ölçüsü balance'tan, sabit binalarda `level` yok, savunmalarda `level` (yoksa 1). İlk hatada durur; hata metni Türkçe. Balance şemasının kendi köy denetimi (merkez noktası) daha gevşektir; asıl geometri denetimi `validateVillage`'dadır ve varsayılan köy testte bundan geçer.
 - Oyuncu yerleşiminde slot kapasitesini aşan sayı kırpılır, geçersiz slot yok sayılır (asıl doğrulama sunucuda).

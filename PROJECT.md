@@ -78,7 +78,9 @@
 
 - Alan 30x20 birim, giriş şeridi solda (x 0-3); şeride yapı konamaz.
 - Sabit binalar (taşınamaz): belediye (22,10), altin_madeni (14,5), oduncu (14,15).
-- Varsayılan savunmalar (taşınabilir): okcu_kulesi (16,7), havan (18,10), barikat (8,10).
+- Varsayılan savunmalar (taşınabilir): okcu_kulesi (17,7), havan (18,10), barikat (8,10).
+- Konum yapı dikdörtgeninin merkezidir; boyutlar `balance.json` → `buildings` / `defenses` içinde `size: { w, h }` (belediye 4x4, altin_madeni ve oduncu 3x3, savunmalar 2x2). Savunma türü başına sınır `village.maxDefenses` (her tür 1).
+- Yapılar köy alanı içinde kalır ve birbirine kenardan değebilir; yalnız üst üste binme çakışmadır. Doğrulama: `validateVillage` (sim).
 - Veri: `balance.json` → `village`; yeni köy: `createDefaultVillage`.
 
 ### Yükseltmeler
