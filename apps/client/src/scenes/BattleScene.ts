@@ -33,6 +33,9 @@ import { MeteorView } from '../battle/MeteorView';
 import { buildLocalMatchInput } from '../battle/matchInput';
 import { squadStartHp, teamSummary } from '../battle/summary';
 import { UnitView } from '../battle/UnitView';
+import { sound } from '../audio/SoundManager';
+import { CombatFeedback } from '../effects/CombatFeedback';
+import { HitEffects } from '../effects/HitEffects';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
 import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
@@ -118,6 +121,7 @@ export class BattleScene extends PhaseScene {
     charges: Phaser.GameObjects.Text;
   };
   private aimGhost?: Phaser.GameObjects.Graphics;
+  private feedback!: CombatFeedback;
   private cancelHint?: Phaser.GameObjects.Container;
 
   constructor() {
@@ -149,6 +153,11 @@ export class BattleScene extends PhaseScene {
     this.source.onEnd((r) => this.finish(r));
     this.source.onAbilityRejected(() => (this.targeting = onRejected(this.targeting)));
     this.setupMeteor();
+    this.feedback = new CombatFeedback(
+      new HitEffects(this, (obj) => this.uiCamera.ignore(obj)),
+      (r) => groupScreenRadii(r, this.arenaView.iso),
+    );
+    sound.play('battleStart');
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
     this.source.start();
   }
@@ -212,7 +221,8 @@ export class BattleScene extends PhaseScene {
     if (tick === null) return;
     const now = this.time.now;
 
-    for (const e of buffer.takeEvents()) this.playEvent(e, now);
+    const events = buffer.takeEvents();
+    for (const e of events) this.playEvent(e, now);
     this.meteorView?.update(tick);
     this.targeting = expirePending(this.targeting, now, ABILITY_PENDING_TIMEOUT_MS);
     this.refreshMeteorButton();
@@ -221,6 +231,8 @@ export class BattleScene extends PhaseScene {
       const view = this.viewFor(u);
       view.update(u, this.arenaView.toScreen(u), now);
     }
+    this.feedback.units(units, (u) => this.arenaView.toScreen(u));
+    this.feedback.events(events);
     this.timerText.setText(String(battleSecondsLeft(tick, balance.timings.battleMaxSeconds)));
     this.updateBars(units);
   }
