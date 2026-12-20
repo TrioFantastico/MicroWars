@@ -12,3 +12,5 @@ export {
 } from './validate.js';
 export { runBattle, type BattleRun } from './battle/run.js';
 export { transition } from './transition.js';
+export { createRaidEngine } from './raid/engine.js';
+export { runRaid, type RaidRun } from './raid/run.js';
