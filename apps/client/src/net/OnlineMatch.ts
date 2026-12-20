@@ -21,7 +21,13 @@ import { getSession, SceneKey, updateSession } from '../flow/session';
 import { guestLogin } from './auth';
 import { ServerClock } from './clock';
 import { getDeviceId } from './device';
-import { classifyJoinError, NET_ERROR_TEXT, serverErrorNotice, type NetErrorKind } from './errors';
+import {
+  classifyJoinError,
+  isAbilityRejection,
+  NET_ERROR_TEXT,
+  serverErrorNotice,
+  type NetErrorKind,
+} from './errors';
 import { serverEndpoints, type ServerEndpoints } from './serverUrl';
 import { stateToFrame } from './stateFrame';
 
@@ -93,7 +99,10 @@ export async function connectMatch(game: Phaser.Game): Promise<OnlineMatch> {
  */
 export class OnlineMatch {
   /** Savaş kaynağı; sahne hazır olmadan gelen veri burada tamponlanır. */
-  readonly source = new ServerSource();
+  readonly source = new ServerSource((abilityId, x, y) => {
+    const payload: ClientMessagePayloads['ability'] = { abilityId, x, y };
+    this.send(ClientMessage.Ability, payload);
+  });
   private readonly clock = new ServerClock();
   private phase: MatchPhase | undefined;
   private lastTick = 0;
@@ -151,6 +160,7 @@ export class OnlineMatch {
 
   /** Sunucu hatası oyunu bozmaz: tanınanlar kısa uyarı, diğerleri yalnızca konsola. */
   private onError({ code, message }: ServerMessagePayloads['error']): void {
+    if (isAbilityRejection(code)) this.source.rejectAbility();
     const notice = serverErrorNotice(code);
     if (notice) this.noticeListener?.(notice);
     else if (code !== 'alreadyReady') console.warn(`Sunucu hatası: ${code}: ${message}`);

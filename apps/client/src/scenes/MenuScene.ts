@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ROOM_CODE_LENGTH } from '@microwars/shared';
-import { resetSession, SceneKey, type MatchIntent } from '../flow/session';
+import { getSavedSquad, isOnline, resetSession, SceneKey, type MatchIntent } from '../flow/session';
 import { leaveMatch } from '../net/OnlineMatch';
 import { Button } from '../ui/Button';
 import { addLabel } from '../ui/text';
@@ -9,6 +9,9 @@ import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const KEY_SIZE = 72;
 const KEY_GAP = 12;
+/** Menüdeki kadro şeridi (px). */
+const SQUAD = { y: 230, slotWidth: 120, slotHeight: 56, gap: 12, labelDy: -48 } as const;
+const BUTTON_Y = { change: 310, create: 420, join: 500, training: 580 } as const;
 
 /** Antrenman yalnızca geliştirmede veya `?antrenman=1` ile görünür. */
 function trainingVisible(): boolean {
@@ -41,18 +44,37 @@ export class MenuScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    new Button(this, cx, 280, 'Oda Aç', () => this.start({ kind: 'create' }));
-    new Button(this, cx, 370, 'Kodla Katıl', () => this.showKeypad());
+    this.drawSquad(cx);
+    new Button(this, cx, BUTTON_Y.change, 'Kadroyu Değiştir', () =>
+      this.scene.start(SceneKey.Squad),
+    );
+    new Button(this, cx, BUTTON_Y.create, 'Oda Aç', () => this.start({ kind: 'create' }));
+    new Button(this, cx, BUTTON_Y.join, 'Kodla Katıl', () => this.showKeypad());
     if (trainingVisible()) {
-      new Button(this, cx, 460, 'Antrenman', () => this.start({ kind: 'training' }));
+      new Button(this, cx, BUTTON_Y.training, 'Antrenman', () => this.start({ kind: 'training' }));
     }
 
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => this.onKey(event));
   }
 
+  /** Kayıtlı kadro: 5 slot, salt gösterim. */
+  private drawSquad(cx: number): void {
+    const squad = getSavedSquad();
+    const total = squad.length * SQUAD.slotWidth + Math.max(0, squad.length - 1) * SQUAD.gap;
+    addLabel(this, cx, SQUAD.y + SQUAD.labelDy, 'Kadro');
+    squad.forEach((id, slot) => {
+      const x = cx - total / 2 + SQUAD.slotWidth / 2 + slot * (SQUAD.slotWidth + SQUAD.gap);
+      this.add
+        .rectangle(x, SQUAD.y, SQUAD.slotWidth, SQUAD.slotHeight, Colors.panel)
+        .setStrokeStyle(2, Colors.accent);
+      addLabel(this, x, SQUAD.y, id, TextColors.primary);
+    });
+  }
+
+  /** Kadro ekranı açılmaz: menüdeki kadroyla online'da Lobby'ye, antrenmanda Tanıtım'a. */
   private start(intent: MatchIntent): void {
-    resetSession(intent);
-    this.scene.start(SceneKey.Squad);
+    const session = resetSession(intent);
+    this.scene.start(isOnline(session) ? SceneKey.Lobby : SceneKey.Intro);
   }
 
   private showKeypad(): void {

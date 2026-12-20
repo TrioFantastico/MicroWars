@@ -1,14 +1,7 @@
 import Phaser from 'phaser';
 import { balance, type ChampionId } from '@microwars/shared';
-import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
-import {
-  addToDraft,
-  canAdd,
-  clearSlot,
-  emptyDraft,
-  isComplete,
-  type SquadDraft,
-} from '../flow/squad';
+import { getSavedSquad, SceneKey, setSavedSquad } from '../flow/session';
+import { addToDraft, canAdd, clearSlot, isComplete, type SquadDraft } from '../flow/squad';
 import { Button } from '../ui/Button';
 import { addLabel, addTitle } from '../ui/text';
 
@@ -28,7 +21,7 @@ export class SquadScene extends Phaser.Scene {
 
   create(): void {
     const rules = balance.squad;
-    this.draft = emptyDraft(rules);
+    this.draft = getSavedSquad();
     this.slotButtons = [];
     this.championButtons.clear();
     const { width } = this.scale;
@@ -67,8 +60,10 @@ export class SquadScene extends Phaser.Scene {
       );
     });
 
-    new Button(this, cx - 160, 620, 'Geri', () => this.scene.start(SceneKey.Menu), { width: 240 });
-    this.confirmButton = new Button(this, cx + 160, 620, 'Kilitle', () => this.confirm(), {
+    new Button(this, cx - 160, 620, 'Vazgeç', () => this.scene.start(SceneKey.Menu), {
+      width: 240,
+    });
+    this.confirmButton = new Button(this, cx + 160, 620, 'Kaydet', () => this.save(), {
       width: 240,
     });
     this.refresh();
@@ -84,11 +79,10 @@ export class SquadScene extends Phaser.Scene {
     this.refresh();
   }
 
-  private confirm(): void {
-    if (!isComplete(this.draft)) return;
-    updateSession({ squad: this.draft });
-    // Online'da kadro kilitlenince bağlanılır; sonrasını sunucunun aşaması sürer.
-    this.scene.start(isOnline(getSession()) ? SceneKey.Lobby : SceneKey.Intro);
+  /** Eksik kadro kaydedilmez; kayıt sonrası Menü. */
+  private save(): void {
+    if (!isComplete(this.draft) || !setSavedSquad(this.draft)) return;
+    this.scene.start(SceneKey.Menu);
   }
 
   private refresh(): void {

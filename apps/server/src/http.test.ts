@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { signToken } from './auth/token.js';
 import { config } from './config.js';
 import { newPlayerData } from './db/newPlayer.js';
-import type { PlayerProfile, PlayerStore, UnlockResult } from './db/players.js';
+import type { PlayerProfile, PlayerStore, UnlockResult, UpgradeResult } from './db/players.js';
 import { registerHttpRoutes } from './http.js';
 import { moveDefenses } from './village.js';
 
@@ -13,6 +13,7 @@ import { moveDefenses } from './village.js';
 function createMemoryStore(
   players: Map<string, PlayerProfile>,
   unlockChampion: PlayerStore['unlockChampion'],
+  upgradeDefense: PlayerStore['upgradeDefense'],
 ): PlayerStore {
   const byId = (id: string) => [...players.values()].find((p) => p.id === id) ?? null;
   return {
@@ -35,19 +36,21 @@ function createMemoryStore(
     saveDefenses: async (id, defenses) =>
       byId(id) ? moveDefenses(createDefaultVillage(balance), defenses, balance) : null,
     unlockChampion,
+    upgradeDefense,
   };
 }
 
 describe('HTTP', () => {
   const players = new Map<string, PlayerProfile>();
   const unlockChampion = vi.fn<PlayerStore['unlockChampion']>();
+  const upgradeDefense = vi.fn<PlayerStore['upgradeDefense']>();
   let server: ReturnType<ReturnType<typeof express>['listen']>;
   let baseUrl: string;
 
   beforeAll(async () => {
     config.sessionSecret = 'test-secret';
     const app = express();
-    registerHttpRoutes(app, createMemoryStore(players, unlockChampion));
+    registerHttpRoutes(app, createMemoryStore(players, unlockChampion, upgradeDefense));
     await new Promise<void>((resolve) => {
       server = app.listen(0, () => resolve());
     });
@@ -57,6 +60,7 @@ describe('HTTP', () => {
   beforeEach(() => {
     players.clear();
     unlockChampion.mockReset();
+    upgradeDefense.mockReset();
   });
 
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -176,6 +180,50 @@ describe('HTTP', () => {
       const body = JSON.stringify({ defenses: defaultDefenses });
       expect((await put(body)).status).toBe(401);
       expect((await put(body, `Bearer ${signToken('silinmis')}`)).status).toBe(401);
+    });
+  });
+
+  describe('POST /me/village/upgrade', () => {
+    const upgrade = (body: string, authorization?: string) =>
+      fetch(`${baseUrl}/me/village/upgrade`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(authorization ? { authorization } : {}),
+        },
+        body,
+      });
+
+    it('güncel profili ve köyü döner', async () => {
+      const { token, player } = await login({ deviceId: 'd1' });
+      const village = createDefaultVillage(balance);
+      upgradeDefense.mockResolvedValue({ ok: true, player: { ...player, wood: 7 }, village });
+      const res = await upgrade('{"structureId":"havan"}', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ player: { ...player, wood: 7 }, village });
+      expect(upgradeDefense).toHaveBeenCalledWith(player.id, 'havan');
+    });
+
+    it.each([
+      ['unknownDefense', 400, 'unknownDefense'],
+      ['insufficientWood', 400, 'insufficientWood'],
+      ['maxLevel', 409, 'maxLevel'],
+      ['playerNotFound', 401, 'unauthorized'],
+    ] as const)('%s: %i', async (error, status, code) => {
+      const { token } = await login({ deviceId: 'd1' });
+      upgradeDefense.mockResolvedValue({ ok: false, error } satisfies UpgradeResult);
+      const res = await upgrade('{"structureId":"havan"}', `Bearer ${token}`);
+      expect(res.status).toBe(status);
+      expect(await res.json()).toHaveProperty('error.code', code);
+    });
+
+    it('geçersiz gövde 400, geçersiz token 401; depoya ulaşmaz', async () => {
+      const { token } = await login({ deviceId: 'd1' });
+      for (const body of ['{}', '{"structureId":5}', '{']) {
+        expect((await upgrade(body, `Bearer ${token}`)).status, body).toBe(400);
+      }
+      expect((await upgrade('{"structureId":"havan"}')).status).toBe(401);
+      expect(upgradeDefense).not.toHaveBeenCalled();
     });
   });
 

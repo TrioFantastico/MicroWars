@@ -52,8 +52,9 @@ export class ResultScene extends Phaser.Scene {
         BUTTON_Y,
         'Tekrar Oyna',
         () => {
+          // Aynı (kayıtlı) kadroyla yeni antrenman.
           resetSession(session.intent);
-          this.scene.start(SceneKey.Squad);
+          this.scene.start(SceneKey.Intro);
         },
         { width: BUTTON_WIDTH },
       );
