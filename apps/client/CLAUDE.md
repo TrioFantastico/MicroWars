@@ -11,10 +11,12 @@ index.html
 vite.config.ts      envDir kök; workspace paketleri kaynaktan çözülür (source koşulu)
 src/
   main.ts           Phaser.Game ayarı (1280x720, FIT, pixelArt)
-  scenes/           Boot, Menu, Squad, Lobby, Intro/PhaseScene, Placement, Battle, Result, Error
+  scenes/           Boot, Menu, Squad, Lobby, Intro/PhaseScene, Placement, Battle, Transition, Raid, RaidResult, Result, Error
   battle/           BattleSource, LocalSimSource, ServerSource, FrameBuffer (saf), UnitView, championLook
   net/              Colyseus bağlantısı (OnlineMatch), misafir girişi, cihaz kimliği, saat farkı, durum→SimFrame, sunucu adresi
   placement/        yerleşim taslağı (saf)
+  raid/             RaidSource (yerel baskın), geçiş özeti, bırakma ve sonuç yardımcıları (saf)
+  village/          döndürülmüş köy izdüşümü (saf), VillageView, StructureView
   iso/              izdüşüm, bölgeler, derinlik, ArenaView
   flow/             oturum, aşama→sahne, zaman
   ui/               Button, Countdown, tema, side (own/enemy renkleri)
