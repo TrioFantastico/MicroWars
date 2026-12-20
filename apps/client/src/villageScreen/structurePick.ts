@@ -74,16 +74,16 @@ function frontmost<T extends PickCandidate>(list: readonly T[]): T | undefined {
 }
 
 /**
- * Basılan noktadaki yapı (saf). Önce taban karesi: nokta bir tabandaysa o yapı (birden çoksa
- * öndeki). Hiçbir tabanda değilse görselin dolu kısmı: üstünde olunan yapılardan öndeki.
- * Eşit derinlikte listedeki ilki.
+ * Basılan noktadaki yapı (saf). Önce görselin dolu kısmı: yapılara önden arkaya bakılır,
+ * noktada saydam olmayan pikseli olan ilk (en öndeki) yapı seçilir. Hiçbirinin pikseli yoksa
+ * taban karesi: nokta bir tabandaysa o yapı (birden çoksa öndeki). Eşit derinlikte listedeki ilki.
  */
 export function pickStructure<T extends PickCandidate>(
   candidates: readonly T[],
   p: Vec2,
 ): T | undefined {
   return (
-    frontmost(candidates.filter((c) => c.inFootprint)) ??
-    frontmost(candidates.filter((c) => c.visualHit(p)))
+    frontmost(candidates.filter((c) => c.visualHit(p))) ??
+    frontmost(candidates.filter((c) => c.inFootprint))
   );
 }

@@ -23,10 +23,24 @@ describe('yapı tutma alanı', () => {
     expect(boundsOf([])).toBeNull();
   });
 
-  it('taban karesi görselin önüne geçer: arkadaki kulenin tabanı öndeki görselden önce', () => {
-    const tower = { id: 'tower', inFootprint: true, visualHit: never, depth: 1 };
-    const lumber = { id: 'lumber', inFootprint: false, visualHit: always, depth: 9 };
+  it('öndeki kulenin gövdesi arkadakinin tabanını örtünce kule seçilir', () => {
+    const tower = { id: 'tower', inFootprint: false, visualHit: always, depth: 9 };
+    const lumber = { id: 'lumber', inFootprint: true, visualHit: never, depth: 1 };
     expect(pickStructure([lumber, tower], { x: 5, y: 5 })).toBe(tower);
+    expect(pickStructure([tower, lumber], { x: 5, y: 5 })).toBe(tower);
+  });
+
+  it('dolu pikseli olan yoksa taban karesi tutar (öndeki)', () => {
+    const back = { id: 'back', inFootprint: true, visualHit: never, depth: 1 };
+    const front = { id: 'front', inFootprint: true, visualHit: never, depth: 4 };
+    const other = { id: 'other', inFootprint: false, visualHit: never, depth: 9 };
+    expect(pickStructure([back, front, other], { x: 5, y: 5 })).toBe(front);
+  });
+
+  it('arkadaki yapının pikseli, öndekinin saydam kısmı üstündeyken seçilir', () => {
+    const back = { id: 'back', inFootprint: false, visualHit: always, depth: 1 };
+    const front = { id: 'front', inFootprint: true, visualHit: never, depth: 9 };
+    expect(pickStructure([front, back], { x: 5, y: 5 })).toBe(back);
   });
 
   it('birden çok tabanda öndeki', () => {
