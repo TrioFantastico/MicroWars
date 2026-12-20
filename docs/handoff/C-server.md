@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), PR 11 (baskın)
+**Son güncelleme:** 2026-12-20, Burak (C), PR #35 (baskın: yeniden simülasyon, ödeme, rapor)
 
 ## Bitenler
 
@@ -32,7 +32,7 @@ Onaylı PR sırası (2026-12-20). **[SIM]** işaretlilerde Batu'nun fonksiyonu m
 1. İstemcinin baskın sahnesi (B) ile uçtan uca deneme: `raidStart` → yerel sim → `raidSubmit`.
 2. Ganimet (Batu'nun PR3'ü) gelince baskın ekonomisini gerçek değerlerle doğrulama.
 
-Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
+Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'i, atlas, takım maskesi) main'de (PR #23). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
 ## Bilinen buglar
 

@@ -48,7 +48,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Bağlantı kopması: 30 sn yeniden bağlanma, iki oyuncu da koparsa savaşı bitirip kaydetme
 - [x] Şampiyon kilidi: başlangıç altını, `POST /champions/unlock`, `ENFORCE_CHAMPION_LOCKS`
 - [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
-- [ ] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar)
+- [x] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar, PR #23)
 
 ## Blok 2 (saat 10-20)
 
