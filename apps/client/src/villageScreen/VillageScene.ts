@@ -1,40 +1,107 @@
 import Phaser from 'phaser';
-import { balance } from '@microwars/shared';
+import { balance, type Vec2 } from '@microwars/shared';
 import { SceneKey } from '../flow/session';
-import { focusView, type Viewport } from '../iso/camera';
-import { ARENA_BOX } from '../iso/projection';
+import type { ScreenBox } from '../iso/projection';
 import { getDeviceId } from '../net/device';
 import { SERVER_URL, serverEndpoints } from '../net/serverUrl';
 import { Button } from '../ui/Button';
 import { addLabel, addTitle } from '../ui/text';
-import { Colors, TextColors } from '../ui/theme';
+import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
+import { footprintCorners } from '../village/projection';
+import { structureSizeOf } from '../village/StructureView';
 import { VillageView } from '../village/VillageView';
-import { fetchVillageScreen, type VillageScreenData } from './api';
+import { fetchVillageScreen, saveVillage, type VillageScreenData } from './api';
+import {
+  createDraft,
+  isDefenseType,
+  isDirty,
+  moveDefense,
+  reset,
+  structureAt,
+  toPutBody,
+  undo,
+  validateDraft,
+  type VillageDraft,
+} from './draft';
+import { screenToTile, screenToVillagePoint } from './tilePick';
 
 /** Görsel sabitler (oyun değeri değil). */
 const TOP_BAR_HEIGHT = 64;
 const TOP_BAR_Y = TOP_BAR_HEIGHT / 2;
 const BAR_ALPHA = 0.85;
-const BOTTOM_MARGIN = 24;
-const MENU_BUTTON = { x: 80, width: 140 } as const;
+const MENU_BUTTON = { x: 130, width: 230 } as const;
 const RESOURCES_RIGHT_MARGIN = 24;
 /** Sağdaki yapı paneli (px). */
-const PANEL = { width: 260, padding: 24, titleDy: 40, hintDy: 80 } as const;
-/** Köy zoom 1'den büyütülmez (ARENA_BOX zaten ekrana göre ölçülü). */
-const MAX_ZOOM = 1;
+const PANEL = { width: 260, padding: 24, titleDy: 40, nameDy: 100, hintDy: 140 } as const;
+/** Alt çubuk: Geri Al, Sıfırla, Kaydet ve doğrulama / kayıt mesajı. */
+const BOTTOM_BAR = { height: 96, margin: 24, buttonWidth: 150, buttonGap: 16 } as const;
+/** Köy kutusunun üst/alt çubuk ve panelden uzaklığı; kutu oranı izdüşüm gereği 2:1. */
+const VILLAGE_MARGIN = 16;
+const BOX_ASPECT = 2;
+/** Sürükleme eşiği, ekran (CSS) pikseli; oyun pikseline displayScale ile çevrilir. */
+const DRAG_THRESHOLD_PX = 10;
+const SELECTION_LINE = { width: 2, alpha: 1 } as const;
 const MESSAGE_Y = 300;
 const ERROR_BUTTON_Y = 420;
 const UNREACHABLE_TEXT = 'Sunucuya bağlanılamadı';
+const SAVED_TEXT = 'Kaydedildi';
+const SAVING_TEXT = 'Kaydediliyor…';
+const MENU_TEXT = 'Menü';
+const MENU_CONFIRM_TEXT = 'Kaydetmeden çık?';
+const HINT_NONE = 'Taşımak için bir savunmayı sürükle';
+const HINT_DEFENSE = 'Sürükleyerek taşı';
+const HINT_FIXED = 'Taşınamaz';
+/** Panelde gösterilen yapı adları (görsel metin); listede yoksa tür id'si. */
+const STRUCTURE_LABELS: Readonly<Record<string, string>> = {
+  belediye: 'Belediye',
+  altin_madeni: 'Altın Madeni',
+  oduncu: 'Oduncu',
+  okcu_kulesi: 'Okçu Kulesi',
+  havan: 'Havan',
+  barikat: 'Barikat',
+};
+
+interface Press {
+  id: string;
+  type: string;
+  start: Vec2;
+  /** Tutulan noktadan yapı merkezine kayma (köy birimi). */
+  grab: Vec2;
+}
 
 /**
- * Köy ekranı (salt okunur iskelet): oyuncunun köyü ortada, üst şeritte altın/odun, sağda yapı
- * paneli yer tutucusu. Köy ana kamerada; UI ayrı kamerada (PhaseScene kalıbı).
+ * Köy ekranı: oyuncunun köyü, üst şeritte altın/odun, sağda yapı paneli, altta Geri Al / Sıfırla /
+ * Kaydet. Savunmalar sürüklenerek taşınır (taslak `draft.ts`), Kaydet `PUT /me/village`.
+ * Köy ana kamerada (dönüşümsüz, kendi kutusunda); UI ayrı kamerada (PhaseScene kalıbı).
  */
 export class VillageScene extends Phaser.Scene {
   private ui!: Phaser.GameObjects.Container;
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
   private status?: Phaser.GameObjects.Text;
+  private menuButton!: Button;
   private alive = false;
+
+  private view?: VillageView;
+  private draft?: VillageDraft;
+  private token = '';
+  private selection?: Phaser.GameObjects.Graphics;
+  private selectedId: string | null = null;
+  private press: Press | null = null;
+  private dragging = false;
+  /** Sürükleme başındaki taslak; her hareket ondan türetilir (tek geri alma adımı). */
+  private dragBase?: VillageDraft;
+  private saving = false;
+  private menuArmed = false;
+  /** Kayıt sonucu mesajı; taslak değişince silinir. */
+  private notice: { text: string; color: string } | null = null;
+  private tinted: string | null = null;
+
+  private message?: Phaser.GameObjects.Text;
+  private panelName?: Phaser.GameObjects.Text;
+  private panelHint?: Phaser.GameObjects.Text;
+  private undoButton?: Button;
+  private resetButton?: Button;
+  private saveButton?: Button;
 
   constructor() {
     super(SceneKey.Village);
@@ -42,18 +109,28 @@ export class VillageScene extends Phaser.Scene {
 
   create(): void {
     this.alive = true;
+    this.view = undefined;
+    this.draft = undefined;
+    this.selectedId = null;
+    this.press = null;
+    this.dragging = false;
+    this.saving = false;
+    this.menuArmed = false;
+    this.notice = null;
+    this.tinted = null;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.alive = false;
     });
     const { width, height } = this.scale;
 
+    this.menuButton = new Button(this, MENU_BUTTON.x, TOP_BAR_Y, MENU_TEXT, () => this.onMenu(), {
+      width: MENU_BUTTON.width,
+    }).setVisible(false);
     this.ui = this.add.container(0, 0);
     this.ui.add([
       this.add.rectangle(0, 0, width, TOP_BAR_HEIGHT, Colors.background, BAR_ALPHA).setOrigin(0),
       addTitle(this, 'Köyüm', TOP_BAR_Y),
-      new Button(this, MENU_BUTTON.x, TOP_BAR_Y, 'Menü', () => this.scene.start(SceneKey.Menu), {
-        width: MENU_BUTTON.width,
-      }),
+      this.menuButton,
     ]);
     this.status = addLabel(this, width / 2, MESSAGE_Y, 'Yükleniyor…', TextColors.primary);
     this.ui.add(this.status);
@@ -76,15 +153,68 @@ export class VillageScene extends Phaser.Scene {
     if (this.alive) this.showVillage(data);
   }
 
-  private showVillage({ player, village }: VillageScreenData): void {
+  /** Köyün oturduğu kutu: üst çubuk, alt çubuk ve panel arasındaki alana sığan 2:1 dikdörtgen. */
+  private villageBox(): ScreenBox {
+    const { width, height } = this.scale;
+    const areaWidth = width - PANEL.width - 2 * VILLAGE_MARGIN;
+    const areaHeight = height - TOP_BAR_HEIGHT - BOTTOM_BAR.height - 2 * VILLAGE_MARGIN;
+    const boxWidth = Math.min(areaWidth, areaHeight * BOX_ASPECT);
+    const boxHeight = boxWidth / BOX_ASPECT;
+    return {
+      left: VILLAGE_MARGIN + (areaWidth - boxWidth) / 2,
+      top: TOP_BAR_HEIGHT + VILLAGE_MARGIN + (areaHeight - boxHeight) / 2,
+      width: boxWidth,
+      height: boxHeight,
+    };
+  }
+
+  private showVillage({ token, player, village }: VillageScreenData): void {
     this.status?.destroy();
+    this.token = token;
+    this.draft = createDraft(village);
     const { width, height } = this.scale;
 
-    const view = new VillageView(this, village, balance.village.entryLane);
-    this.uiCamera.ignore(view.objects);
-    this.fitVillage();
+    this.view = new VillageView(this, village, balance.village.entryLane, this.villageBox());
+    // Seçim çerçevesi zeminin üstünde, yapıların altında.
+    this.selection = this.add.graphics();
+    this.view.ground.add(this.selection);
+    this.uiCamera.ignore(this.view.objects);
+    this.menuButton.setVisible(true);
 
     const panelX = width - PANEL.width;
+    const panelCenter = panelX + PANEL.width / 2;
+    const barTop = height - BOTTOM_BAR.height;
+    const barY = barTop + BOTTOM_BAR.height / 2;
+    const step = BOTTOM_BAR.buttonWidth + BOTTOM_BAR.buttonGap;
+    const saveX = panelX - BOTTOM_BAR.margin - BOTTOM_BAR.buttonWidth / 2;
+    const button = (x: number, text: string, onClick: () => void) =>
+      new Button(this, x, barY, text, onClick, { width: BOTTOM_BAR.buttonWidth });
+    this.saveButton = button(saveX, 'Kaydet', () => void this.save());
+    this.resetButton = button(saveX - step, 'Sıfırla', () => this.apply(reset(this.draft!)));
+    this.undoButton = button(saveX - 2 * step, 'Geri Al', () => this.apply(undo(this.draft!)));
+    const messageWidth = saveX - 2 * step - BOTTOM_BAR.buttonWidth / 2 - 2 * BOTTOM_BAR.margin;
+    this.message = this.add
+      .text(BOTTOM_BAR.margin, barY, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: FontSize.small,
+        color: TextColors.warning,
+        wordWrap: { width: messageWidth },
+      })
+      .setOrigin(0, 0.5);
+    this.panelName = addLabel(
+      this,
+      panelCenter,
+      TOP_BAR_HEIGHT + PANEL.nameDy,
+      '',
+      TextColors.primary,
+    );
+    this.panelHint = addLabel(
+      this,
+      panelCenter,
+      TOP_BAR_HEIGHT + PANEL.hintDy,
+      '',
+    ).setWordWrapWidth(PANEL.width - 2 * PANEL.padding);
+
     this.ui.add([
       addLabel(
         this,
@@ -103,44 +233,174 @@ export class VillageScene extends Phaser.Scene {
           BAR_ALPHA,
         )
         .setOrigin(0),
-      addLabel(
-        this,
-        panelX + PANEL.width / 2,
-        TOP_BAR_HEIGHT + PANEL.titleDy,
-        'Yapılar',
-        TextColors.primary,
-      ),
-      addLabel(this, panelX + PANEL.width / 2, TOP_BAR_HEIGHT + PANEL.hintDy, 'Yakında'),
+      this.add
+        .rectangle(0, barTop, panelX, BOTTOM_BAR.height, Colors.background, BAR_ALPHA)
+        .setOrigin(0),
+      addLabel(this, panelCenter, TOP_BAR_HEIGHT + PANEL.titleDy, 'Yapılar', TextColors.primary),
+      this.panelName,
+      this.panelHint,
+      this.message,
+      this.undoButton,
+      this.resetButton,
+      this.saveButton,
     ]);
+
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP, this.onUp, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
+    this.refresh();
   }
 
-  /** Köy kutusu üst şerit ile yapı paneli arasındaki alana sığar ve ortalanır. */
-  private fitVillage(): void {
+  /** Köy alanında mı (çubuklar ve panel dışında). */
+  private inVillageArea(p: Vec2): boolean {
     const { width, height } = this.scale;
-    const viewport: Viewport = {
-      width: width - PANEL.width,
-      height,
-      topBar: TOP_BAR_HEIGHT,
-      bottomBar: BOTTOM_MARGIN,
-    };
-    const bounds = {
-      left: ARENA_BOX.left,
-      right: ARENA_BOX.left + ARENA_BOX.width,
-      top: ARENA_BOX.top,
-      bottom: ARENA_BOX.top + ARENA_BOX.height,
-    };
-    const view = focusView(bounds, viewport, MAX_ZOOM);
-    // focusView kutuyu daraltılmış alanın ortasına değil kameranın ortasına koyar; panel kadar kaydır.
-    this.cameras.main
-      .setZoom(view.zoom)
-      .centerOn(view.centerX + PANEL.width / 2 / view.zoom, view.centerY);
+    return p.x < width - PANEL.width && p.y > TOP_BAR_HEIGHT && p.y < height - BOTTOM_BAR.height;
+  }
+
+  private onDown(pointer: Phaser.Input.Pointer): void {
+    const { view, draft } = this;
+    if (!view || !draft || this.saving) return;
+    const p = { x: pointer.x, y: pointer.y };
+    if (!this.inVillageArea(p)) return;
+    const at = screenToVillagePoint(p, view.village, view.iso);
+    const hit = structureAt(draft, at);
+    this.selectedId = hit?.id ?? null;
+    this.press =
+      hit && isDefenseType(hit.type)
+        ? { id: hit.id, type: hit.type, start: p, grab: { x: hit.x - at.x, y: hit.y - at.y } }
+        : null;
+    this.refresh();
+  }
+
+  private onMove(pointer: Phaser.Input.Pointer): void {
+    const { view, press } = this;
+    if (!view || !press || !this.draft) return;
+    const p = { x: pointer.x, y: pointer.y };
+    if (!this.dragging) {
+      const distance = Phaser.Math.Distance.Between(p.x, p.y, press.start.x, press.start.y);
+      // FIT ölçeklemede oyun pikseli ekran pikselinden küçük/büyük olabilir.
+      if (distance / this.scale.displayScale.x <= DRAG_THRESHOLD_PX) return;
+      this.dragging = true;
+      this.dragBase = this.draft;
+      view.showGrid(true);
+    }
+    const target = screenToTile(p, press.type, view.village, view.iso, press.grab);
+    this.apply(moveDefense(this.dragBase!, press.id, target));
+  }
+
+  private onUp(): void {
+    if (this.dragging) this.view?.showGrid(false);
+    this.dragging = false;
+    this.dragBase = undefined;
+    this.press = null;
+  }
+
+  /** Taslağı değiştirir; gerçekten değiştiyse kayıt mesajı silinir. */
+  private apply(next: VillageDraft): void {
+    if (next !== this.draft) this.notice = null;
+    this.draft = next;
+    this.refresh();
+  }
+
+  private async save(): Promise<void> {
+    const draft = this.draft;
+    if (!draft || this.saving) return;
+    this.saving = true;
+    this.notice = { text: SAVING_TEXT, color: TextColors.muted };
+    this.refresh();
+    try {
+      const { token, result } = await saveVillage(
+        serverEndpoints(SERVER_URL).http,
+        getDeviceId(),
+        this.token,
+        toPutBody(draft),
+      );
+      this.token = token;
+      if (!this.alive) return;
+      if (result.ok) {
+        this.draft = createDraft(result.village);
+        this.notice = { text: SAVED_TEXT, color: TextColors.primary };
+      } else {
+        this.notice = { text: result.error.message, color: TextColors.warning };
+      }
+    } catch (error) {
+      console.warn('köy kaydedilemedi', error);
+      this.notice = { text: UNREACHABLE_TEXT, color: TextColors.warning };
+    }
+    if (!this.alive) return;
+    this.saving = false;
+    this.refresh();
+  }
+
+  private onMenu(): void {
+    if (this.draft && isDirty(this.draft) && !this.menuArmed) {
+      this.menuArmed = true;
+      this.menuButton.setText(MENU_CONFIRM_TEXT);
+      return;
+    }
+    this.scene.start(SceneKey.Menu);
+  }
+
+  /** Taslağı görünüme, butonlara, panele ve mesaja yansıtır. */
+  private refresh(): void {
+    const { view, draft } = this;
+    if (!view || !draft) return;
+    for (const s of draft.structures) view.moveStructure(s.id, s);
+    const dirty = isDirty(draft);
+    const validation = validateDraft(draft);
+
+    // Geçersizken seçili savunma (yoksa son taşınan) kırmızı tonlanır.
+    const selected = draft.structures.find((s) => s.id === this.selectedId);
+    const culprit =
+      selected && isDefenseType(selected.type) ? selected.id : (draft.history.at(-1)?.id ?? null);
+    const tinted = validation.ok ? null : culprit;
+    if (tinted !== this.tinted) {
+      if (this.tinted) view.structure(this.tinted)?.setTint(null);
+      if (tinted) view.structure(tinted)?.setTint(Colors.dropInvalid);
+      this.tinted = tinted;
+    }
+
+    this.undoButton?.setEnabled(draft.history.length > 0 && !this.saving);
+    this.resetButton?.setEnabled(dirty && !this.saving);
+    this.saveButton?.setEnabled(dirty && validation.ok && !this.saving);
+    if (!dirty && this.menuArmed) {
+      this.menuArmed = false;
+      this.menuButton.setText(MENU_TEXT);
+    }
+
+    const notice = validation.ok
+      ? this.notice
+      : { text: validation.error, color: TextColors.warning };
+    this.message?.setText(notice?.text ?? '').setColor(notice?.color ?? TextColors.warning);
+
+    this.panelName?.setText(selected ? (STRUCTURE_LABELS[selected.type] ?? selected.type) : '');
+    this.panelHint?.setText(
+      !selected ? HINT_NONE : isDefenseType(selected.type) ? HINT_DEFENSE : HINT_FIXED,
+    );
+
+    const g = this.selection!;
+    g.clear();
+    if (selected) {
+      const corners = footprintCorners(
+        selected,
+        structureSizeOf(selected.type),
+        view.village,
+        view.iso,
+      );
+      g.lineStyle(SELECTION_LINE.width, Colors.accent, SELECTION_LINE.alpha);
+      g.beginPath();
+      corners.forEach((c, k) => (k === 0 ? g.moveTo(c.x, c.y) : g.lineTo(c.x, c.y)));
+      g.closePath();
+      g.strokePath();
+    }
   }
 
   private showUnreachable(): void {
     const { width } = this.scale;
     this.status?.setText(UNREACHABLE_TEXT).setColor(TextColors.warning);
     this.ui.add(
-      new Button(this, width / 2, ERROR_BUTTON_Y, 'Menü', () => this.scene.start(SceneKey.Menu)),
+      new Button(this, width / 2, ERROR_BUTTON_Y, MENU_TEXT, () => this.scene.start(SceneKey.Menu)),
     );
   }
 }
