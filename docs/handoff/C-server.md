@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), online savaşta menzilli vuruşlar (PR #80)
+**Son güncelleme:** 2026-12-20, Burak (C), sunum görselleri
 
 ## Bitenler
 
@@ -25,10 +25,11 @@
 - Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
 - Savunma yükseltme: `POST /me/village/upgrade { structureId }` (Bearer token) → `{ player, village }` (güncel profil ve köy). Seviye bir artar, bedel `upgradeCost`'tan. Hatalar: 400 `unknownDefense` (sabit binalar dahil) / `insufficientWood`, 409 `maxLevel`, 401.
 - Havanın kaldırılması (ekip, 2026-12-20): `village.maxDefenses.havan` 0 olunca havanlı kayıt ilk okumada (`GET` / `PUT /me/village`, yükseltme, baskın) `resetVillage` ile yeni varsayılan köye geçer; ayrı migration yok. Konumlar sıfırlanır, `okcu_kulesi_1` ve `barikat_1` seviyesi korunur, havan seviyesi düşer. Havanlı `PUT` 400 `invalidVillage` ("havan oyundan kaldırıldı…"), havan yükseltme 400 `unknownDefense`. Testler `src/noHavan.fixture.ts` ile; balance.json değişikliği Badu'nun sim PR'ında.
-- Yayın hazırlığı (Railway; adımlar `docs/deploy.md`): `apps/server/Dockerfile`, kökte `.dockerignore`; servis ayarları Railway'de durur, `apps/server/railway.json` artık kullanılmıyor. Konteyner sırası: `checkEnv` → `prisma migrate deploy` → sunucu. Sunucu ve Postgres yayında (2026-12-20): https://microwarsserver-production.up.railway.app; `CLIENT_ORIGIN` istemci adresini ve `http://localhost:5173`'ü içerir.
+- Yayın hazırlığı (Railway; adımlar `docs/deploy.md`): `apps/server/Dockerfile`, kökte `.dockerignore`; servis ayarları Railway'de durur, `apps/server/railway.json` artık kullanılmıyor. Konteyner sırası: `checkEnv` → `prisma migrate deploy` → sunucu. Sunucu ve Postgres yayında (2026-12-20): https://microwarsserver-production.up.railway.app; `CLIENT_ORIGIN` istemci adresini, `http://localhost:5173`'ü ve Android uygulaması için `https://localhost`'u içerir.
 - İstemci yayını: https://microwarsclient-production.up.railway.app, `deploy/client.Dockerfile` + Caddy; ayarlar `docs/deploy.md` "İstemci" bölümünde.
 - Ortam denetimi (`src/env.ts`, `src/checkEnv.ts`): production'da `DATABASE_URL`, `SESSION_SECRET` (örnek değer de olmaz) ve `CLIENT_ORIGIN` yoksa hepsini listeleyip durur.
 - Adres kısıtı (`src/cors.ts`): production'da yalnız `CLIENT_ORIGIN`.
+- İstek sınırları (`src/rateLimit.ts`): IP başına dakikada 30 yeni misafir hesabı (`RATE_LIMIT_GUEST_PER_MIN` ile ayarlanır; sunumda herkes aynı Wi-Fi'da), 20 `POST /me/village/upgrade`, 20 `POST /champions/unlock`, 30 `PUT /me/village`. Aşılınca 429 `rateLimited` + `Retry-After`. Var olan cihazın girişi sayılmaz: istemci her oda ve köy açılışında `/auth/guest` çağırır. Sayaçlar bellekte, yeniden başlatınca sıfırlanır.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -54,9 +55,25 @@ Aynı komut `ui_effects.py` ile `apps/client/public/assets/effects/effects.png` 
 
 Android görsellerini de `render_ui.py` üretir. [Capacitor Assets](https://github.com/ionic-team/capacitor-assets#custom-mode) için kaynak dizini `--assetPath assets/app-icon`. `icon-only.png` ve `icon-1024.png` aynı opak ikondur. `icon-foreground.png` ve `icon-background.png` 1024×1024 katmanlardır. Betik, ön planı [Android güvenli alanına](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive) göre denetler. `splash.png` 2732×2732 boyutundadır. Önizlemenin son satırı kare ikonu, iki maske örneğini ve açılış ekranını gösterir.
 
+Sunum görselleri (`docs/sunum/`: `acilis`, `dongu`, `mimari`, `kapanis`, 1920×1080) kökte `/usr/bin/python3 assets/scripts/render_presentation.py` ile üretilir (Pillow ve numpy gerekir). Metinler, piksel yazı tipi ve QR kod script içindedir; istemci adresi değişirse yeniden üretilmeli.
+
+## Görsel işleri: Codex alt ajanı
+
+Görsel (`assets`) işlerini Claude, `codex exec` ile alt ajan olarak Codex'e yaptırır (Burak, 2026-12-20). Yalnızca görsel işleri için geçerlidir.
+
+1. Güncel `origin/main`'den ayrı worktree açılır: `git fetch origin && git worktree add ../microWars-<iş> -b feat/assets-<iş> origin/main`
+2. Codex worktree içinde, arka planda ve onay sormadan çalışır: `codex exec -s workspace-write "<görev>" > /tmp/codex-<iş>.log 2>&1`. Görev metni `assets/AGENTS.md` ve `assets/CODEX_TASK.md`'ye uymasını ister.
+3. Bitince logun yalnızca son 20 satırı okunur, çıktı ve önizleme denetlenir.
+4. Push ve PR'ı Claude yapar, merge kararı Burak'ındır. Merge'den sonra worktree ve branch silinir.
+
 ## Bilinen buglar
 
-- (yok)
+Hile denetimi (2026-12-20), düzeltilmedi, ekip kararı gerekir:
+
+- Baskının gerçek süresi denetlenmez: saldıran `raidStart` ile köyü ve tohumu alır, süre dolana kadar yerelde sınırsız deneyip en iyi komutları yollayabilir. Çözüm komutları canlı yollamaktır (protokol değişir).
+- İki misafir hesabıyla kendine karşı maç yapıp ödül toplanabilir; aynı oyuncu engeli yalnız hesap id'sine bakar. Hesap açma sınırı bunu yavaşlatır, engellemez.
+
+Sağlam çıkanlar: `raidSubmit`'te tür, tamsayı tick (≥ 1) ve biçim denetlenir. Tick üst sınırı ve ayrı komut sayısı sınırı yok ama etkisiz: baskın bitişinden sonraki tick'ler hiç işlenmez, mesaj 4 KB ile sınırlı, slot başına tek bırakma ve 2 emir hakkını motor uygular. Aynı baskın iki kez ödenmez (aşama denetimi + `raidSettledAt` koşulu). Eşzamanlı yükseltme köy satırı kilidiyle sıralanır, bakiye eksiye düşmez.
 
 ## Nasıl çalıştırılır ve test edilir
 
@@ -93,6 +110,7 @@ Android görsellerini de `render_ui.py` üretir. [Capacitor Assets](https://gith
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
 - CORS başlıklarını Colyseus ekler, ayrıca middleware yok. Geliştirmede her `Origin` kabul edilir. Production'da `restrictOrigins`, `matchMaker.controller.getCorsHeaders`'ı ezer (HTTP + matchmake) ve WebSocket el sıkışmasında izinsiz adrese 403 döner. `Origin` yollamayan istemci (sağlık denetimi, curl) engellenmez; asıl koruma token'dır.
+- İstemci adresi yayında `X-Real-IP`'den okunur (Railway'in belgelediği başlık), `trust proxy` açılmaz: Express onunla `X-Forwarded-For` okur, Railway atlama sayısını garanti etmez. IPv6'da /64 bloğu tek adres sayılır. Aynı ağdaki oyuncular sınırı paylaşır.
 - `prisma` paketi `dependencies`'te: migration yayında da çalışır. `importFileExtension = "js"` şemada sabit; yoksa Docker'da `.ts` import'lu client üretilir ve sunucu açılmaz.
 - Railway `railway.json` desteğini kaldırdı (2026-12-20): ayarlar doğrudan sunucu servisinde, listesi `docs/deploy.md`'de.
 - Oda kimliği = oda kodu. Oda private: `join` / `joinOrCreate` ile bulunmaz, yalnızca `joinById`. Maç başlayınca kilitlenir, ayrılanın yerine girilemez.

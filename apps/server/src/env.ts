@@ -11,6 +11,12 @@ export function parseOrigins(value: string | undefined): string[] {
     .filter((part) => part !== '');
 }
 
+/** Pozitif tamsayı; yoksa veya geçersizse varsayılan. */
+export function parsePositiveInt(value: string | undefined, fallback: number): number {
+  const parsed = Number(value?.trim());
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 /** Tarayıcının Origin başlığında yollayacağı biçim mi: şema + alan adı (+ port), yol yok. */
 function isHttpOrigin(value: string): boolean {
   return /^https?:/.test(value) && URL.canParse(value) && new URL(value).origin === value;

@@ -20,6 +20,7 @@ src/
   village.ts           köy kaydı: kayıttan okuma denetimi, savunma taşıma ve yükseltme (saf; kurallar sim validateVillage'da)
   engine.ts            createEngine(), createRaid(): motor seçiminin tek yeri
   http.ts              Express uçları (/health, /auth/guest, /me, GET+PUT /me/village, /me/village/upgrade, /champions/unlock)
+  rateLimit.ts         IP başına dakikalık istek sınırları (RATE_LIMITS), istemci adresi (X-Real-IP)
   auth/token.ts        oturum token'ı: signToken, verifyToken (tek doğrulama noktası)
   db/client.ts         Prisma Client + pg adapter (createDb)
   db/newPlayer.ts      yeni oyuncu verisi: başlangıç altını, bedelsiz şampiyonlar, varsayılan köy

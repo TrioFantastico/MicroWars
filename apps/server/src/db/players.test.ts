@@ -39,6 +39,7 @@ describe.skipIf(!url)('PlayerStore (Postgres)', () => {
   it('profil ve varsayılan köy okunur', async () => {
     const player = await store.findOrCreateGuest({ deviceId, name: 'Başka ad' });
     expect(player.name).toBe('Test');
+    expect(await store.findGuest(deviceId)).toEqual(player);
     expect(player.gold).toBe(balance.economy.startingGold);
     expect(player.champions.map((c) => c.championId)).toEqual(['barbar', 'goblin', 'okcu']);
     expect(await store.getProfile(player.id)).toEqual(player);
@@ -46,6 +47,7 @@ describe.skipIf(!url)('PlayerStore (Postgres)', () => {
   });
 
   it('olmayan oyuncu için null döner', async () => {
+    expect(await store.findGuest(`${deviceId}-yok`)).toBeNull();
     expect(await store.getProfile(randomUUID())).toBeNull();
     expect(await store.getVillage(randomUUID())).toBeNull();
     expect(await store.saveDefenses(randomUUID(), [])).toBeNull();

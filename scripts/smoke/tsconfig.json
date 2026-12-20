@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "paths": {
+      "@colyseus/sdk": [
+        "../../apps/server/node_modules/@colyseus/sdk",
+        "../../apps/server/node_modules/@colyseus/sdk/build/index.mjs"
+      ],
+      "@microwars/shared": ["../../packages/shared/src/index.ts"]
+    }
+  },
+  "include": ["online.ts"]
+}

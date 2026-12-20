@@ -110,6 +110,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
 - [x] Havanın kaldırılması (server): eski köylerin geçişi, havan için 400 (balance değişikliği A'da)
 - [x] Yayın hazırlığı (server): Dockerfile, açılışta migration, ortam denetimi, CORS kısıtı, `docs/deploy.md`
+- [x] Hile önlemleri (server): IP bazlı istek sınırları (429 `rateLimited`), baskın ve yükseltme denetimi
 - [x] CI: Postgres servisi, depo testleri CI'da koşar
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
 - [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
@@ -129,4 +130,5 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Uçan ok ve büyü topu (efekt atlası, online dahil), savaş üst şeridi can barları, arayüz görselleri (logo, altın/odun, sancak, meteor, ses), Türkçe adlar — Kutay, feat/client-gorsel (PR açık, önce #81)
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
-- [ ] Capacitor APK
+- [x] Sunum görselleri (Codex): açılış, döngü, mimari, kapanış (`docs/sunum/`)
+- [x] Capacitor APK — Badu, feat/client-apk (PR açık; debug APK; sunucu CORS `https://localhost` Burak'ta)

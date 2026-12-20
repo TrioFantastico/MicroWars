@@ -1,7 +1,20 @@
 import { randomInt } from 'node:crypto';
-import express, { type Application, type NextFunction, type Request, type Response } from 'express';
+import express, {
+  type Application,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
 import { signToken, verifyToken } from './auth/token.js';
 import type { PlayerProfile, PlayerStore, UnlockFailure, UpgradeFailure } from './db/players.js';
+import {
+  clientKey,
+  createRateLimiter,
+  RATE_LIMITS,
+  type RateLimiter,
+  type RateLimits,
+} from './rateLimit.js';
 
 const MAX_DEVICE_ID_LENGTH = 128;
 const MAX_NAME_LENGTH = 20;
@@ -59,8 +72,31 @@ function authenticate(req: Request, res: Response): string | null {
   return payload?.playerId ?? null;
 }
 
+/** İsteği sayar; sınır aşıldıysa 429 yazar ve false döner. */
+function allowRequest(limiter: RateLimiter, req: Request, res: Response): boolean {
+  const retryAfter = limiter.hit(clientKey(req));
+  if (retryAfter === 0) return true;
+  res.set('Retry-After', String(retryAfter));
+  sendError(res, 429, 'rateLimited', 'Çok fazla istek, biraz bekleyip yeniden dene');
+  return false;
+}
+
+/** Uçtan önce, gövde okunmadan çalışan sınır. */
+function rateLimit(limit: number): RequestHandler {
+  const limiter = createRateLimiter(limit);
+  return (req, res, next) => {
+    if (allowRequest(limiter, req, res)) next();
+  };
+}
+
 /** Colyseus'un Express uygulamasına HTTP uçlarını ekler. CORS başlıklarını Colyseus yazar (bkz. cors.ts). */
-export function registerHttpRoutes(app: Application, players: PlayerStore): void {
+export function registerHttpRoutes(
+  app: Application,
+  players: PlayerStore,
+  limits: RateLimits = RATE_LIMITS,
+): void {
+  const guestCreation = createRateLimiter(limits.guestCreate);
+
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
@@ -77,7 +113,9 @@ export function registerHttpRoutes(app: Application, players: PlayerStore): void
       sendError(res, 400, 'invalidName', `Ad 1-${MAX_NAME_LENGTH} karakter olmalı`);
       return;
     }
-    const player = await players.findOrCreateGuest({ deviceId, name });
+    const existing = await players.findGuest(deviceId);
+    if (!existing && !allowRequest(guestCreation, req, res)) return;
+    const player = existing ?? (await players.findOrCreateGuest({ deviceId, name }));
     res.json({ token: signToken(player.id), player: toPlayerResponse(player) });
   });
 
@@ -98,47 +136,62 @@ export function registerHttpRoutes(app: Application, players: PlayerStore): void
     else sendError(res, 401, 'unauthorized', 'Oyuncu bulunamadı, yeniden giriş yap');
   });
 
-  app.put('/me/village', express.json({ limit: '10kb' }), async (req, res) => {
-    const playerId = authenticate(req, res);
-    if (!playerId) return;
-    const { defenses } = (req.body ?? {}) as { defenses?: unknown };
-    const result = await players.saveDefenses(playerId, defenses);
-    if (!result) sendError(res, 401, 'unauthorized', 'Oyuncu bulunamadı, yeniden giriş yap');
-    else if (!result.ok) sendError(res, 400, 'invalidVillage', result.error);
-    else res.json(result.value);
-  });
+  app.put(
+    '/me/village',
+    rateLimit(limits.villageSave),
+    express.json({ limit: '10kb' }),
+    async (req, res) => {
+      const playerId = authenticate(req, res);
+      if (!playerId) return;
+      const { defenses } = (req.body ?? {}) as { defenses?: unknown };
+      const result = await players.saveDefenses(playerId, defenses);
+      if (!result) sendError(res, 401, 'unauthorized', 'Oyuncu bulunamadı, yeniden giriş yap');
+      else if (!result.ok) sendError(res, 400, 'invalidVillage', result.error);
+      else res.json(result.value);
+    },
+  );
 
-  app.post('/me/village/upgrade', express.json({ limit: '10kb' }), async (req, res) => {
-    const playerId = authenticate(req, res);
-    if (!playerId) return;
-    const { structureId } = (req.body ?? {}) as { structureId?: unknown };
-    const result =
-      typeof structureId === 'string'
-        ? await players.upgradeDefense(playerId, structureId)
-        : ({ ok: false, error: 'unknownDefense' } as const);
-    if (result.ok) {
-      res.json({ player: toPlayerResponse(result.player), village: result.village });
-      return;
-    }
-    const { status, code, message } = UPGRADE_ERRORS[result.error];
-    sendError(res, status, code, message);
-  });
+  app.post(
+    '/me/village/upgrade',
+    rateLimit(limits.villageUpgrade),
+    express.json({ limit: '10kb' }),
+    async (req, res) => {
+      const playerId = authenticate(req, res);
+      if (!playerId) return;
+      const { structureId } = (req.body ?? {}) as { structureId?: unknown };
+      const result =
+        typeof structureId === 'string'
+          ? await players.upgradeDefense(playerId, structureId)
+          : ({ ok: false, error: 'unknownDefense' } as const);
+      if (result.ok) {
+        res.json({ player: toPlayerResponse(result.player), village: result.village });
+        return;
+      }
+      const { status, code, message } = UPGRADE_ERRORS[result.error];
+      sendError(res, status, code, message);
+    },
+  );
 
-  app.post('/champions/unlock', express.json({ limit: '10kb' }), async (req, res) => {
-    const playerId = authenticate(req, res);
-    if (!playerId) return;
-    const { championId } = (req.body ?? {}) as { championId?: unknown };
-    const result =
-      typeof championId === 'string'
-        ? await players.unlockChampion(playerId, championId)
-        : ({ ok: false, error: 'unknownChampion' } as const);
-    if (result.ok) {
-      res.json(toPlayerResponse(result.player));
-      return;
-    }
-    const { status, code, message } = UNLOCK_ERRORS[result.error];
-    sendError(res, status, code, message);
-  });
+  app.post(
+    '/champions/unlock',
+    rateLimit(limits.championUnlock),
+    express.json({ limit: '10kb' }),
+    async (req, res) => {
+      const playerId = authenticate(req, res);
+      if (!playerId) return;
+      const { championId } = (req.body ?? {}) as { championId?: unknown };
+      const result =
+        typeof championId === 'string'
+          ? await players.unlockChampion(playerId, championId)
+          : ({ ok: false, error: 'unknownChampion' } as const);
+      if (result.ok) {
+        res.json(toPlayerResponse(result.player));
+        return;
+      }
+      const { status, code, message } = UNLOCK_ERRORS[result.error];
+      sendError(res, status, code, message);
+    },
+  );
 
   // Express hata işleyicisini dört parametresinden tanır.
   app.use(

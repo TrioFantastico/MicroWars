@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseOrigins, productionEnvErrors } from './env.js';
+import { parseOrigins, parsePositiveInt, productionEnvErrors } from './env.js';
 
 const valid = {
   NODE_ENV: 'production',
@@ -51,4 +51,19 @@ describe('productionEnvErrors', () => {
       ]);
     },
   );
+});
+
+describe('parsePositiveInt', () => {
+  it.each([
+    ['50', 50],
+    [' 5 ', 5],
+    [undefined, 30],
+    ['', 30],
+    ['0', 30],
+    ['-3', 30],
+    ['1.5', 30],
+    ['çok', 30],
+  ])('%j → %i', (value, expected) => {
+    expect(parsePositiveInt(value, 30)).toBe(expected);
+  });
 });
