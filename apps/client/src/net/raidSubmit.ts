@@ -10,6 +10,9 @@ export const RAID_SUBMIT_GRACE_MS = 5000;
 /** Baskın geride kaldıysa phaseEndsAt'ten bu kadar önce kalan adımlar çizilmeden işletilir. */
 export const RAID_DEADLINE_LEAD_MS = 2000;
 
+/** Yenileyen saldırana bundan az süre kaldıysa baskın yeniden açılmaz, hemen kapatılır. */
+export const RAID_RESUME_MIN_MS = 15_000;
+
 type RaidSubmit = ClientMessagePayloads['raidSubmit'];
 
 export function messageBytes(payload: unknown): number {
@@ -31,6 +34,11 @@ export function buildRaidSubmit(
     list.splice(i, 1);
   }
   return { commands: list };
+}
+
+/** Baskını baştan oynamaya yetecek süre kaldı mı (bitiş bilinmiyorsa evet). */
+export function canPlayRaid(now: number, phaseEndsAt: number | undefined): boolean {
+  return phaseEndsAt === undefined || phaseEndsAt - now >= RAID_RESUME_MIN_MS;
 }
 
 /** invalidRaidCommands sonrası bir kez yeniden denenir: hak kaldıysa ve sunucu hâlâ bekliyorsa. */

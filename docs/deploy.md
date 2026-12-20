@@ -59,6 +59,12 @@ Batu veya Kutay `main`'e merge edince Railway yayını kendiliğinden başlatmaz
 - **Onaylamak için:** Railway hesabı projeye bağlı olan kişi (Burak) panelde `honest-flexibility` → `@microwars/server` → Deployments altında bekleyen yayını açıp onaylar. Her servis ayrı onaylanır.
 - **CLI ile:** bekleyen onay yerine `main`'in son commit'i doğrudan yayınlanabilir: `railway redeploy -s @microwars/server -e production --commit <tam SHA> -y`
 
+## Güvenli sürüm
+
+- Güvenli sürüm: `guvenli-1` (`b015e60`), 2026-12-20.
+- Aktif deploy ID'leri: server `b3e96db5-95c5-4b50-a2fd-1b7819645bc2` (`8ec422d`; #100 sunucuyu değiştirmediği için Railway atladı), client `ffbece27-3fa3-496b-9906-d62aea052d6b` (`b015e60`).
+- Geri dönüş: Railway'de ilgili serviste o deploy > Redeploy.
+
 ## Açılışta ne olur
 
 Ortam denetimi → `prisma migrate deploy` → sunucu. Biri başarısızsa sunucu açılmaz, `/health` yanıt vermez ve Railway eski sürümü yayında tutar; neden deploy loglarında yazar. Migration'lar geri alınmaz: eski sürüme dönülürse veritabanı yeni şemada kalır.

@@ -690,9 +690,7 @@ export class RaidScene extends Phaser.Scene {
     if (this.online) {
       // Sekme arkadayken de hemen gider; sonucu sunucu hesaplar, sahneyi aşama değiştirir.
       currentMatch()?.submitRaid(this.source.commands);
-      this.time.delayedCall(END_DELAY_MS, () =>
-        this.scene.start(SceneKey.Waiting, { reason: 'report' }),
-      );
+      this.time.delayedCall(END_DELAY_MS, () => currentMatch()?.showWaitingForReport());
       return;
     }
     updateSession({ raidResult: result });

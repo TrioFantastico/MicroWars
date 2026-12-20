@@ -76,6 +76,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Baskın: sancak, geri çekilme, canlı ganimet sayacı — Kutay, feat/client-baskin-online
 - [x] Geçiş + baskın online akışı (`transition`, `raidDecision`, `raidStart`, `raidSubmit`, `report`) ve rapor ekranı — Kutay, feat/client-baskin-online (PR açık, iki pencereyle denenmeli)
 - [x] Savunan bekleme ekranında Geç (oda arkada açık), rapor bildirimi, arkada kendi köyü, savunan rapor düzeni — Kutay, feat/client-baskin-gec (iki pencereyle denenmeli)
+- [x] Prova düzeltmeleri: tekrardan sonra canlı baskın, rapor beklemesi, eski bildirim, iptal sonrası hata (2 ve 4 provadan sonra, B-client.md) — Kutay, feat/client-prova-duzeltme
 - [x] Meteor hedefleme ve efekti — PR 6 (iki bilgisayarda online denendi)
 - [x] Kadro menüde ve localStorage'da; oda akışında kadro ekranı yok — PR 6
 - [x] Geçiş ekranı, antrenman (sim `transition`) — Kutay, feat/client-baskin
@@ -136,6 +137,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Yayında şampiyon kilidi açık: `ENFORCE_CHAMPION_LOCKS=true` (`/health` ve `pnpm smoke` canlıda geçti) — Burak
 - [x] Sunum hesabını sıfırlama aracı (`pnpm demo:reset`, Codex) — Burak, feat/server-demo-reset
+- [x] Hata: baskında sayfa yenileyen saldıran "Rapor bekleniyor"da kalıyor — Burak, feat/server-baskin-f5 (PR açık)
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
 - [x] Sunum görselleri (Codex): açılış, döngü, mimari, kapanış (`docs/sunum/`)
 - [x] Capacitor APK — Badu, feat/client-apk (PR açık; debug APK; sunucu CORS `https://localhost` Burak'ta)

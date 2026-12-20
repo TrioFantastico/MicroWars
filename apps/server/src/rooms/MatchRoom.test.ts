@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createServer, type AddressInfo } from 'node:net';
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { matchMaker, Server } from '@colyseus/core';
 import { Client, type Room } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
@@ -167,6 +167,23 @@ async function freePort(): Promise<number> {
   const { port } = probe.address() as AddressInfo;
   await new Promise((resolve) => probe.close(resolve));
   return port;
+}
+
+/** Sunucuya gecikmeli bağlantı (her yönde ms): canlıdaki ağ, yerel testte görünmeyen sırayı açar. */
+async function laggyEndpoint(target: string, ms: number) {
+  const pipe = (from: Socket, to: Socket) => {
+    from.on('data', (data) => setTimeout(() => to.writable && to.write(data), ms));
+    from.on('close', () => setTimeout(() => to.destroy(), ms));
+    from.on('error', () => undefined);
+  };
+  const proxy = createServer((socket) => {
+    const upstream = connect(Number(new URL(target).port), 'localhost');
+    pipe(socket, upstream);
+    pipe(upstream, socket);
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, resolve));
+  const { port } = proxy.address() as AddressInfo;
+  return { endpoint: `ws://localhost:${port}`, close: () => proxy.close() };
 }
 
 describe('MatchRoom', () => {
@@ -896,6 +913,41 @@ describe('MatchRoom', () => {
       await untilReports(back, defender);
       expect(settled).toHaveLength(1);
       expect(back.raidStarts).toHaveLength(1);
+    });
+
+    it('ağ gecikmeliyken yenileyen saldırana raidStart durumdan sonra gelir', async () => {
+      const { attacker, defender } = await finishBattle();
+      await untilStart(attacker);
+      const token = drop(attacker);
+      await untilDropped(defender, attacker);
+      // Katılma onayı yayın aralığından (100 ms) geç ulaşır.
+      const laggy = await laggyEndpoint(endpoint, 150);
+      try {
+        const back = track(await new Client(laggy.endpoint).reconnect(token));
+        const phases: (string | undefined)[] = [];
+        back.room.onMessage(ServerMessage.RaidStart, () => phases.push(back.state()?.phase));
+        await untilStart(back);
+        expect(phases).toEqual(['raid']);
+        expect(back.raidStarts).toEqual(attacker.raidStarts);
+      } finally {
+        laggy.close();
+      }
+    });
+
+    it('az süre kala yenileyen boş komut yollar: baskın ganimetsiz kapanır, rapor hemen gelir', async () => {
+      const { attacker, defender } = await finishBattle();
+      await untilStart(attacker);
+      const endsAt = defender.state().phaseEndsAt;
+      const token = drop(attacker);
+      await untilDropped(defender, attacker);
+      const back = track(await new Client(endpoint).reconnect(token));
+      await untilStart(back);
+      back.room.send(ClientMessage.RaidSubmit, { commands: [] });
+      await untilReports(back, defender);
+      expect(Date.now()).toBeLessThan(endsAt);
+      expect(settled).toHaveLength(1);
+      expect(settled[0]!.result.loot).toEqual(NO_RESOURCES);
+      expect(back.reports[0]!.raid).toEqual(settled[0]!.result);
     });
 
     it('savunan kopsa da baskın sürer; raporu dönünce gelir', async () => {

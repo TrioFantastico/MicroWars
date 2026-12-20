@@ -107,7 +107,7 @@ export class TransitionScene extends Phaser.Scene {
     if (this.leaving) return;
     this.leaving = true;
     this.countdown?.stop();
-    this.scene.start(key);
+    this.scene.start(key, key === SceneKey.Raid ? {} : undefined);
   }
 
   private addHeader(): void {
