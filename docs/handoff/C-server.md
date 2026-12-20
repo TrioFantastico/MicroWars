@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), IP bazlı istek sınırları ve hile denetimi
+**Son güncelleme:** 2026-12-20, Burak (C), Codex ile görsel işi yöntemi
 
 ## Bitenler
 
@@ -54,6 +54,15 @@ Arayüz için Blender 5.3.1 ile kökte `blender -b --factory-startup --python-ex
 Aynı komut `ui_effects.py` ile `apps/client/public/assets/effects/effects.png` ve `effects.json` üretir. Tüm karelerin merkezi (0.5, 0.5). `arrow` (24×8) sağa bakar. `arrow_trail` (48×8) ve `magic_orb` (16×16) döngülüdür. `hit_spark` (16×16) bir kez oynar. Üç animasyonun kareleri `_00`–`_03` eklerini kullanır ve 20 kare/sn hızında oynatılır.
 
 Android görsellerini de `render_ui.py` üretir. [Capacitor Assets](https://github.com/ionic-team/capacitor-assets#custom-mode) için kaynak dizini `--assetPath assets/app-icon`. `icon-only.png` ve `icon-1024.png` aynı opak ikondur. `icon-foreground.png` ve `icon-background.png` 1024×1024 katmanlardır. Betik, ön planı [Android güvenli alanına](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive) göre denetler. `splash.png` 2732×2732 boyutundadır. Önizlemenin son satırı kare ikonu, iki maske örneğini ve açılış ekranını gösterir.
+
+## Görsel işleri: Codex alt ajanı
+
+Görsel (`assets`) işlerini Claude, `codex exec` ile alt ajan olarak Codex'e yaptırır (Burak, 2026-12-20). Yalnızca görsel işleri için geçerlidir.
+
+1. Güncel `origin/main`'den ayrı worktree açılır: `git fetch origin && git worktree add ../microWars-<iş> -b feat/assets-<iş> origin/main`
+2. Codex worktree içinde, arka planda ve onay sormadan çalışır: `codex exec -s workspace-write "<görev>" > /tmp/codex-<iş>.log 2>&1`. Görev metni `assets/AGENTS.md` ve `assets/CODEX_TASK.md`'ye uymasını ister.
+3. Bitince logun yalnızca son 20 satırı okunur, çıktı ve önizleme denetlenir.
+4. Push ve PR'ı Claude yapar, merge kararı Burak'ındır. Merge'den sonra worktree ve branch silinir.
 
 ## Bilinen buglar
 
