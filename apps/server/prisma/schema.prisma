@@ -60,6 +60,8 @@ model Match {
   result        Json
   /// Baskın ekonomisinin uygulandığı an; doluysa yeniden ödenmez.
   raidSettledAt DateTime?
+  /// Sunucunun hesapladığı baskın sonucu (shared RaidResult); baskın yapılmadıysa boş.
+  raidResult    Json?
   createdAt     DateTime  @default(now())
   player0       Player    @relation("team0", fields: [player0Id], references: [id])
   player1       Player    @relation("team1", fields: [player1Id], references: [id])
