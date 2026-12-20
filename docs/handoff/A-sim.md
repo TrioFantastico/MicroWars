@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — köy doğrulama (`validateVillage`, PR açık, ekip onayı bekleniyor)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — baskın çekirdeği (`createRaidEngine`, PR açık; shared değişikliği: ekip onayı bekleniyor)
 
 ## Bitenler
 
@@ -21,7 +21,15 @@
 - Şampiyon kilidi (`feat/balance-kilit-acma`, shared): `champions.<id>.unlockCost` (barbar/okçu/goblin 0, dev 1500, büyücü 3000), `economy.startingGold` 1500; `upgrades.champion` kaldırıldı, `upgradeCost` yalnız `'defense'` izini alır. Sim etkilenmez (`applyLevel` aynen).
 - Geçiş `transition: TransitionFn` (`src/transition.ts`, testler `src/transition.test.ts`): yalnız kazananın slotları; sağ kalanlar eksik canın `healMissingHpRatio` kadarını iyileştirir, `floor(dead · reviveDeadRatio)` birim `applyLevel` azami canının `reviveHpRatio` katıyla döner (ayrıca iyileşmez), seviye taşınır. Oranlar `balance.transition`'dan.
 - Köy doğrulama `validateVillage(village, { ownedLevels }, balance)` (`src/validate.ts`, testler `src/validate.test.ts`): sabit binalar `balance.village.buildings` ile aynı id/tür/konumda ve eksiksiz; her yapı dikdörtgeni köy alanı içinde ve giriş şeridi dışında; yapılar çakışmaz; savunma sayısı `village.maxDefenses` sınırında; savunma seviyesi `ownedLevels[id]`'yi aşmaz (kayıtta olmayan savunma reddedilir). Shared: her yapıya `size: { w, h }` (belediye 4x4, maden/oduncu 3x3, savunmalar 2x2), `village.maxDefenses` (her tür 1), varsayılan okçu kulesi (16,7) → (17,7) (altın madeniyle çakışıyordu).
-- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç).
+- Baskın çekirdeği `createRaidEngine(balance)` (`src/raid/engine.ts`, yapılar `src/raid/structures.ts`, `runRaid` `src/raid/run.ts`, testler `src/raid/engine.test.ts`), `RaidEngine` arayüzünü uygular:
+  - Kadro TransitionResult'tan: birim id'leri init'te slot sırası + slot içi sırayla, mevcut canlarla; istatistik `applyLevel`. Bırakılmayan birim frame'de yok, savaşa katılmaz.
+  - Bırakma (`raidDrop`): slot başına bir kez, tek grup (2·unitRadius ızgara, ilk sıra üstte), nokta x `entryLane.minX..maxX` ve y `0..village.height`; geçersiz komut yok sayılır. Bırakılan birim o tick'te hareket eder.
+  - Eşzamanlı tick: bırakmalar (slot sırasıyla) → görüntü → savunma kararları (düşen mermiler + yeni atışlar) ve birim kararları → ayrışma + köy sınırı → tüm hasarlar birlikte (kalan canla sınırlı) → ölüm/yıkım sonda → bitiş → SimFrame (`structures` dolu, `units` yalnız bırakılanlar).
+  - Birim hedefi: en yakın yıkılmamış yapı (dikdörtgene mesafe², eşitlikte küçük id, string karşılaştırma); menzil kenardan: `max(0, mesafe − unitRadius)`. Düz çizgide en yakın noktaya yürür; çarpışma/yol bulma yok.
+  - Savunma: `attack` alanı olan yapılar; hedef `minRange..range` bandındaki en yakın canlı birim (aynı kenar ölçüsü, eşitlikte küçük id). `impactDelay` 0 ise anında (okçu kulesi), değilse mermi atış anındaki hedef konumuna `secondsToTicks(impactDelay)` sonra düşer (havan); `splashRadius` > 0 ise merkeze uzaklık ≤ yarıçap olan tüm canlı birimler, değilse yalnız hedef. Yıkılan havanın havadaki mermisi yine düşer. Seviye `applyLevel`.
+  - Bitiş (aynı tick'te sıra): allDestroyed (barikat dahil tüm yapılar) → attackersDead (tüm birimler bırakıldı ve öldü; boş kadro tick 1'de) → timeout (`raidMaxSeconds`). Belediye düşünce sürer, `townHallDestroyed` true; olay `buildingDestroyed` (structureType belediye). `structureDamage` tüm yapılar (köy sırası), `destroyedStructureIds` yıkım sırası, `loot` şimdilik 0 (PR3).
+- Ortak modül `src/spatial.ts`: `gridPositions` (grup ızgarası) ve `separate` (ayrışma) meydan ve baskın için; taşıma öncesi/sonrası 3 meydan fixture'ının sonuç ve frame hash'i aynı.
+- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (`fixtures/baskin-varsayilan.json`: 43.2 sn attackersDead, maden + oduncu + barikat yıkıldı, hash a8d31787).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -29,9 +37,9 @@
 
 ## Sıradaki 3 iş
 
-1. Blok 2 baskın hazırlığı (`RaidEngine`: slot bırakma, yapılar, savunma saldırıları, sancak, ganimet).
-2. Baskın kuralları: sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme, ganimet ve fetih olayları.
-3. Dev ve goblin baskın davranışları (prioritizeDefenses, resourceDamage, resourceApproachSpeed).
+1. PR2 `feat/sim-baskin-sancak`: sancak emirleri (2 hak, geçersiz emir hak tüketmez, trait önceliklerinin önüne geçer) ve geri çekilme.
+2. PR3 `feat/sim-baskin-ganimet`: ganimet, `loot` olayı, trait davranışları (prioritizeDefenses, resourceDamage, resourceApproachSpeed, buildingDamageMultiplier tüm yapılara).
+3. Baskın dengesi: varsayılan köyde havan goblin grubunu tek mermide siliyor (90 hasar > 85 can); denge turunda bakılmalı.
 
 ## Bilinen buglar
 
@@ -73,4 +81,8 @@
 - (2026-12-20, ekip onaylı) Şampiyonlar altınla yükseltilmez, altın kilit açar (`unlockCost`). `SquadSlot.level` kalır (ileride çağ kademesi), sunucu şimdilik hep 1 doldurur; sim seviyeyi yine `applyLevel` ile uygular. Kilit kontrolü sunucuda (`ENFORCE_CHAMPION_LOCKS`), balance.json'da alanı yok.
 - Geçiş: kazananın her slotu sonuçta kalır (hiç birimi kalmayan slot `units: []`, `revived: 0`). `units` sırası: önce iyileşen sağ kalanlar (BattleResult sırasıyla), sonra dönenler. Can değerleri yuvarlanmaz (sim kayan noktayla çalışır). Dönenlerin azami canı slot seviyesine göre `applyLevel` ile hesaplanır. Girdi değiştirilmez.
 - (2026-12-20, kullanıcı kararı) Köy geometrisi: yapı konumu dikdörtgenin merkezi, boyut `balance.{buildings,defenses}.<tür>.size`; kodda boyut veya kare varsayımı yok. Kenar teması çakışma değildir (yalnız pozitif alanlı kesişme); sol kenar `entryLane.maxX`'e değebilir. Sahip olunan seviyeler yapı id'sine göre gelir (`Record<id, Level>`, sunucu `Village.defenses` kaydından). Sonuç temizlenmiş kopya: köy ölçüsü balance'tan, sabit binalarda `level` yok, savunmalarda `level` (yoksa 1). İlk hatada durur; hata metni Türkçe. Balance şemasının kendi köy denetimi (merkez noktası) daha gevşektir; asıl geometri denetimi `validateVillage`'dadır ve varsayılan köy testte bundan geçer.
+- (2026-12-20, kullanıcı kararı) Baskında yapılar hareketi engellemez (çarpışma, yol bulma yok). Barikat yalnız yüksek canlı yapıdır, en yakın yapı kuralıyla oyalar; `blocksMovement` alanı shared şema ve balance.json'dan kaldırıldı.
+- (2026-12-20, kullanıcı kararı) `townHallDestroyed` için yeni SimEvent yok: `buildingDestroyed` (structureType belediye) + `RaidResult.townHallDestroyed`.
+- (2026-12-20, kullanıcı kararı) Barbarın `buildingDamageMultiplier`'ı tüm yapılara; dev (`prioritizeDefenses`) yalnız `attack` alanı olan savunmaları önceler (barikat hariç). Sancak emri trait önceliklerinin önüne geçer; yapı yıkılana veya konuma varılana kadar sürer (PR2-3).
+- B için not: havan atışının (fırlatma) ayrı olayı yok; isabet `damage` olayıyla (sourceId yapı id'si) gelir.
 - Oyuncu yerleşiminde slot kapasitesini aşan sayı kırpılır, geçersiz slot yok sayılır (asıl doğrulama sunucuda).
