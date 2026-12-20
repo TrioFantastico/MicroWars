@@ -185,3 +185,16 @@ Script sonunda ilk beşini kendisi denetler, biri tutmazsa hata koduyla çıkar:
 - Diğer şampiyonlar, yapılar ve efektler bu görevde yok. Barbar onaylanınca ayrı görev olur.
 - Dışarıdan indirilen model, doku veya font kullanılmaz.
 - Branch: `feat/assets-barbar`. PR açıklamasına `preview.png` ve toplam render süresi eklenir. Merge edilmez, ekip bakar.
+
+## Köy yapıları
+
+Yeni yapı için `balance.json` içindeki `buildings` veya `defenses` anahtarıyla aynı adlı `assets/scripts/structures/<id>.py` modülünü ekle. Depo kökünden tek komutla üret (örnekte `havan` yerine yapı kimliğini yaz).
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_structure.py -- havan
+```
+
+- Modülün `build(model, state, frame)` fonksiyonu her karede ortak temel üzerine geometri ekler. `structures/parts.py` içindeki `model.solid` için yerel taban her iki eksende −1 ile +1 arasındadır. Merkez dünya orijinidir. X ve Y ölçüleri sırasıyla `size.w / 2` ve `size.h / 2`, yükseklik küçük kenarın yarısıyla çarpılır.
+- `render_common.py` karakterlerle aynı kamera, ışık, palet ve Holdout maskesini kullanır. Kare boyutu tabana göre değişir. Ölçek sabit kalır ve taban merkezi her karede `(0.5, 0.75)` olur.
+- Atlas tek satır ve tek açıdır. İlk iki kare `intact_00` ve `destroyed_00` olur. `attack` alanı olan yapılarda (okcu_kulesi ve havan) ardından `attack_00` … `attack_03` gelir. Saldırı 10 fps hızında bir kez oynatılır.
+- `apps/client/public/assets/structures/<id>/` altındaki `<id>.png` ve `<id>_mask.png` aynı Phaser atlasını (`<id>.json`) kullanır. İki takımın önizlemesi `assets/renders/<id>/preview.png` dosyasındadır.
