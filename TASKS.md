@@ -110,5 +110,6 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [ ] Havan köyden çıktı (`maxDefenses.havan` 0), varsayılan köyde 2. okçu kulesi `okcu_kulesi_2` (15,10), şampiyon hızları ×1.3 — Badu (shared + sim, PR açık; server #60 ile birlikte merge edilecek)
 - [ ] Denge turu
 - [ ] Efekt ve ses
+- [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [ ] Web yayını
 - [ ] Capacitor APK
