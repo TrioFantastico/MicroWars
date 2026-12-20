@@ -50,7 +50,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
 - [x] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar, PR #23)
 - [x] Okçu, dev, goblin ve büyücü için 110’ar karelik atlaslar ve takım maskeleri
-- [x] Kesintisiz çim zemini (512×512) ve iki takımlı 3×3 döşeme kontrolü
+- [x] Çim, kuru ot ve toprak (512×512), 17 karelik süs atlası ve iki takımlı döşeme kontrolü
 
 ## Blok 2 (saat 10-20)
 

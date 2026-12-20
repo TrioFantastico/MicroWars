@@ -83,6 +83,11 @@ def read_png(path):
 
 def preview(tile):
     canvas = np.tile(tile, (3, 3, 1))
+    barbarians(canvas)
+    return canvas
+
+
+def barbarians(canvas):
     folder = PUBLIC / "champions/barbar"
     frames = json.loads((folder / "barbar.json").read_text())["frames"]
     color = read_png(folder / "barbar.png")
@@ -101,13 +106,42 @@ def preview(tile):
             top = canvas.shape[0]//2 + dy - h//2
             opaque = sprite[..., 3] > 0
             canvas[top:top+h, left:left+w][opaque] = sprite[opaque]
-    return canvas
+
+
+def overview():
+    import terrain_decor
+
+    output = PUBLIC / "terrain"
+    cache = ROOT / "assets/renders/decor"
+    cache.mkdir(parents=True, exist_ok=True)
+    atlas, frames = terrain_decor.build(output, cache, read_png(output / "dirt.png"), field)
+    panels = []
+    for name in cfg.TERRAIN:
+        tile = read_png(output / (name + ".png"))
+        canvas = np.tile(tile, (2, 2, 1))[282:742, 302:722].copy()
+        positions = [(88, 90), (338, 110), (100, 351), (325, 380),
+                     (45, 140), (161, 71), (240, 367), (354, 212), (151, 319), (62, 262),
+                     (83, 100), (359, 310), (262, 94), (82, 384),
+                     (150, 78), (367, 219), (162, 324)]
+        for info, (cx, cy) in zip(frames.values(), positions, strict=True):
+            rect = info["frame"]
+            x, y, w, h = (rect[k] for k in ("x", "y", "w", "h"))
+            src = atlas[y:y+h, x:x+w]
+            left, top = cx - w//2, cy - round(.75*h)
+            dst = canvas[top:top+h, left:left+w, :3]
+            alpha = src[..., 3:] / 255
+            dst[:] = np.rint(src[..., :3]*alpha + dst*(1-alpha))
+        barbarians(canvas)
+        panels.append(canvas)
+    (cache / "preview.png").write_bytes(sheet.png(np.hstack(panels)))
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("terrain", choices=cfg.TERRAIN)
+    parser.add_argument("terrain", choices=[*cfg.TERRAIN, "decor"])
     name = parser.parse_args(sys.argv[sys.argv.index("--")+1:]).terrain
+    if name == "decor":
+        return overview()
     settings = cfg.TERRAIN[name]
     cache = ROOT / "assets/renders" / name
     cache.mkdir(parents=True, exist_ok=True)

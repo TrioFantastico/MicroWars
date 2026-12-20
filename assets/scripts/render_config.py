@@ -37,4 +37,19 @@ TERRAIN = {
         "palette": "709453 789c57 80a35b 86a95e 8caf61 93b565 9bbc6a".split(),
         "tufts": 1850,
     },
+    "dry": {
+        "palette": "aa925d b29a63 baa169 c1a76e c7ad73 cdb377 d5bb7d".split(),
+        "tufts": 1050,
+    },
+    "dirt": {
+        "palette": "816443 886c49 90734e 977953 9d7f58 a4855d ac8d63".split(),
+        "tufts": 0,
+    },
+}
+
+# Ot, taş ve çiçeklerde gölgeden ışığa.
+DECOR = {
+    "tuft": "657544 748949 899d51 a0ae60 b7bf72".split(),
+    "stone": "736858 847965 978e79 aaa28c bdb49c".split(),
+    "flower": "ad8651 c69e5a d9b767 e6cf8b f1dfab".split(),
 }
