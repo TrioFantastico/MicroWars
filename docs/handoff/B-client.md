@@ -92,7 +92,6 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - Online baskın tarayıcıda uçtan uca denenmedi (yalnız birim testleri). Baskında yenileyen saldıran baskına kalan sürede baştan başlar; süre yetmezse son anda kalan adımlar boş komutla işletilir.
 - `RAID_SUBMIT_GRACE_MS` (5 sn) sunucudaki `RAID_SUBMIT_GRACE_SECONDS`'ın kopyası; sunucuda değişirse burası da değişmeli.
 - Baskın Sonucu ham ganimeti gösterir (ekonomi sunucuda); antrenmanda kasaya yazılmaz.
-- Provadan sonra (2026-12-20): Hızlı Maç'ta bağlanırken Vazgeç'e basıp hemen Oda Aç seçilirse, geç biten eski bağlantı `connectMatch`'te `active`'i ezer; yeni oda `currentMatch()`'ten düşer. Bağlanma denemesine sayaç eklenmeli.
 - Provadan sonra (2026-12-20): Bekleme sahnesi kendi içinde yeniden açılınca (karar → baskın) geç gelen köy isteği ikinci `VillageView` çizip ortak zemin dokusunu silebilir. `WaitingScene`'de istek başına sayaç gerekli.
 - Havan atışı yalnızca isabette görünür (sim atış olayı vermiyor). Büyük yapılarda (belediye 4x4) derinlik taban merkezinden; köşede birim yanlış önde/arkada görünebilir.
 - Kopukken gelen kendi 'cast' olayı kaçarsa o meteor hakkı istemcide düşmez (sim fazla komutu yok sayar, zararsız).
