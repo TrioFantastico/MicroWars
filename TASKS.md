@@ -129,4 +129,4 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
 - [x] Sunum görselleri (Codex): açılış, döngü, mimari, kapanış (`docs/sunum/`)
-- [ ] Capacitor APK
+- [x] Capacitor APK — Badu, feat/client-apk (PR açık; debug APK; sunucu CORS `https://localhost` Burak'ta)
