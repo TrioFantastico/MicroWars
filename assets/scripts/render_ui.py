@@ -34,18 +34,18 @@ def outline(image, radius=1):
     return image
 
 
-def model(name, build, *args):
-    scene = render_common.setup(64)
+def model(name, build, *args, size=64):
+    scene = render_common.setup(size)
     rig = Rig(render_common.materials())
     rig.hip.location.z = -8
     width, center, yaw, pitch = build(rig, *args)
-    # Kamerayı sabit tutup modeli 64 piksellik alana yerleştir.
+    # Kamerayı sabit tutup modeli kadraja yerleştir.
     rotation = scene.camera.rotation_euler.to_matrix()
     zoom = scene.camera.data.ortho_scale / width
     rig.root.scale = (zoom,)*3
     rig.root.rotation_euler = (rotation @ Matrix.Rotation(pitch-pi/2, 3, 'X')
                                @ Matrix.Rotation(yaw, 3, 'Z')).to_euler()
-    rig.root.location = rotation @ Vector((0, 16/cfg.PIXELS_PER_UNIT-center*zoom, 0))
+    rig.root.location = rotation @ Vector((0, size*(cfg.PIVOT[1]-.5)/cfg.PIXELS_PER_UNIT-center*zoom, 0))
     return render_common.render(scene, CACHE / f"{name}.png", False)
 
 
@@ -93,14 +93,15 @@ def main():
         canvas[y:y+h, x:x+w][mask] = image[mask]
 
     canvas[330:498] = COLORS[1]
+    y, x = np.mgrid[:96, :96]
+    circle = (x-47.5)**2 + (y-47.5)**2 <= 48**2
     for i, spec in enumerate(ui_models.PORTRAITS):
         name = f"avatar_{i}"
-        image = outline(model(name, ui_models.portrait, spec))
-        circle = (X-31.5)**2 + (Y-31.5)**2 <= 32**2
+        image = outline(model(name, ui_models.portrait, spec, size=96))
         image[~circle] = 0
-        save("avatars/" + name, scale(image, 4))
+        save("avatars/" + name, image)
         image[circle & (image[..., 3] == 0)] = COLORS[23]
-        place(scale(image, 3), i*208+20, 532)
+        place(scale(image, 2), i*208+20, 532)
     title = logo(COLORS, outline)
     save("logo", scale(title, 4))
     save("logo_512", scale(title, 2))

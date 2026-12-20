@@ -47,7 +47,7 @@ Okçu, dev, goblin ve büyücü aynı komutla üretilir. Son argüman olarak `ok
 
 Zeminler için `blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_terrain.py -- grass` komutunu sırasıyla `grass`, `dry`, `dirt` ve son olarak `decor` ile çalıştırın. Çıktılar `apps/client/public/assets/terrain/` altında. Üç opak 512×512 doku 1:1 döşenir. Saydam `decor.png` ve `decor.json` atlasında `dirt_patch_00–03`, `tuft_00–05`, `stone_00–03`, `flower_00–02` kareleri (0.5, 0.75) taban noktasını kullanır. Her zeminin 3×3 kontrolü `assets/renders/<id>/preview.png`, süslerin karşılaştırması [ortak önizlemede](terrain-preview.png).
 
-Arayüz için Blender 5.3.1 ile kökte `blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_ui.py` çalıştırın. `apps/client/public/assets/ui/` altında `logo.png` (1024×320), `logo_512.png` (512×160) ve 128×128 ikonlar (`gold`, `wood`, `banner`, `meteor`, `sound_on`, `sound_off`) üretilir. `avatars/avatar_0.png` ile `avatar_5.png` arasındaki 256×256 portreler sırasıyla barbar, okçu, büyücü, şövalye, goblin ve devdir. [Önizlemedeki](ui-preview.png) dairelerin zemini PNG’lerde saydamdır.
+Arayüz için Blender 5.3.1 ile kökte `blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_ui.py` çalıştırın. `apps/client/public/assets/ui/` altında `logo.png` (1024×320), `logo_512.png` (512×160) ve 128×128 ikonlar (`gold`, `wood`, `banner`, `meteor`, `sound_on`, `sound_off`) üretilir. `avatars/avatar_0.png` ile `avatar_5.png` arasındaki 96×96 portreler sırasıyla `barbar`, `okcu`, `dev`, `goblin`, `buyucu` ve ek karakter şövalyedir. [Önizlemedeki](ui-preview.png) dairelerin zemini PNG’lerde saydamdır.
 
 ## Bilinen buglar
 

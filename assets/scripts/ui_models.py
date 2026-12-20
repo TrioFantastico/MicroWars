@@ -28,10 +28,10 @@ def knight(rig):
 PORTRAITS = [
     (barbar, "iron", 1.08, .15, .36),
     (okcu, "iron", 1.00, .14, -.37),
+    (dev, "leather", 1.32, .17, -.32),
+    (goblin, "beard", 1.34, .18, .26),
     (buyucu, "iron", 1.52, .37, .24),
     (None, "iron", 1.21, .23, -.32),
-    (goblin, "beard", 1.26, .16, .26),
-    (dev, "leather", 1.22, .13, -.32),
 ]
 
 

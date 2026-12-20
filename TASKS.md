@@ -98,7 +98,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ## Blok 3 (saat 20-30)
 
-- [x] Arayüz görselleri (Codex) — iki boyutta MicroWars logosu, 6 ikon ve 6 oyuncu avatarı
+- [x] Arayüz görselleri (Codex) — iki boyutta MicroWars logosu, 6 ikon ve 6 saydam oyuncu avatarı (96×96)
 - [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme) — Badu (`village/VillageView` ortak)
   - [x] 1. PR iskelet (salt okunur): Menü → Köyüm, bakiye + köy görünümü, yapı paneli yer tutucusu — Badu, feat/client-koy-iskelet (merge edildi, PR #68)
   - [x] 2. PR savunma taşıma: sürükle-bırak, Geri Al / Sıfırla / Kaydet (`PUT /me/village`), istemcide `validateVillage` — Badu, feat/client-koy-tasima (merge edildi, PR #72)
