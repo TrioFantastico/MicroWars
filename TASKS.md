@@ -128,6 +128,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Karakter sesleri, meteor ve bina yıkılması sesi/görüntüsü, sınırlayıcı, tek sarsıntı, ?sestest=1 — Kutay, feat/client-carpma (merge edildi, PR #79)
 - [x] Ses dosyaları (`public/assets/sounds/`, yoksa sentez), savaş atmosferi (war_horn, battle_loop), savaş boyunca nidalar, goblin/dev ayak sesi hatası, menüde ses kaynağı — Kutay, feat/client-ses-dosya (PR #81 açık)
 - [x] Uçan ok ve büyü topu (efekt atlası, online dahil), savaş üst şeridi can barları, arayüz görselleri (logo, altın/odun, sancak, meteor, ses), Türkçe adlar — Kutay, feat/client-gorsel (PR açık, önce #81)
+- [x] Hata: online'da saldıranın ekranı boş kalıyor, baskın açılmıyor — Burak (Kutay'ın onayıyla), feat/client-baskin-bos-ekran
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Sunum hesabını sıfırlama aracı (`pnpm demo:reset`, Codex) — Burak, feat/server-demo-reset
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
