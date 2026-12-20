@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { balance, type BattleResult, type MatchInput, type SimFrame } from '@microwars/shared';
+import {
+  balance,
+  type BattleResult,
+  type MatchInput,
+  type SimEvent,
+  type SimFrame,
+} from '@microwars/shared';
 import { LocalSimSource, type FrameClock } from './LocalSimSource';
 
 const squad = Object.keys(balance.champions)
@@ -44,7 +50,7 @@ function fakeClock() {
 describe('LocalSimSource', () => {
   it('ilk kare tick 1; 50 ms sabit adım; tek karede en fazla 5 adım', () => {
     const c = fakeClock();
-    const source = new LocalSimSource(balance, input, c.clock);
+    const source = new LocalSimSource(balance, input, 0, c.clock);
     const ticks: number[] = [];
     source.onFrame((f: SimFrame) => ticks.push(f.tick));
     source.start();
@@ -58,7 +64,7 @@ describe('LocalSimSource', () => {
 
   it('savaş bitince onEnd bir kez çağrılır ve döngü durur', () => {
     const c = fakeClock();
-    const source = new LocalSimSource(balance, input, c.clock);
+    const source = new LocalSimSource(balance, input, 0, c.clock);
     const results: BattleResult[] = [];
     let last = 0;
     source.onFrame((f) => (last = f.tick));
@@ -72,12 +78,26 @@ describe('LocalSimSource', () => {
 
   it('stop sonrası adım işlenmez', () => {
     const c = fakeClock();
-    const source = new LocalSimSource(balance, input, c.clock);
+    const source = new LocalSimSource(balance, input, 0, c.clock);
     let count = 0;
     source.onFrame(() => count++);
     source.start();
     source.stop();
     c.frame(1000);
     expect(count).toBe(0);
+  });
+
+  it('castAbility: komut sonraki adımda kendi takımıyla işlenir, cast olayı gelir', () => {
+    const c = fakeClock();
+    const source = new LocalSimSource(balance, input, 1, c.clock);
+    const casts: SimEvent[] = [];
+    source.onEvents((events) =>
+      casts.push(...events.filter((e) => e.type === 'meteor' && e.phase === 'cast')),
+    );
+    source.start();
+    c.frame(60);
+    source.castAbility('meteor', 12, 10);
+    c.frame(50);
+    expect(casts).toEqual([{ type: 'meteor', tick: 2, phase: 'cast', team: 1, x: 12, y: 10 }]);
   });
 });

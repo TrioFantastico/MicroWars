@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import {
   balance,
+  secondsToTicks,
+  type AbilityStats,
   type BattleResult,
   type ChampionId,
   type FrameUnit,
@@ -8,19 +10,36 @@ import {
   type Team,
   type Vec2,
 } from '@microwars/shared';
+import {
+  buttonState,
+  cancelAim,
+  createTargeting,
+  drop,
+  expirePending,
+  isValidTarget,
+  onOwnCast,
+  onRejected,
+  remainingCharges,
+  startAim,
+  type AbilityTargeting,
+} from '../battle/abilityTargeting';
 import type { BattleSource } from '../battle/BattleSource';
 import { championLook } from '../battle/championLook';
 import { battleSecondsLeft, FrameBuffer } from '../battle/frameBuffer';
 import { LocalSimSource } from '../battle/LocalSimSource';
+import { meteorEffect, type MeteorEvent } from '../battle/meteorEvent';
+import { MeteorView } from '../battle/MeteorView';
 import { buildLocalMatchInput } from '../battle/matchInput';
 import { slotStartHp, teamSummary } from '../battle/summary';
 import { UnitView } from '../battle/UnitView';
 import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
+import { screenToWorld } from '../iso/projection';
 import { currentMatch } from '../net/OnlineMatch';
+import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { groupScreenRadii } from '../placement/groupShape';
 import { SIDE_COLORS, sideOf, teamPalette, type Side } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
-import { PhaseScene } from './PhaseScene';
+import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
 
 /** Sonuç ekranına geçmeden önce bekleme (görsel). */
 const END_DELAY_MS = 1500;
@@ -33,6 +52,15 @@ const HP_BAR = { y: 608, height: 14 } as const;
 const SIDE_LABEL_Y = 588;
 const SLOT_NAME_DY = -14;
 const SLOT_COUNT_DY = 12;
+
+/** Meteor: balance.abilities anahtarı; değerler oradan okunur. */
+const METEOR_ID = 'meteor';
+/** Alt şerit ortasındaki meteor butonu (iki slot grubu arasındaki boşluk, px). */
+const METEOR_BUTTON = { width: 112, height: 100, y: 648, nameDy: -16, chargesDy: 18 } as const;
+/** Olay ya da red gelmezse (sim sessizce yok saydı) bekleme bu süre sonra açılır (ağ, oyun değeri değil). */
+const ABILITY_PENDING_TIMEOUT_MS = 3000;
+const AIM_ALPHA = { fill: 0.25, stroke: 0.9 } as const;
+const CANCEL_HINT_ALPHA = 0.92;
 
 interface SideBar {
   counts: Phaser.GameObjects.Text[];
@@ -58,6 +86,16 @@ export class BattleScene extends PhaseScene {
   private bars!: Record<Side, SideBar>;
   private forward!: Record<Team, Vec2>;
   private ended = false;
+  private meteor: AbilityStats | undefined;
+  private targeting!: AbilityTargeting;
+  private meteorView?: MeteorView;
+  private meteorButton?: {
+    bg: Phaser.GameObjects.Rectangle;
+    name: Phaser.GameObjects.Text;
+    charges: Phaser.GameObjects.Text;
+  };
+  private aimGhost?: Phaser.GameObjects.Graphics;
+  private cancelHint?: Phaser.GameObjects.Container;
 
   constructor() {
     super(SceneKey.Battle);
@@ -70,6 +108,8 @@ export class BattleScene extends PhaseScene {
   override create(): void {
     this.views = new Map();
     this.ended = false;
+    this.meteor = balance.abilities[METEOR_ID];
+    this.targeting = createTargeting(this.meteor?.charges ?? 0);
     super.create();
     this.forward = { 0: this.forwardOf(0), 1: this.forwardOf(1) };
 
@@ -81,6 +121,8 @@ export class BattleScene extends PhaseScene {
     });
     this.source.onEvents((e) => this.buffer.pushEvents(e));
     this.source.onEnd((r) => this.finish(r));
+    this.source.onAbilityRejected(() => (this.targeting = onRejected(this.targeting)));
+    this.setupMeteor();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
     this.source.start();
   }
@@ -100,6 +142,7 @@ export class BattleScene extends PhaseScene {
         placements: session.placements,
         opponentSquad: session.opponentSquad,
       }),
+      session.team,
     );
   }
 
@@ -122,6 +165,7 @@ export class BattleScene extends PhaseScene {
       own: this.buildSideBar(session.squad, 'own'),
       enemy: this.buildSideBar(session.opponentSquad, 'enemy'),
     };
+    if (this.meteor) this.buildMeteorButton();
   }
 
   override update(_time: number, delta: number): void {
@@ -134,6 +178,9 @@ export class BattleScene extends PhaseScene {
     const now = this.time.now;
 
     for (const e of buffer.takeEvents()) this.playEvent(e, now);
+    this.meteorView?.update(tick);
+    this.targeting = expirePending(this.targeting, now, ABILITY_PENDING_TIMEOUT_MS);
+    this.refreshMeteorButton();
     const units = buffer.sample();
     for (const u of units) {
       const view = this.viewFor(u);
@@ -145,6 +192,159 @@ export class BattleScene extends PhaseScene {
 
   private playEvent(e: SimEvent, now: number): void {
     if (e.type === 'death') this.views.get(e.unitId)?.die(now);
+    else if (e.type === 'meteor') this.playMeteor(e);
+  }
+
+  /** Kendi meteorun mavi, rakibinki kırmızı; hak kendi 'cast' olayıyla düşer. */
+  private playMeteor(e: MeteorEvent): void {
+    if (!this.meteorView) return;
+    const effect = meteorEffect(e, getSession().team);
+    const color = SIDE_COLORS[effect.side].unit;
+    const screen = this.arenaView.toScreen(e);
+    if (effect.ownCast) this.targeting = onOwnCast(this.targeting);
+    if (effect.kind === 'cast') {
+      this.meteorView.cast(effect.key, e.tick, screen, this.meteorRadii(), color);
+    } else {
+      this.meteorView.impact(effect.key, screen, this.meteorRadii(), color);
+    }
+  }
+
+  private meteorRadii(): { rx: number; ry: number } {
+    return groupScreenRadii(this.meteor?.radius ?? 0, this.arenaView.iso);
+  }
+
+  /** Efekt katmanı, hedef gölgesi ve sürükleme girdisi (sahne düzeyi pointer olayları). */
+  private setupMeteor(): void {
+    const meteor = this.meteor;
+    if (!meteor) return;
+    const hide = (obj: Phaser.GameObjects.GameObject) => this.uiCamera.ignore(obj);
+    this.meteorView = new MeteorView(this, hide, secondsToTicks(meteor.delay));
+    this.aimGhost = this.add
+      .graphics()
+      .setDepth(depthFromScreenY(this.scale.height, DepthLayer.effect))
+      .setVisible(false);
+    hide(this.aimGhost);
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => this.onDown(p));
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (p: Phaser.Input.Pointer) => this.onMove(p));
+    this.input.on(Phaser.Input.Events.POINTER_UP, (p: Phaser.Input.Pointer) => this.onUp(p));
+    this.input.on(Phaser.Input.Events.GAME_OUT, () => this.abortAim());
+  }
+
+  private onDown(p: Phaser.Input.Pointer): void {
+    const button = this.meteorButton?.bg;
+    if (!button || this.ended || !button.getBounds().contains(p.x, p.y)) return;
+    const next = startAim(this.targeting);
+    if (next === this.targeting) return;
+    this.targeting = next;
+    this.cancelHint?.setVisible(true);
+    this.drawAim(p);
+    this.refreshMeteorButton();
+  }
+
+  private onMove(p: Phaser.Input.Pointer): void {
+    if (this.targeting.aiming) this.drawAim(p);
+  }
+
+  private onUp(p: Phaser.Input.Pointer): void {
+    if (!this.targeting.aiming) return;
+    const { state, result } = drop(
+      this.targeting,
+      this.pointerWorld(p),
+      this.isOverStrip(p),
+      this.arenaView.arena,
+      this.time.now,
+    );
+    this.targeting = state;
+    this.endAimVisuals();
+    if (result.kind === 'cast' && !this.ended) {
+      this.source.castAbility(METEOR_ID, result.target.x, result.target.y);
+    }
+  }
+
+  private abortAim(): void {
+    if (!this.targeting.aiming) return;
+    this.targeting = cancelAim(this.targeting);
+    this.endAimVisuals();
+  }
+
+  private endAimVisuals(): void {
+    this.aimGhost?.setVisible(false);
+    this.cancelHint?.setVisible(false);
+    this.refreshMeteorButton();
+  }
+
+  /** Hedefte meteor yarıçapında izometrik daire; geçersiz yerde kırmızı. */
+  private drawAim(p: Phaser.Input.Pointer): void {
+    const g = this.aimGhost;
+    if (!g) return;
+    const valid = isValidTarget(this.pointerWorld(p), this.isOverStrip(p), this.arenaView.arena);
+    const color = valid ? SIDE_COLORS.own.unit : Colors.dropInvalid;
+    const { rx, ry } = this.meteorRadii();
+    g.clear();
+    g.fillStyle(color, AIM_ALPHA.fill);
+    g.fillEllipse(p.x, p.y, rx * 2, ry * 2);
+    g.lineStyle(2, color, AIM_ALPHA.stroke);
+    g.strokeEllipse(p.x, p.y, rx * 2, ry * 2);
+    g.setVisible(!this.isOverStrip(p));
+  }
+
+  private pointerWorld(p: Phaser.Input.Pointer): Vec2 {
+    return screenToWorld(
+      { x: p.x, y: p.y },
+      getSession().team,
+      this.arenaView.arena,
+      this.arenaView.iso,
+    );
+  }
+
+  private isOverStrip(p: Phaser.Input.Pointer): boolean {
+    return p.y >= this.scale.height - BOTTOM_BAR_HEIGHT;
+  }
+
+  private buildMeteorButton(): void {
+    const { width, height } = this.scale;
+    const x = width / 2;
+    const bg = this.add
+      .rectangle(x, METEOR_BUTTON.y, METEOR_BUTTON.width, METEOR_BUTTON.height, Colors.panel)
+      .setStrokeStyle(2, Colors.accent);
+    const name = this.addText(x, METEOR_BUTTON.y + METEOR_BUTTON.nameDy, 'Meteor', FontSize.small);
+    const charges = this.addText(x, METEOR_BUTTON.y + METEOR_BUTTON.chargesDy, '', FontSize.small);
+    this.meteorButton = { bg, name, charges };
+    const hintY = height - BOTTOM_BAR_HEIGHT / 2;
+    this.cancelHint = this.add
+      .container(0, 0, [
+        this.add
+          .rectangle(
+            0,
+            height - BOTTOM_BAR_HEIGHT,
+            width,
+            BOTTOM_BAR_HEIGHT,
+            Colors.background,
+            CANCEL_HINT_ALPHA,
+          )
+          .setOrigin(0),
+        this.addText(x, hintY, 'İptal için buraya bırak', FontSize.body),
+      ])
+      .setVisible(false);
+    this.ui.add([bg, name, charges, this.cancelHint]);
+    this.refreshMeteorButton();
+  }
+
+  private refreshMeteorButton(): void {
+    const b = this.meteorButton;
+    if (!b) return;
+    const state = buttonState(this.targeting);
+    const usable = state === 'ready' || state === 'aiming';
+    b.bg.setFillStyle(
+      state === 'aiming' ? Colors.panelHover : usable ? Colors.panel : Colors.panelDisabled,
+    );
+    b.bg.setStrokeStyle(2, usable ? Colors.accent : Colors.panelHover);
+    const color = usable ? TextColors.primary : TextColors.disabled;
+    b.name.setColor(color);
+    b.charges.setColor(color);
+    b.charges.setText(
+      state === 'pending' ? 'Bekliyor…' : `Hak: ${remainingCharges(this.targeting)}`,
+    );
   }
 
   /** Görünüm birim başına bir kez kurulur, sonra yeniden kullanılır. */

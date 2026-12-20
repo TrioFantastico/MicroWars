@@ -1,10 +1,14 @@
 import {
   TICK_MS,
+  type AbilityId,
   type Balance,
   type BattleResult,
+  type Command,
   type MatchInput,
   type SimEvent,
   type SimFrame,
+  type Team,
+  type Tick,
 } from '@microwars/shared';
 import { createBattleEngine } from '@microwars/sim';
 import type { BattleSource } from './BattleSource';
@@ -40,10 +44,14 @@ export class LocalSimSource implements BattleSource {
   private last = 0;
   private accumulator = 0;
   private finished = false;
+  private lastTick: Tick = 0;
+  private queued: Command[] = [];
 
   constructor(
     balance: Balance,
     private readonly input: MatchInput,
+    /** Oyuncunun takımı (yetenek komutları bu takım adına). */
+    private readonly team: Team,
     private readonly clock: FrameClock = browserClock,
   ) {
     this.engine = createBattleEngine(balance);
@@ -59,6 +67,22 @@ export class LocalSimSource implements BattleSource {
 
   onEnd(listener: (result: BattleResult) => void): void {
     this.endListeners.push(listener);
+  }
+
+  /** Sim hak/arena dışını kendisi yok sayar; red bildirimi yoktur. */
+  onAbilityRejected(): void {}
+
+  /** Komut bir sonraki adımın tick'iyle (son kare + 1) motora verilir. */
+  castAbility(abilityId: AbilityId, x: number, y: number): void {
+    if (this.finished) return;
+    this.queued.push({
+      type: 'ability',
+      tick: this.lastTick + 1,
+      team: this.team,
+      abilityId,
+      x,
+      y,
+    });
   }
 
   start(): void {
@@ -94,7 +118,10 @@ export class LocalSimSource implements BattleSource {
   }
 
   private step(): void {
-    const frame = this.engine.step([]);
+    const commands = this.queued;
+    this.queued = [];
+    const frame = this.engine.step(commands);
+    this.lastTick = frame.tick;
     for (const l of this.frameListeners) l(frame);
     if (frame.events.length) for (const l of this.eventListeners) l(frame.events);
     if (this.engine.isFinished()) {

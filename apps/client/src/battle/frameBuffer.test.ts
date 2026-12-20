@@ -73,6 +73,47 @@ describe('FrameBuffer', () => {
     expect(b.takeEvents()).toEqual([]);
   });
 
+  describe('yetişme meteoru atlamaz', () => {
+    const cast: SimEvent = { type: 'meteor', tick: 5, phase: 'cast', team: 0, x: 1, y: 2 };
+    const impact: SimEvent = { ...cast, tick: 45, phase: 'impact' };
+    const fill = (b: FrameBuffer, to: number) => {
+      for (let t = 1; t <= to; t++) b.pushFrame(frame(t, [unit(1, t)]));
+    };
+
+    it('verilmemiş cast tickinde durur, impact verilene kadar normal hızda oynar', () => {
+      const b = new FrameBuffer(50, 50);
+      b.pushFrame(frame(1, [unit(1, 1)]));
+      b.advance(0);
+      // Sekme gizliyken 60 tick ve meteorun iki olayı birikti.
+      fill(b, 60);
+      b.pushEvents([cast, impact]);
+      b.advance(16);
+      expect(b.tick).toBe(5);
+      expect(b.takeEvents()).toEqual([cast]);
+      // Uyarı sürerken atlanmaz.
+      b.advance(50);
+      expect(b.tick).toBe(6);
+      expect(b.takeEvents()).toEqual([]);
+      b.advance(39 * 50);
+      expect(b.tick).toBe(45);
+      expect(b.takeEvents()).toEqual([impact]);
+      // Meteor bitti: yine yetişir.
+      b.advance(16);
+      expect(b.tick).toBe(59);
+    });
+
+    it('rakip meteoru yoksa eskisi gibi atlar; geri gitmez', () => {
+      const b = new FrameBuffer(50, 50);
+      fill(b, 20);
+      b.pushEvents([{ type: 'death', tick: 3, unitId: 1 }]);
+      b.advance(0);
+      expect(b.tick).toBe(19);
+      b.pushEvents([{ ...cast, tick: 10 }]);
+      b.advance(0);
+      expect(b.tick).toBe(19);
+    });
+  });
+
   it('örnek dizisi yeniden kullanılır', () => {
     const b = new FrameBuffer(50, 50);
     b.pushFrame(frame(1, [unit(1, 0)]));
