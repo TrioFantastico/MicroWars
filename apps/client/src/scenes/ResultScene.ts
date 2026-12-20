@@ -3,6 +3,7 @@ import type { SlotSurvivors } from '@microwars/shared';
 import { endReasonText } from '../battle/resultText';
 import { getSession, isOnline, resetSession, SceneKey } from '../flow/session';
 import { defenderReport, reportRows } from '../raid/report';
+import { leaveMatch } from '../net/OnlineMatch';
 import { Button } from '../ui/Button';
 import { SIDE_COLORS, type Side } from '../ui/side';
 import { addLabel, addTitle } from '../ui/text';
@@ -17,7 +18,7 @@ const ROW_Y = 320;
 const ROW_GAP = 36;
 const REPORT_ROW_GAP = 48;
 /** Savunanın raporu: kayıp büyük başlık, altında meydan ödülü, sonra özet. */
-const DEFENDER = { headlineY: 280, prizeY: 340, rowsY: 410 } as const;
+const DEFENDER = { headlineY: 280, prizeY: 340, netY: 390, rowsY: 450 } as const;
 const BUTTON_Y = 640;
 const BUTTON_DX = 160;
 const BUTTON_WIDTH = 260;
@@ -51,6 +52,7 @@ export class ResultScene extends Phaser.Scene {
       if (defender) {
         addTitle(this, defender.headline, DEFENDER.headlineY);
         addLabel(this, width / 2, DEFENDER.prizeY, defender.prize, TextColors.primary);
+        addLabel(this, width / 2, DEFENDER.netY, defender.net, TextColors.primary);
         defender.rows.forEach((row, i) =>
           addLabel(this, width / 2, DEFENDER.rowsY + i * REPORT_ROW_GAP, row),
         );
@@ -70,7 +72,21 @@ export class ResultScene extends Phaser.Scene {
 
     // Online oda tek maçlıktır: yeni maç Menü'den (Menü odadan çıkar).
     const online = isOnline(session);
-    if (!online) {
+    const defended = report ? defenderReport(report, session.team) !== null : false;
+    if (defended) {
+      // Köy ekranı Menü'den geçmez: eski odadan burada çıkılır.
+      new Button(
+        this,
+        width / 2 - BUTTON_DX,
+        BUTTON_Y,
+        'Köyümü Güçlendir',
+        () => {
+          leaveMatch();
+          this.scene.start(SceneKey.Village);
+        },
+        { width: BUTTON_WIDTH },
+      );
+    } else if (!online) {
       new Button(
         this,
         width / 2 - BUTTON_DX,
@@ -86,7 +102,7 @@ export class ResultScene extends Phaser.Scene {
     }
     new Button(
       this,
-      online ? width / 2 : width / 2 + BUTTON_DX,
+      online && !defended ? width / 2 : width / 2 + BUTTON_DX,
       BUTTON_Y,
       'Menü',
       () => this.scene.start(SceneKey.Menu),

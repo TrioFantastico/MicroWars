@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchReport } from '@microwars/shared';
-import { defenderNoticeText, defenderReport, reportRows } from './report';
+import { defenderNoticeText, defenderReport, netResources, netText, reportRows } from './report';
 
 const base: MatchReport = {
   winner: 0,
@@ -92,7 +92,21 @@ describe('defenderReport', () => {
     expect(r).toEqual({
       headline: 'Kaybın: -25 altın, -5 odun',
       prize: 'Meydan ödülü: 10 altın, 2 odun',
+      net: 'Net: -15 altın, -3 odun',
       rows: ['Savaş: kaybettin', 'Baskın: saldıran geri çekildi, 1 yapı yıkıldı'],
     });
+  });
+});
+
+describe('netResources / netText', () => {
+  it('kaynak başına kazanılan - kaybedilen, aşağı yuvarlanmış değerlerden', () => {
+    expect(netResources({ gold: 30.9, wood: 2 }, { gold: 10.5, wood: 5 })).toEqual({
+      gold: 20,
+      wood: -3,
+    });
+  });
+  it('artı/eksi işaretli, sıfır işaretsiz', () => {
+    expect(netText({ gold: 20, wood: -3 })).toBe('Net: +20 altın, -3 odun');
+    expect(netText({ gold: 0, wood: 0 })).toBe('Net: 0 altın, 0 odun');
   });
 });

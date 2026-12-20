@@ -44,10 +44,26 @@ export function defenderNoticeText(report: MatchReport): string {
   return `Köyüne saldırıldı: ${loss(report.defenderLoss)}`;
 }
 
-/** Savunanın rapor ekranı: en üstte büyük kayıp, altında meydan ödülü, sonra özet satırları. */
+/** Kazanılan - kaybedilen, kaynak başına (gösterilen tam sayılardan, aşağı yuvarlanmış). */
+export function netResources(earned: Resources, lost: Resources): Resources {
+  return {
+    gold: Math.floor(earned.gold) - Math.floor(lost.gold),
+    wood: Math.floor(earned.wood) - Math.floor(lost.wood),
+  };
+}
+
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/** "Net: +10 altın, -3 odun" (sıfır işaretsiz). */
+export function netText(net: Resources): string {
+  return `Net: ${signed(net.gold)} altın, ${signed(net.wood)} odun`;
+}
+
+/** Savunanın rapor ekranı: büyük kayıp, meydan ödülü, net, sonra özet satırları. */
 export interface DefenderReport {
   headline: string;
   prize: string;
+  net: string;
   rows: string[];
 }
 
@@ -62,6 +78,7 @@ export function defenderReport(report: MatchReport, team: Team): DefenderReport 
       ? 'Köyün dayandı, kaybın yok'
       : `Kaybın: ${loss(report.defenderLoss)}`,
     prize: `Meydan ödülü: ${amount(report.earned)}`,
+    net: netText(netResources(report.earned, report.defenderLoss)),
     rows: ['Savaş: kaybettin', `Baskın: ${REASON[raid.reason]}, ${destroyed} yapı yıkıldı${hall}`],
   };
 }
