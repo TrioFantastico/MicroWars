@@ -224,6 +224,7 @@ export class RaidScene extends Phaser.Scene {
       cancelDeadline?.();
       this.source.stop();
     });
+    sound.play('battleStart');
     this.source.start();
   }
 
