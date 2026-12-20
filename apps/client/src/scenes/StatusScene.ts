@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { getConnectionStatus, statusText } from '../flow/connectionStatus';
 import { takeRaidNotice, type RaidNotice } from '../flow/raidNotice';
 import { resetSession, SceneKey, updateSession } from '../flow/session';
+import { currentMatch } from '../net/OnlineMatch';
 import { sound } from '../audio/SoundManager';
 import { SoundToggle } from '../ui/SoundToggle';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -105,6 +106,7 @@ export class StatusScene extends Phaser.Scene {
   /** Rapor ekranı o maçın oturum bilgisiyle açılır (oturum o an başka işe ait olabilir). */
   private openReport({ report, team, intent, arenaId }: RaidNotice): void {
     this.hideNotice();
+    if (currentMatch()) return;
     resetSession(intent);
     updateSession({ team, arenaId, report });
     const current = this.game.scene.getScenes(true).find((s) => s.scene.key !== SceneKey.Status);
