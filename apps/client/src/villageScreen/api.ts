@@ -41,6 +41,10 @@ export interface PutVillageBody {
 export type PutVillageResult =
   { ok: true; village: VillageLayout } | { ok: false; status: number; error: ApiError };
 
+export type UpgradeResult =
+  | { ok: true; player: PlayerSummary; village: VillageLayout }
+  | { ok: false; status: number; error: ApiError };
+
 const HTTP_UNAUTHORIZED = 401;
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -152,18 +156,74 @@ export async function putVillage(
 }
 
 /**
- * Köyü kaydeder; 401'de misafir girişini yenileyip bir kez daha dener. Dönen token sonraki
+ * POST /me/village/upgrade. 200'de güncel profil ve köy; 4xx/5xx'te durum + sunucu hatası.
+ * Beklenmeyen 200 gövdesinde fırlatır. Her çağrı bir seviye yükseltir: çift gönderimi çağıran önler.
+ */
+export async function postUpgrade(
+  httpUrl: string,
+  token: string,
+  structureId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<UpgradeResult> {
+  const result = await requestJson(
+    httpUrl,
+    '/me/village/upgrade',
+    token,
+    { method: 'POST', body: { structureId } },
+    fetchFn,
+  );
+  if (!result.ok) return result;
+  const body = isRecord(result.body) ? result.body : {};
+  return { ok: true, player: readPlayer(body.player), village: readVillage(body.village) };
+}
+
+/**
+ * İsteği yapar; 401'de misafir girişini yenileyip bir kez daha dener. Dönen token sonraki
  * isteklerde kullanılır (yenilendiyse yenisi).
  */
-export async function saveVillage(
+async function withGuestRetry<T extends { ok: true } | { ok: false; status: number }>(
+  httpUrl: string,
+  deviceId: string,
+  token: string,
+  call: (token: string) => Promise<T>,
+  fetchFn: typeof fetch,
+): Promise<{ token: string; result: T }> {
+  const first = await call(token);
+  if (first.ok || first.status !== HTTP_UNAUTHORIZED) return { token, result: first };
+  const login = await guestLogin(httpUrl, deviceId, fetchFn);
+  return { token: login.token, result: await call(login.token) };
+}
+
+/** Köyü kaydeder; 401'de misafir girişini yenileyip bir kez daha dener. */
+export function saveVillage(
   httpUrl: string,
   deviceId: string,
   token: string,
   body: PutVillageBody,
   fetchFn: typeof fetch = fetch,
 ): Promise<{ token: string; result: PutVillageResult }> {
-  const first = await putVillage(httpUrl, token, body, fetchFn);
-  if (first.ok || first.status !== HTTP_UNAUTHORIZED) return { token, result: first };
-  const login = await guestLogin(httpUrl, deviceId, fetchFn);
-  return { token: login.token, result: await putVillage(httpUrl, login.token, body, fetchFn) };
+  return withGuestRetry(
+    httpUrl,
+    deviceId,
+    token,
+    (t) => putVillage(httpUrl, t, body, fetchFn),
+    fetchFn,
+  );
+}
+
+/** Savunmayı bir seviye yükseltir; 401'de misafir girişini yenileyip bir kez daha dener. */
+export function upgradeDefense(
+  httpUrl: string,
+  deviceId: string,
+  token: string,
+  structureId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ token: string; result: UpgradeResult }> {
+  return withGuestRetry(
+    httpUrl,
+    deviceId,
+    token,
+    (t) => postUpgrade(httpUrl, t, structureId, fetchFn),
+    fetchFn,
+  );
 }
