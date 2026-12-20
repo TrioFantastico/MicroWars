@@ -55,6 +55,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 **Hedef:** tam döngü.
 
+**Blok 2-3 rolleri:** Kutay geçiş + baskın ekranı, Badu köy ekranı, Burak Railway + baskın doğrulaması.
+
 ### A — sim
 
 - [x] Geçiş (iyileşme + geri dönme): `transition` (`TransitionFn`)
@@ -65,10 +67,12 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ### B — client
 
-- [ ] Baskın sahnesi (yerel sim), slot bırakma, sancak, geri çekilme
+- [x] Baskın sahnesi, antrenman (yerel sim): döndürülmüş köy (`VillageView`), slot bırakma, savunma efektleri, Baskın Sonucu — Kutay, feat/client-baskin
+- [ ] Baskın: sancak, geri çekilme, canlı ganimet sayacı — Kutay
+- [ ] Geçiş + baskın online akışı (`transition`, `raidDecision`, `raidStart`, `raidSubmit`, `report`) — Kutay
 - [x] Meteor hedefleme ve efekti — PR 6 (iki bilgisayarda online denendi)
 - [x] Kadro menüde ve localStorage'da; oda akışında kadro ekranı yok — PR 6
-- [ ] Geçiş ekranı
+- [x] Geçiş ekranı, antrenman (sim `transition`) — Kutay, feat/client-baskin
 - [x] Gerçek sprite'lar — PR 7 asset yükleyici (atlas yükleme, 5 yön + aynalama, takım rengi maskesi)
 - [x] Kalabalıkta okunurluk (istemci): ölçek 0.8, ayak gölgesi + halka, kontur, id'ye göre parlaklık/animasyon kayması, derinlik gölgesi — PR 9
 
@@ -85,7 +89,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ## Blok 3 (saat 20-30)
 
-- [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme)
+- [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme) — Badu (`village/VillageView` ortak)
+- [ ] Railway yayını + baskın doğrulamasının uçtan uca denenmesi — Burak
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
 - [x] Yayın hazırlığı (server): Dockerfile, açılışta migration, ortam denetimi, CORS kısıtı, `docs/deploy.md`
 - [x] CI: Postgres servisi, depo testleri CI'da koşar
