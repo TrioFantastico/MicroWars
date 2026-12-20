@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), PR 8 (geçiş)
+**Son güncelleme:** 2026-12-20, Burak (C), PR 9 (baskın ekonomisi)
 
 ## Bitenler
 
@@ -17,17 +17,18 @@
 - `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı).
 - Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın alanları şimdilik boş (`raid: null`, `conquestBonus: null`, `defenderLoss` 0).
 - Geçiş (`MatchRoom.ts`: `transitionResult`, `handleRaidDecision`): savaş bitince sim'in `transition`'ı kazanana uygulanır, `transition` mesajı iki oyuncuya da `battleResult`'ın hemen ardından gider. `raidDecision { raid }` yalnızca geçişte ve kazanandan kabul edilir: `true` baskını hemen başlatır, `false` doğrudan `result`, karar gelmezse süre dolunca baskın. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidDecision`.
+- Baskın ekonomisi, henüz odaya bağlı değil: `raidTransfers(result, attacker, defender, balance)` (`src/economy.ts`, saf hesap) ve `createRaidStore(db, balance).settleRaid({ attackerId, defenderId, result })` (`src/db/raids.ts`, tek transaction).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
-- Baskın aşaması yalnızca süreyle ilerler. `MatchRoom.startRaid()` boş bekliyor: `RaidEngine` gelince `RaidInput` (`transitionResult` + savunmacının köyü) orada kurulup `raidStart` yollanacak.
+- Baskın aşaması yalnızca süreyle ilerler. `MatchRoom.startRaid()` boş bekliyor: `RaidEngine` gelince `RaidInput` (`transitionResult` + savunmacının köyü) orada kurulup `raidStart` yollanacak. Baskın bitince `settleRaid` baskın başına bir kez, meydan ödülü yazıldıktan sonra (`await this.saving`) çağrılacak; rapora `loot` + `conquestBonus` (`earned`'e eklenir), `fromDefender` (`defenderLoss`) ve `conquestBonus` yazılacak.
 
 ## Sıradaki 3 iş
 
 Onaylı PR sırası (2026-12-20). **[SIM]** işaretlilerde Batu'nun fonksiyonu main'de yoksa başlamadan kullanıcıya sorulur.
 
 1. **[SIM: `validateVillage`, Batu yazıyor]** Köy kaydı: savunma yerleşimi `PUT /me/village`.
-2. **[SIM: `RaidEngine`]** Baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından baskın ekonomisi (ganimet, %20 transfer, %5 sınırı, fetih), sonra baskının `Match`'e kaydı ve kopma durumları.
+2. **[SIM: `RaidEngine`]** Baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından `settleRaid`'in bağlanması, baskının `Match`'e kaydı ve kopma durumları.
 
 Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
@@ -47,7 +48,9 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kar
 ## Verilmiş kararlar ve nedenleri
 
 - Ödül (Burak'ın kararı, 2026-12-20): kopan oyuncu, dönemese de ödül alır; savaş bitmeden `room.leave()` ile çıkan kazansa bile almaz (yalnızca `CloseCode.CONSENTED` çıkış sayılır).
-- Baskın kararları (Burak, 2026-12-20): `raidDecision` 10 sn içinde gelmezse baskın başlar, yalnızca açıkça vazgeçilirse atlanır. Henüz kodda yok: `raidSubmit` için 5 sn ağ payı, gelmezse ganimet 0, meydan ödülü korunur.
+- Baskın kararları (Burak, 2026-12-20): `raidDecision` 10 sn içinde gelmezse baskın başlar, yalnızca açıkça vazgeçilirse atlanır; `raid: true` süreyi beklemeden hemen başlatır. Henüz kodda yok: `raidSubmit` için 5 sn ağ payı, gelmezse ganimet 0, meydan ödülü korunur.
+- Baskın ekonomisi: %5 sınırı altın ve oduna ayrı ayrı, baskın anındaki kasadan uygulanır. Sınır saldıranın ganimetini azaltmaz, farkı sistem öder. Bakiyeler Int olduğu için ganimet ve kayıp aşağı yuvarlanır.
+- `settleRaid` satırları id sırasıyla `FOR NO KEY UPDATE` ile kilitler: sınır hep güncel kasadan hesaplanır, `saveMatch` ile kilitlenmez (`FOR UPDATE` yabancı anahtar kilidiyle çakışırdı).
 - `report` kaydı bekler ve gerçekten verilen ödülü gösterir: kayıt başarısızsa `earned` 0. Kopukken yollanan rapor dönünce bir kez gelir. Terk edilen savaşta (oda hemen kapanır) ödül yazılır, rapor yollanmaz.
 - Colyseus 0.18 + `@colyseus/schema` 5 (`schema()` + `t` builder; dekoratör yok). Neden: TS ayarında dekoratör gerekmiyor.
 - Prisma 7: `prisma.config.ts` + `prisma-client` generator, çıktı `src/generated/prisma` (git dışı). Bağlantı `@prisma/adapter-pg` ile, `src/db/client.ts`.
