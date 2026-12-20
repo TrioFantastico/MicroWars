@@ -69,6 +69,8 @@ describe('maç hafızası', () => {
     const s = memoryStorage();
     saveMemory(s, keys, { roomId: 'r1', placements, abilityUsed: 1 });
     expect(loadMemory(s, keys, 'r1')).toEqual({ roomId: 'r1', placements, abilityUsed: 1 });
+    saveMemory(s, keys, { roomId: 'r1', placements, abilityUsed: 1, quick: true });
+    expect(loadMemory(s, keys, 'r1').quick).toBe(true);
   });
 
   it('başka odanın hafızası boş döner', () => {

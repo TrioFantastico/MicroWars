@@ -29,7 +29,9 @@ const SQUAD = {
   thumbDx: -32,
   thumbLabelDx: 18,
 } as const;
-const BUTTON_Y = { change: 310, create: 420, join: 500, training: 580, village: 660 } as const;
+const BUTTON_Y = { change: 310, quick: 420, room: 500, training: 580, village: 660 } as const;
+/** Oda Aç ve Kodla Katıl aynı satırda: merkezden uzaklık (px). */
+const ROOM_BUTTON_DX = 150;
 const TITLE_Y = 120;
 /** Logo (assets/ui/logo): ekrandaki genişlik ve merkez (kadro yazısına değmez). */
 const LOGO = { width: 360, y: 108 } as const;
@@ -63,7 +65,7 @@ export class MenuScene extends Phaser.Scene {
     // Oda Aç'a basılınca beklenmesin diye açık şampiyonlar önceden yüklenir.
     const { width } = this.scale;
     const cx = width / 2;
-    const warningY = (BUTTON_Y.change + BUTTON_Y.create) / 2;
+    const warningY = (BUTTON_Y.change + BUTTON_Y.quick) / 2;
     this.warning = addLabel(this, cx, warningY, '', TextColors.warning);
     if (!getUnlockedChampions()) {
       void ensureUnlockedChampions().then(() => {
@@ -89,10 +91,13 @@ export class MenuScene extends Phaser.Scene {
     new Button(this, cx, BUTTON_Y.change, 'Kadroyu Değiştir', () =>
       this.scene.start(SceneKey.Squad),
     );
-    new Button(this, cx, BUTTON_Y.create, 'Oda Aç', () =>
+    new Button(this, cx, BUTTON_Y.quick, 'Hızlı Maç', () =>
+      this.checkSquadThen(() => this.start({ kind: 'quick' })),
+    );
+    new Button(this, cx - ROOM_BUTTON_DX, BUTTON_Y.room, 'Oda Aç', () =>
       this.checkSquadThen(() => this.start({ kind: 'create' })),
     );
-    new Button(this, cx, BUTTON_Y.join, 'Kodla Katıl', () =>
+    new Button(this, cx + ROOM_BUTTON_DX, BUTTON_Y.room, 'Kodla Katıl', () =>
       this.checkSquadThen(() => this.showKeypad()),
     );
     if (trainingVisible()) {

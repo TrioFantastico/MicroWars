@@ -1,6 +1,11 @@
 /** Kullanıcıya gösterilen bağlantı hataları. */
 export type NetErrorKind =
-  'unreachable' | 'roomUnavailable' | 'invalidSquad' | 'disconnected' | 'rateLimited';
+  | 'unreachable'
+  | 'roomUnavailable'
+  | 'invalidSquad'
+  | 'disconnected'
+  | 'rateLimited'
+  | 'noOpponent';
 
 export const NET_ERROR_TEXT: Record<NetErrorKind, string> = {
   rateLimited: 'Çok hızlı denedin, birkaç saniye bekle.',
@@ -8,6 +13,7 @@ export const NET_ERROR_TEXT: Record<NetErrorKind, string> = {
   roomUnavailable: 'Oda bulunamadı veya dolu.',
   invalidSquad: 'Kadro geçersiz.',
   disconnected: 'Bağlantı koptu.',
+  noOpponent: 'Rakip bulunamadı.',
 };
 
 /**

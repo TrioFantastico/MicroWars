@@ -8,7 +8,7 @@ import { TextColors } from '../ui/theme';
 const MESSAGE_Y = 300;
 const BUTTON_Y = 520;
 
-/** Bağlantı hataları (Türkçe); buradan yalnızca Menü'ye dönülür (Menü odadan çıkar). */
+/** Bağlantı hataları ve bulunamayan rakip (Türkçe); buradan yalnızca Menü'ye dönülür (Menü odadan çıkar). */
 export class ErrorScene extends Phaser.Scene {
   constructor() {
     super(SceneKey.Error);
@@ -16,7 +16,8 @@ export class ErrorScene extends Phaser.Scene {
 
   create(data: { message?: string }): void {
     const { width } = this.scale;
-    addTitle(this, 'Bağlantı Hatası');
+    const noOpponent = data.message === NET_ERROR_TEXT.noOpponent;
+    addTitle(this, noOpponent ? 'Hızlı Maç' : 'Bağlantı Hatası');
     addLabel(
       this,
       width / 2,

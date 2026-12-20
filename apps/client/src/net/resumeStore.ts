@@ -19,6 +19,8 @@ export interface MatchMemory {
   roomId: string;
   placements: Placement[];
   abilityUsed: number;
+  /** Hızlı maç odası: beklerken oda kodu gösterilmez. */
+  quick?: boolean;
 }
 
 /** Geliştirme modunda `?device=<ad>` ayrı anahtar kullanır (iki sekmede iki oyuncu). */
@@ -97,7 +99,7 @@ export function loadMemory(
       : [];
     const used = parsed.abilityUsed;
     const abilityUsed = typeof used === 'number' && Number.isInteger(used) && used > 0 ? used : 0;
-    return { roomId, placements, abilityUsed };
+    return { roomId, placements, abilityUsed, ...(parsed.quick === true && { quick: true }) };
   } catch {
     return emptyMemory(roomId);
   }
