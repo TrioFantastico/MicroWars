@@ -7,7 +7,9 @@ import { SERVER_URL, serverEndpoints } from '../net/serverUrl';
 import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
 import { addLabel, addTitle } from '../ui/text';
-import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
+import { depthFromScreenY, DepthLayer } from '../iso/depth';
+import { SoundToggle } from '../ui/SoundToggle';
+import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TextColors } from '../ui/theme';
 import { footprintCorners } from '../village/projection';
 import { structureSizeOf } from '../village/StructureView';
 import { VillageView } from '../village/VillageView';
@@ -54,6 +56,8 @@ const PANEL = {
   buttonDy: 345,
   reasonDy: 405,
 } as const;
+/** Savunma seviye rozeti: yarı saydam koyu zeminli küçük yazı. */
+const BADGE = { background: 'rgba(27, 31, 42, 0.85)', padding: { x: 5, y: 1 } } as const;
 /** Panelin üstündeki sekmeler: Yapılar, Şampiyonlar (px). */
 const TABS = { dy: 40, gap: 8, underlineDy: 34, underlineHeight: 4 } as const;
 /** Şampiyonlar sekmesindeki satırlar (px; dy satır merkezine göre). */
@@ -171,6 +175,10 @@ export class VillageScene extends Phaser.Scene {
   private structurePanel?: Phaser.GameObjects.Container;
   private championPanel?: Phaser.GameObjects.Container;
   private championRows: ChampionRowView[] = [];
+  /** Sağ panel içeriğinin (sekmeler, satırlar) üstü; ses butonunun altından başlar. */
+  private panelTop = TOP_BAR_HEIGHT;
+  /** Savunmaların seviye rozetleri (yapı id'sine göre). */
+  private badges = new Map<string, Phaser.GameObjects.Text>();
 
   constructor() {
     super(SceneKey.Village);
@@ -189,6 +197,8 @@ export class VillageScene extends Phaser.Scene {
     this.tinted = null;
     this.tab = 'structures';
     this.championRows = [];
+    this.panelTop = TOP_BAR_HEIGHT;
+    this.badges = new Map();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.alive = false;
     });
@@ -252,9 +262,13 @@ export class VillageScene extends Phaser.Scene {
     // Seçim çerçevesi zeminin üstünde, yapıların altında.
     this.selection = this.add.graphics();
     this.view.ground.add(this.selection);
-    this.uiCamera.ignore(this.view.objects);
+    for (const s of this.draft.structures) {
+      if (isDefenseType(s.type)) this.badges.set(s.id, this.createBadge());
+    }
+    this.uiCamera.ignore([...this.view.objects, ...this.badges.values()]);
     this.menuButton.setVisible(true);
 
+    this.panelTop = this.panelTopBelowSoundToggle();
     const panelX = width - PANEL.width;
     const panelCenter = panelX + PANEL.width / 2;
     const barTop = height - BOTTOM_BAR.height;
@@ -278,18 +292,15 @@ export class VillageScene extends Phaser.Scene {
     this.panelName = addLabel(
       this,
       panelCenter,
-      TOP_BAR_HEIGHT + PANEL.nameDy,
+      this.panelTop + PANEL.nameDy,
       '',
       TextColors.primary,
     );
-    this.panelHint = addLabel(
-      this,
-      panelCenter,
-      TOP_BAR_HEIGHT + PANEL.hintDy,
-      '',
-    ).setWordWrapWidth(PANEL.width - 2 * PANEL.padding);
+    this.panelHint = addLabel(this, panelCenter, this.panelTop + PANEL.hintDy, '').setWordWrapWidth(
+      PANEL.width - 2 * PANEL.padding,
+    );
     const panelLine = (dy: number, color?: string) =>
-      addLabel(this, panelCenter, TOP_BAR_HEIGHT + dy, '', color).setWordWrapWidth(
+      addLabel(this, panelCenter, this.panelTop + dy, '', color).setWordWrapWidth(
         PANEL.width - 2 * PANEL.padding,
       );
     this.panelLevel = panelLine(PANEL.levelDy, TextColors.primary);
@@ -299,7 +310,7 @@ export class VillageScene extends Phaser.Scene {
     this.upgradeButton = new Button(
       this,
       panelCenter,
-      TOP_BAR_HEIGHT + PANEL.buttonDy,
+      this.panelTop + PANEL.buttonDy,
       UPGRADE_TEXT,
       () => void this.upgrade(),
       { width: PANEL.width - 2 * PANEL.padding },
@@ -351,9 +362,36 @@ export class VillageScene extends Phaser.Scene {
     this.refresh();
   }
 
+  /**
+   * Panel içeriğinin üstü: sekmeler (yükseklik MIN_TOUCH) ses butonunun dokunma alanının altından
+   * başlar. Buton StatusScene'de; ölçüsü oradaki nesneden okunur. Buton yoksa üst çubuğun altı.
+   */
+  private panelTopBelowSoundToggle(): number {
+    const toggle = this.scene
+      .get(SceneKey.Status)
+      ?.children.list.find((o): o is SoundToggle => o instanceof SoundToggle);
+    if (!toggle) return TOP_BAR_HEIGHT;
+    const tabTop = TOP_BAR_HEIGHT + TABS.dy - MIN_TOUCH / 2;
+    return TOP_BAR_HEIGHT + Math.max(0, toggle.getBounds().bottom + TABS.gap - tabTop);
+  }
+
+  /** Seviye rozeti; yeri refresh'te savunmanın taban karosuna göre verilir. */
+  private createBadge(): Phaser.GameObjects.Text {
+    return this.add
+      .text(0, 0, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: FontSize.tiny,
+        color: TextColors.primary,
+        backgroundColor: BADGE.background,
+        padding: BADGE.padding,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(depthFromScreenY(0, DepthLayer.effect));
+  }
+
   /** Panelin üstündeki iki sekme ve etkin sekmenin altındaki çizgi. */
   private createTabs(panelX: number): Phaser.GameObjects.GameObject[] {
-    const y = TOP_BAR_HEIGHT + TABS.dy;
+    const y = this.panelTop + TABS.dy;
     const tabWidth = (PANEL.width - 2 * PANEL.padding - TABS.gap) / 2;
     const tabX = (k: number) => panelX + PANEL.padding + tabWidth / 2 + k * (tabWidth + TABS.gap);
     const tab = (k: number, text: string, key: PanelTab) =>
@@ -384,7 +422,7 @@ export class VillageScene extends Phaser.Scene {
     const text = (x: number, y: number, size: string, color: string) =>
       this.add.text(x, y, '', { fontFamily: FONT_FAMILY, fontSize: size, color }).setOrigin(0, 0.5);
     this.championRows = championUnlockRows(this.player!).map(({ id }, k) => {
-      const y = TOP_BAR_HEIGHT + CHAMPION_ROW.firstDy + k * CHAMPION_ROW.height;
+      const y = this.panelTop + CHAMPION_ROW.firstDy + k * CHAMPION_ROW.height;
       const thumbX = left + CHAMPION_ROW.thumbSize / 2;
       const thumb =
         addChampionThumb(this, id, thumbX, y, CHAMPION_ROW.thumbSize) ??
@@ -585,7 +623,15 @@ export class VillageScene extends Phaser.Scene {
     if (!view || !draft) return;
     for (const s of draft.structures) {
       view.moveStructure(s.id, s);
-      view.structure(s.id)?.setBadge(isDefenseType(s.type) ? String(s.level ?? 1) : null);
+      // Rozet görselin tepesine değil, taban karosunun ön köşesine: alçak görselde havada kalmaz,
+      // komşu yapının üstüne düşmez; sprite yoksa (renkli kutu) da aynı yerde durur.
+      const badge = this.badges.get(s.id);
+      if (badge) {
+        const front = footprintCorners(s, structureSizeOf(s.type), view.village, view.iso).reduce(
+          (a, b) => (b.y > a.y ? b : a),
+        );
+        badge.setPosition(front.x, front.y).setText(String(s.level ?? 1));
+      }
     }
     // Süsler yapı altına gelmesin: sürükleme bitince (her harekette değil) zemin yeniden çizilir.
     const key = positionsKey(draft);
