@@ -2,7 +2,9 @@ import {
   balance,
   type BattleResult,
   type ChampionId,
+  type MatchReport,
   type Placement,
+  type RaidInput,
   type RaidResult,
   type Team,
   type TransitionResult,
@@ -24,6 +26,10 @@ export interface ClientSession {
   transitionResult?: TransitionResult;
   /** Baskının ham sonucu (sim'den). */
   raidResult?: RaidResult;
+  /** Online: sunucunun raidStart'ı (değiştirilmeden motora verilir). */
+  raidInput?: RaidInput;
+  /** Online: maç raporu (sunucudan). */
+  report?: MatchReport;
   /** balance.arenas anahtarı; online'da sunucudan gelir. */
   arenaId: string;
   /** Rakibin kadrosu (yalnızca slotlar; dizilimi gizli). Online'da sunucudan gelir. */
@@ -122,6 +128,8 @@ export const SceneKey = {
   Raid: 'Raid',
   RaidResult: 'RaidResult',
   Result: 'Result',
+  /** Online bekleme ekranı (rakip karar veriyor, rakip saldırıyor, rapor bekleniyor). */
+  Waiting: 'Waiting',
   Lobby: 'Lobby',
   Error: 'Error',
   /** Her sahnenin üstünde duran bağlantı bandı. */
