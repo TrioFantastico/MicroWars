@@ -18,7 +18,7 @@ import {
   type UnitStats,
 } from '@microwars/shared';
 import { championStats } from '../battle/units.js';
-import { gridPositions, separate, type SnapshotPoint } from '../spatial.js';
+import { groupFormation, separate, type SnapshotPoint } from '../spatial.js';
 import {
   createStructures,
   distanceSqToStructure,
@@ -146,7 +146,7 @@ export function createRaidEngine(balance: Balance): RaidEngine {
       const group = s.units.filter((u) => u.slot === c.slot);
       if (group.length === 0) continue;
       s.droppedSlots.add(c.slot);
-      const positions = gridPositions(c, group.length, radius * 2, 1);
+      const positions = groupFormation(c, group.length, 0, balance);
       group.forEach((u, i) => {
         u.x = positions[i]!.x;
         u.y = positions[i]!.y;
