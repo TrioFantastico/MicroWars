@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), PR 6 (şampiyon kilidi)
+**Son güncelleme:** 2026-12-20, Burak (C), PR 7 (meydan ödülü)
 
 ## Bitenler
 
@@ -15,6 +15,7 @@
 - Yeniden bağlanma (`MatchRoom.ts`: `onDrop`, `onReconnect`, `finishIfAbandoned`): koltuk 30 sn tutulur, savaş durmaz; bağlı oyuncu kalmazsa savaş hemen sonuçlanıp kaydedilir, oda kapanır.
 - Şampiyon kilidi: `POST /champions/unlock { championId }` (Bearer token) → güncel profil. Hatalar: 409 `alreadyUnlocked`, 400 `insufficientGold` / `unknownChampion`, 401. Profil yanıtlarında (`/auth/guest`, `/me`, unlock) `unlockedChampions: string[]` var.
 - `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı).
+- Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın alanları şimdilik boş (`raid: null`, `conquestBonus: null`, `defenderLoss` 0).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -22,9 +23,13 @@
 
 ## Sıradaki 3 iş
 
-1. Geçiş ve baskın: `TransitionFn` sim'de hazır olunca `transition` / `raidStart`, baskın doğrulama (Blok 2).
-2. Ekonomi: zafer/yenilgi ödülü, ganimet, fetih bonusu, savunmacı kaybı (Blok 2).
-3. Görsel hat: `assets/CODEX_TASK.md` hazır, kullanıcı isteyince Codex'e verilecek (ilk çıktı barbar). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
+Onaylı PR sırası (2026-12-20). **[SIM]** işaretlilerde Batu'nun fonksiyonu main'de yoksa başlamadan kullanıcıya sorulur.
+
+1. **[SIM: köy doğrulayıcı]** Köy kaydı: savunma yerleşimi `PUT /me/village`.
+2. **[SIM: `TransitionFn`]** Geçiş: `transition`, `raidDecision`.
+3. **[SIM: `RaidEngine`]** Baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından baskın ekonomisi (ganimet, %20 transfer, %5 sınırı, fetih), sonra baskının `Match`'e kaydı ve kopma durumları.
+
+Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
 ## Bilinen buglar
 
@@ -41,6 +46,9 @@
 
 ## Verilmiş kararlar ve nedenleri
 
+- Ödül (Burak'ın kararı, 2026-12-20): kopan oyuncu, dönemese de ödül alır; savaş bitmeden `room.leave()` ile çıkan kazansa bile almaz (yalnızca `CloseCode.CONSENTED` çıkış sayılır).
+- Baskın kararları (Burak, 2026-12-20; henüz kodda yok): `raidDecision` 10 sn içinde gelmezse baskın başlar, yalnızca açıkça vazgeçilirse atlanır; `raidSubmit` için 5 sn ağ payı, gelmezse ganimet 0, meydan ödülü korunur.
+- `report` kaydı bekler ve gerçekten verilen ödülü gösterir: kayıt başarısızsa `earned` 0. Kopukken yollanan rapor dönünce bir kez gelir. Terk edilen savaşta (oda hemen kapanır) ödül yazılır, rapor yollanmaz.
 - Colyseus 0.18 + `@colyseus/schema` 5 (`schema()` + `t` builder; dekoratör yok). Neden: TS ayarında dekoratör gerekmiyor.
 - Prisma 7: `prisma.config.ts` + `prisma-client` generator, çıktı `src/generated/prisma` (git dışı). Bağlantı `@prisma/adapter-pg` ile, `src/db/client.ts`.
 - Prisma 7'de `migrate dev` client üretmez. Client `postinstall`'da, ayrıca `db:migrate` sonunda üretilir; typecheck/test/build üretmez, paralel çalışabilir.
