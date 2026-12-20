@@ -13,6 +13,8 @@ import {
   type Resources,
   type SimFrame,
   type SquadSlot,
+  type TransitionResult,
+  type VillageLayout,
 } from '@microwars/shared';
 import { createRng, runBattle, runRaid, transition, type RaidRun, type Rng } from '../src/index.js';
 
@@ -26,9 +28,17 @@ export interface ChampionStat {
   winRate: number;
 }
 
+export interface DengeOptions {
+  matches: number;
+  seed: number;
+  /** Akıllı bırakma (smartDropCommands); yoksa tüm slotlar şerit ortasından tick 1'de. */
+  smartDrop?: boolean;
+}
+
 export interface DengeReport {
   matches: number;
   seed: number;
+  smartDrop: boolean;
   battle: {
     /** Meteorsuz maçlar; kazanma oranına göre azalan. */
     champions: ChampionStat[];
@@ -131,6 +141,51 @@ function raidContribution(
   return out;
 }
 
+/** Akıllı bırakmada davranışa göre bekleme (saniye); araç ayarıdır, oyun değeri değildir. */
+const SMART_DROP_DELAY_SECONDS = { tank: 0, melee: 2, ranged: 2, aoe: 2, raider: 4 } as const;
+
+/**
+ * Baskın bırakma komutları (birimi olan slotlar, tick 1'den sayılır).
+ * Varsayılan: hepsi şerit ortasından (x şerit ortası, y köy yarısı) tick 1'de.
+ * Akıllı: davranışa göre SMART_DROP_DELAY_SECONDS sonra; raider şeritte, şerit ortasına en yakın
+ * kaynak tesisinin y hizasından (eşitlikte köy sırasıyla ilk).
+ */
+export function dropCommands(
+  attacker: TransitionResult,
+  village: VillageLayout,
+  balance: Balance,
+  smart: boolean,
+): Command[] {
+  const lane = balance.village.entryLane;
+  const x = (lane.minX + lane.maxX) / 2;
+  const y = village.height / 2;
+  let resourceY = y;
+  let best = Infinity;
+  for (const s of village.structures) {
+    if (balance.buildings[s.type]?.role !== 'resource') continue;
+    const dist = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
+    if (dist < best) {
+      best = dist;
+      resourceY = s.y;
+    }
+  }
+  return attacker.slots
+    .filter((s) => s.units.length > 0)
+    .map((s) => {
+      if (!smart) return { type: 'raidDrop', tick: 1, slot: s.slot, x, y };
+      const behavior = balance.champions[s.championId]!.behavior;
+      const delay = SMART_DROP_DELAY_SECONDS[behavior];
+      return {
+        type: 'raidDrop',
+        // secondsToTicks en az 1 verir; bekleme 0 ise ilk tick.
+        tick: delay === 0 ? 1 : 1 + secondsToTicks(delay),
+        slot: s.slot,
+        x,
+        y: behavior === 'raider' ? resourceY : y,
+      };
+    });
+}
+
 /**
  * Takım 0'ın meteoru: ilk temas (ilk hasar) frame'inde, meteor yarıçapında en çok rakip toplayan
  * takım 1 biriminin komşularının merkezi; komut temasın sonraki tick'inde uygulanır.
@@ -152,18 +207,13 @@ function meteorCommand(frames: SimFrame[], balance: Balance): Command | null {
   return { type: 'ability', tick: contact.tick + 1, team: 0, abilityId: METEOR_ID, x, y };
 }
 
-export function buildDengeReport(
-  balance: Balance,
-  options: { matches: number; seed: number },
-): DengeReport {
+export function buildDengeReport(balance: Balance, options: DengeOptions): DengeReport {
+  const smartDrop = options.smartDrop ?? false;
   const rng = createRng(options.seed);
   const arenaId = Object.keys(balance.arenas)[0]!;
   const battleMaxTicks = secondsToTicks(balance.timings.battleMaxSeconds);
   const village = createDefaultVillage(balance);
   const typeById = new Map(village.structures.map((s) => [s.id, s.type]));
-  const lane = balance.village.entryLane;
-  const dropX = (lane.minX + lane.maxX) / 2;
-  const dropY = village.height / 2;
 
   const champ = new Map<ChampionId, { squads: number; wins: number }>(
     Object.keys(balance.champions).map((id) => [id, { squads: 0, wins: 0 }]),
@@ -225,16 +275,10 @@ export function buildDengeReport(
     if (winner === 1 && withWinner === 0) flippedToTeam0++;
     if (winner === 0 && withWinner === 1) flippedToTeam1++;
 
-    // Baskın: kazananın geçiş sonrası kadrosu, tüm slotlar şerit ortasından ilk tick'te.
+    // Baskın: kazananın geçiş sonrası kadrosu, varsayılan köy (bırakma: dropCommands).
     const attacker = transition(base.result, balance);
     const dropped = attacker.slots.filter((s) => s.units.length > 0);
-    const drops: Command[] = dropped.map((s) => ({
-      type: 'raidDrop',
-      tick: 1,
-      slot: s.slot,
-      x: dropX,
-      y: dropY,
-    }));
+    const drops = dropCommands(attacker, village, balance, smartDrop);
     const raid = runRaid(balance, { seed: input.seed, attacker, village }, drops);
     raidTicks += raid.result.endTick;
     raidReasons[raid.result.reason] = (raidReasons[raid.result.reason] ?? 0) + 1;
@@ -274,6 +318,7 @@ export function buildDengeReport(
   return {
     matches: n,
     seed: options.seed,
+    smartDrop,
     battle: {
       champions,
       avgSeconds: ratio(secondsOf(battleTicks), n),

@@ -1,5 +1,6 @@
 // Denge aracı: tohumlu rastgele kadrolarla N maç oynatıp kısa rapor yazar (yalnızca geliştirme aracı).
-// Kullanım: pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya]
+// Kullanım: pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya] [--akilli]
+// --akilli: baskında akıllı bırakma (tank tick 1, melee/ranged/aoe 2 sn, raider 4 sn sonra kaynak hizasından).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -7,7 +8,7 @@ import { balance as defaultBalance, parseBalance, type Balance } from '@microwar
 import { buildDengeReport, type DengeReport } from './denge-report.js';
 
 const USAGE =
-  'Kullanım: pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya]';
+  'Kullanım: pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya] [--akilli]';
 // pnpm `run denge -- ...` ayırıcıyı da geçirir; baştaki `--` atlanır.
 const argv = process.argv.slice(2);
 const { values } = parseArgs({
@@ -17,6 +18,7 @@ const { values } = parseArgs({
     seed: { type: 'string' },
     balance: { type: 'string' },
     json: { type: 'string' },
+    akilli: { type: 'boolean' },
   },
 });
 
@@ -43,7 +45,7 @@ if (values.balance) {
   }
 }
 
-const report = buildDengeReport(balance, { matches, seed });
+const report = buildDengeReport(balance, { matches, seed, smartDrop: values.akilli ?? false });
 print(report);
 if (values.json) {
   writeFileSync(resolve(process.cwd(), values.json), `${JSON.stringify(report, null, 2)}\n`);
@@ -81,7 +83,9 @@ function print(r: DengeReport) {
   );
 
   const d = r.raid;
-  console.log('\nBaskın (kazanan, varsayılan köy, tüm slotlar şerit ortasından ilk tick)');
+  console.log(
+    `\nBaskın (kazanan, varsayılan köy, ${r.smartDrop ? 'akıllı bırakma' : 'tüm slotlar şerit ortasından ilk tick'}, sancaksız)`,
+  );
   console.log(
     `  ort. ganimet altın ${Math.round(d.avgLoot.gold)}, odun ${Math.round(d.avgLoot.wood)} | belediye düşme ${pct(d.townHallRate)} | ort. süre ${sec(d.avgSeconds)}`,
   );
