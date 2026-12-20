@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { FrameStructure, VillageLayout, Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
-import type { IsoConfig } from '../iso/projection';
+import type { IsoConfig, ScreenBox } from '../iso/projection';
 import { villageTerrainPlan } from '../terrain/plan';
 import { drawTerrain } from '../terrain/TerrainLayer';
 import { Colors, mixColor } from '../ui/theme';
@@ -39,8 +39,10 @@ export class VillageView {
     scene: Phaser.Scene,
     readonly village: VillageLayout,
     readonly lane: EntryLane,
+    /** Köyün oturduğu ekran kutusu; verilmezse ARENA_BOX (Baskın). */
+    box?: ScreenBox,
   ) {
-    this.iso = villageIso(village);
+    this.iso = villageIso(village, box);
     const terrain = drawTerrain(
       scene,
       TERRAIN_KEY,
@@ -84,6 +86,11 @@ export class VillageView {
 
   structure(id: string): StructureView | undefined {
     return this.structures.get(id);
+  }
+
+  /** Köy ekranı: yapıyı yeni merkeze (köy birimi) taşır. */
+  moveStructure(id: string, center: Vec2): void {
+    this.structures.get(id)?.moveTo(this.toScreen(center));
   }
 
   /** Karo ızgarası (Köy ekranında yerleştirirken); varsayılan kapalı. */
