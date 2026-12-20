@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import { balance, createDefaultVillage } from '@microwars/shared';
+import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { signToken } from '../auth/token.js';
+import { config } from '../config.js';
+import { registerHttpRoutes } from '../http.js';
+import { legacyDefenses, migratedDefenses, noHavanBalance } from '../noHavan.fixture.js';
 import { createDb, type Db } from './client.js';
 import { createPlayerStore, type PlayerStore } from './players.js';
 
@@ -56,7 +62,7 @@ describe.skipIf(!url)('PlayerStore (Postgres)', () => {
   describe('köy', () => {
     const { defaultDefenses } = balance.village;
     const at = (x: number, y: number, level?: number) =>
-      defaultDefenses.map((d) => ({ ...d, level, ...(d.type === 'okcu_kulesi' ? { x, y } : {}) }));
+      defaultDefenses.map((d) => ({ ...d, level, ...(d.id === 'okcu_kulesi_1' ? { x, y } : {}) }));
     const stored = (playerId: string) =>
       db.village.findUniqueOrThrow({ where: { playerId }, omit: { updatedAt: true } });
     let id: string;
@@ -178,6 +184,72 @@ describe.skipIf(!url)('PlayerStore (Postgres)', () => {
       expect(results.filter((r) => r.ok)).toHaveLength(1);
       expect(await woodOf(id)).toBe(0);
       expect((await levelOf(id, first!.id)) + (await levelOf(id, second!.id))).toBe(3);
+    });
+  });
+
+  describe('havan kaldırıldı (maxDefenses 0): eski kayıt, HTTP üzerinden', () => {
+    let server: ReturnType<ReturnType<typeof express>['listen']>;
+    let id: string;
+
+    beforeAll(async () => {
+      config.sessionSecret = 'test-secret';
+      const app = express();
+      registerHttpRoutes(app, createPlayerStore(db, noHavanBalance));
+      await new Promise<void>((resolve) => {
+        server = app.listen(0, () => resolve());
+      });
+    });
+
+    afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+    beforeEach(async () => {
+      ({ id } = await store.findOrCreateGuest({
+        deviceId: `${deviceId}-${randomUUID()}`,
+        name: 'Havan',
+      }));
+      await db.village.update({ where: { playerId: id }, data: { defenses: legacyDefenses } });
+      await db.player.update({ where: { id }, data: { wood: 10_000 } });
+    });
+
+    const request = async (method: string, path: string, body?: object) => {
+      const { port } = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+        method,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${signToken(id)}` },
+        body: body && JSON.stringify(body),
+      });
+      return { status: res.status, body: (await res.json()) as unknown };
+    };
+    const storedDefenses = async () =>
+      (await db.village.findUniqueOrThrow({ where: { playerId: id } })).defenses;
+
+    it('GET /me ve GET /me/village 200; köy seviyeler korunarak yeni varsayılana geçer', async () => {
+      expect((await request('GET', '/me')).status).toBe(200);
+      const village = await request('GET', '/me/village');
+      expect(village).toMatchObject({
+        status: 200,
+        body: { structures: [...balance.village.buildings, ...migratedDefenses] },
+      });
+      expect(await storedDefenses()).toEqual(migratedDefenses);
+    });
+
+    it('PUT /me/village: havanlı liste 400, yeni liste 200', async () => {
+      expect(await request('PUT', '/me/village', { defenses: legacyDefenses })).toEqual({
+        status: 400,
+        body: {
+          error: { code: 'invalidVillage', message: 'havan oyundan kaldırıldı, köye konamaz' },
+        },
+      });
+      const moved = migratedDefenses.map((d) => (d.type === 'barikat' ? { ...d, y: 12 } : d));
+      expect((await request('PUT', '/me/village', { defenses: moved })).status).toBe(200);
+      expect(await storedDefenses()).toEqual(moved);
+    });
+
+    it('POST /me/village/upgrade havan için 400, odun düşmez', async () => {
+      expect(
+        await request('POST', '/me/village/upgrade', { structureId: 'havan_1' }),
+      ).toMatchObject({ status: 400, body: { error: { code: 'unknownDefense' } } });
+      expect((await store.getProfile(id))!.wood).toBe(10_000);
     });
   });
 
