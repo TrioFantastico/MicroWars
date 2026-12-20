@@ -1,5 +1,4 @@
-// Denge aracı: tohumlu rastgele kadrolarla N maç oynatıp kısa rapor yazar (yalnızca geliştirme aracı).
-// Kullanım: pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya] [--akilli]
+// Denge aracı: sabit veya rastgele kadrolarla N maç oynatıp kısa rapor yazar.
 // --akilli: baskında akıllı bırakma (tank tick 1, melee/ranged/aoe 2 sn, raider 4 sn sonra kaynak hizasından).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -8,7 +7,7 @@ import { balance as defaultBalance, parseBalance, type Balance } from '@microwar
 import { buildDengeReport, type DengeReport } from './denge-report.js';
 
 const USAGE =
-  'Kullanım: pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya] [--akilli]';
+  'Kullanım: pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya] [--akilli] [--kadro a,b,c,d,e] [--rakip a,b,c,d,e] [--kule-seviye N]';
 // pnpm `run denge -- ...` ayırıcıyı da geçirir; baştaki `--` atlanır.
 const argv = process.argv.slice(2);
 const { values } = parseArgs({
@@ -19,6 +18,9 @@ const { values } = parseArgs({
     balance: { type: 'string' },
     json: { type: 'string' },
     akilli: { type: 'boolean' },
+    kadro: { type: 'string' },
+    rakip: { type: 'string' },
+    'kule-seviye': { type: 'string' },
   },
 });
 
@@ -45,7 +47,22 @@ if (values.balance) {
   }
 }
 
-const report = buildDengeReport(balance, { matches, seed, smartDrop: values.akilli ?? false });
+const parseSquad = (text?: string) => text?.split(',').map((id) => id.trim());
+const level = values['kule-seviye'];
+let report: DengeReport;
+try {
+  report = buildDengeReport(balance, {
+    matches,
+    seed,
+    smartDrop: values.akilli ?? false,
+    team0Squad: parseSquad(values.kadro),
+    team1Squad: parseSquad(values.rakip),
+    defenseLevel: level === undefined ? undefined : Number(level),
+  });
+} catch (error) {
+  console.error(String(error));
+  process.exit(1);
+}
 print(report);
 if (values.json) {
   writeFileSync(resolve(process.cwd(), values.json), `${JSON.stringify(report, null, 2)}\n`);
@@ -63,7 +80,13 @@ function print(r: DengeReport) {
   console.log(
     `Denge raporu: ${r.matches} maç, tohum ${r.seed}${values.balance ? `, balance ${values.balance}` : ''}`,
   );
+  if (r.team0Squad) console.log(`Takım 0 kadrosu: ${r.team0Squad.join(',')}`);
+  if (r.team1Squad) console.log(`Takım 1 kadrosu: ${r.team1Squad.join(',')}`);
+  if (r.defenseLevel !== undefined) console.log(`Savunma seviyesi: ${r.defenseLevel}`);
   console.log('\nMeydan (meteorsuz)');
+  if (r.team0Squad || r.team1Squad) {
+    console.log(`  takım 0 zafer: ${pct(r.meteor.team0WinRateWithout)}`);
+  }
   console.log('  şampiyon   kadro  zafer  oran');
   for (const c of r.battle.champions) {
     console.log(
