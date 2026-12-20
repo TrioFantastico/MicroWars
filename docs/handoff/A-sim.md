@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 3, Badu (Claude ile): havan köyden çıktı (`maxDefenses.havan` 0), varsayılan köyde 2. okçu kulesi `okcu_kulesi_2` (15,10), şampiyon hızları ×1.3 (feat/balance-havansiz-hiz, PR açık, server #60 ile birlikte merge edilecek)
+**Son güncelleme:** 2026-12-20, Blok 3, Badu (Claude ile): meteor gecikmesi 2 → 1.5 sn (feat/balance-meteor-gecikme); havansız köy + hız ×1.3 merge edildi (PR #62, server #60)
 
 ## Bitenler
 
@@ -48,11 +48,30 @@
   - Baskın şampiyon katkısı (splash PR'ına eklendi, PR #42): şampiyon başına baskına inen slot sayısı, slot başına ortalama yapı hasarı ve ganimet payı (her kaynak tesisinin ganimeti o tesise verilen hasar oranında şampiyonlara bölünür; paylar toplamı = baskın ganimeti, testli). 200 maç, tohum 1, slot başına: okçu 1209 hasar / 393 altın + 335 odun, büyücü 1046 / 486 + 340, barbar 300 / 17 + 42, dev 279 / 5 + 0, goblin 13 / 3 + 14 (goblin ve yakın dövüşçüler tesise ulaşamadan ölüyor).
   - Akıllı bırakma (`--akilli`, merge edildi, PR #46; varsayılan değil): `dropCommands` (`cli/denge-report.ts`). Tank tick 1, melee/ranged/aoe 2 sn, raider 4 sn sonra (`SMART_DROP_DELAY_SECONDS`, araç ayarı, balance değil). Hepsi şerit ortası x; raider y = şerit ortasına en yakın kaynak tesisinin y değeri (varsayılan köyde eşit uzaklık, köy sırasıyla altın madeni), diğerleri köy yarısı. Rapor `smartDrop` alanını taşır. Testli (bırakma komutları, determinizm).
   - 200 maç, tohum 1 (~4 sn): büyücü %61.8, okçu %51.0, dev %50.0, barbar %49.3, goblin %37.9; ort. savaş 27.1 sn, süre dolan %0, neden %99.5 yok etme. Meteor takım 0 zaferini %50.0 → %54.0 (+4 puan; 14 maç lehine, 6 aleyhine döndü). Baskın: ort. 980 altın + 787 odun, belediye %0.5 düştü, ort. 29.7 sn, %95 saldıranlar öldü; havan baskın başına 1159 hasar (okçu kulesi 303).
-- Havansız köy + hız ×1.3 (feat/balance-havansiz-hiz, Kutay önerisi, Badu onaylı; server #60 ile birlikte merge edilecek): `village.maxDefenses` okcu_kulesi 2, havan 0, barikat 1; varsayılan köyde `havan_1` yerine `okcu_kulesi_2` (15,10), `okcu_kulesi_1` (17,7) id'si ve yeri aynı (sunucu seviyeyi id'ye göre koruyor). Havanın balance tanımı, motor kodu ve sprite'ı duruyor. `validateVillage` değişmedi: sınır 0 olan tür zaten `count > max` ile reddediliyor ("havan en fazla 0 tane"); test eklendi. Hızlar: barbar 1.3, okçu 1.3, dev 0.78, goblin 2.08, büyücü 1.17. Baskın fixture'larının köyü yeni varsayılana çevrildi. Denge raporuna meteor isabet başına vurulan birim (`meteor.avgHits`) eklendi.
+- Meteor gecikmesi 2 → 1.5 sn (feat/balance-meteor-gecikme, Kutay ve Burak onaylı; hasar 95, yarıçap 2.0 aynı). Ölçüm aşağıda "Blok 3 denge notları"nda. `ayna-meteor` fixture'ı: 22.6 sn takım 0 yok etme.
+- Havansız köy + hız ×1.3 (Kutay önerisi, Badu onaylı; merge edildi, PR #62, server #60): `village.maxDefenses` okcu_kulesi 2, havan 0, barikat 1; varsayılan köyde `havan_1` yerine `okcu_kulesi_2` (15,10), `okcu_kulesi_1` (17,7) id'si ve yeri aynı (sunucu seviyeyi id'ye göre koruyor). Havanın balance tanımı, motor kodu ve sprite'ı duruyor. `validateVillage` değişmedi: sınır 0 olan tür zaten `count > max` ile reddediliyor ("havan en fazla 0 tane"); test eklendi. Hızlar: barbar 1.3, okçu 1.3, dev 0.78, goblin 2.08, büyücü 1.17. Baskın fixture'larının köyü yeni varsayılana çevrildi. Denge raporuna meteor isabet başına vurulan birim (`meteor.avgHits`) eklendi.
 - aoe yan hedef hasar oranı (merge edildi, PR #42): şampiyona isteğe bağlı `splashDamageRatio` (0-1, yoksa 1). Meydanda ana hedef tam hasar, alandaki diğer düşmanlar `hasar × oran` alır (seviye uygulanmış hasar üzerinden). balance.json değişmedi (büyücüde alan yok, oran 1). Baskında birimler tek hedefe vurduğu için etkisiz.
-  - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit: hız ×1.3 ile: ayna 438a61f4 / 5239ca61, ayna-meteor 58cd0bff / ab361960, dev-büyücü 519897aa / aee98ff9). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
+  - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit: hız ×1.3 ile: ayna 438a61f4 / 5239ca61, ayna-meteor f3fd1707 / 1230d3ff (meteor gecikmesi 1.5), dev-büyücü 519897aa / aee98ff9). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
 
 ## Blok 3 denge notları
+
+### Meteor gecikmesi (balance.json'a yazıldı: gecikme 1.5)
+
+Hız ×1.3 sonrası meteor katkısı +1.0 puana düşmüştü (birimler daha dağınık, meteor düşene kadar kaçıyor). Hedef: takım 0 kazanma oranına +7-10 puan. 200 maç, tohum 1, hasar 95; meteorsuz takım 0 zaferi %48.5.
+
+| Gecikme | Yarıçap | Meteorlu takım 0 zaferi | Katkı | İsabet başına birim | Dönen (lehine / aleyhine) |
+| ------- | ------- | ----------------------- | ----- | ------------------- | ------------------------- |
+| 2       | 2.0     | %49.5                   | +1.0  | 3.45                | 7 / 5                     |
+| 1.5     | 2.0     | %55.5                   | +7.0  | 5.32                | 18 / 4                    |
+| 1.5     | 2.25    | %58.0                   | +9.5  | 6.38                | 23 / 4                    |
+| 1.5     | 2.5     | %62.0                   | +13.5 | 7.98                | 31 / 4                    |
+
+- Seçilen: gecikme 1.5, yarıçap 2.0 (+7.0, hedefin alt sınırı; yarıçap denemesi kural gereği gerekmedi, bilgi için ölçüldü). 2.25 hedefin ortasına daha yakın (+9.5); elle oynanınca meteor zayıf kalırsa ilk aday bu.
+
+### Açık denge konuları
+
+- Belediye %35 düşüyor (hedef %15-25). İlk aday belediye canı 2000 → 2500 (kule hasarı değil); baskın elle oynandıktan sonra karar verilecek.
+- Goblin meydanda %35.5 kazanıyor; Blok 3'te ele alınacak.
 
 ### Havansız köy + hız ×1.3 (bu değişiklik balance.json'a yazıldı)
 

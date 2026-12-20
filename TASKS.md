@@ -107,7 +107,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Denge aracı akıllı bırakma seçeneği `--akilli` (merge edildi, PR #46)
 - [x] Birim aralığı `unitRadius` 0.3 → 0.42 (A, merge edildi, PR #52)
 - [x] Grup dizilişi `groupFormation` sim'den dışa açık (istemci yerleştirme önizlemesi için)
-- [ ] Havan köyden çıktı (`maxDefenses.havan` 0), varsayılan köyde 2. okçu kulesi `okcu_kulesi_2` (15,10), şampiyon hızları ×1.3 — Badu (shared + sim, PR açık; server #60 ile birlikte merge edilecek)
+- [x] Havan köyden çıktı (`maxDefenses.havan` 0), varsayılan köyde 2. okçu kulesi `okcu_kulesi_2` (15,10), şampiyon hızları ×1.3 — Badu (shared + sim, merge edildi, PR #62; server #60)
+- [ ] Meteor gecikmesi 2 → 1.5 sn (katkı +7.0 puan) — Badu (shared, feat/balance-meteor-gecikme)
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [ ] Web yayını
