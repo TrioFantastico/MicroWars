@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — baskın ganimeti ve trait davranışları (PR açık; çekirdek #33, sancak #34 merge edildi)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — denge aracı (`denge` CLI, PR açık); baskın PR'ları merge edildi (çekirdek #33, sancak #34, ganimet ve trait'ler #36)
 
 ## Bitenler
 
@@ -32,7 +32,7 @@
   - `raidOrder`: sahada canlı birimi olan slota yıkılmamış yapı veya köy içi (0..width, 0..height) konum. Toplam `raid.bannerOrders` hak; geçersiz emir (inmemiş/ölü slot, bilinmeyen/yıkılmış yapı, köy dışı konum) yok sayılır, hak tüketmez. Aynı tick'te bırakmadan sonra, slot sırasıyla işlenir (aynı tick'te inen slota emir geçerli). Yeni emir eskisinin yerine geçer ve hak tüketir.
   - Emir birim başına tutulur ve otomatik hedeflemenin (PR3'te trait öncelikleri dahil) önüne geçer. Yapı emri: yapı yıkılana kadar onu hedefler. Konum emri: yolda saldırmadan düz yürür; her birimin varış noktası emir noktası + emir anındaki grup merkezine göre konumu (diziliş korunur, köy sınırına kırpılır); birim noktaya `unitRadius` kadar yaklaşınca emir biter.
   - `raidRetreat`: o tick'te biter (o tick simüle edilmez, frame bir öncekinin aynısı, olay yok), reason `retreat`; bırakmadan önce de olur (vazgeçme). O ana kadarki hasar sonuçta.
-- Ganimet ve trait'ler (`src/raid/engine.ts`, `src/raid/structures.ts`, testler `src/raid/loot.test.ts`):
+- Ganimet ve trait'ler (merge edildi, PR #36; `src/raid/engine.ts`, `src/raid/structures.ts`, testler `src/raid/loot.test.ts`):
   - Ganimet (`lootOf`): kaynak tesisinde (`role: resource`) `floor(min(hasar, azami can) / azami can * lootAtFullDestruction)`; belediye ve savunmalar 0. Tesis başına artış her tick `loot` olayıyla (köy sırasıyla) gelir; olaylar toplamı = `RaidResult.loot`. Ham ganimettir (%20 transfer, %5 sınırı, fetih bonusu sunucuda).
   - Yapı hasarı `maxHp − hp` olarak tutulur (toplanmaz): tam yıkımda tam olarak azami can, ganimet tam değer (toplamada 1199.999… → 1499 odun hatası çıkıyordu).
   - Hedef önceliği: `prioritizeDefenses` → `attack` alanı olan savunmalar (barikat atlanır; ayrım isimle değil alanla); `resourceDamage` veya `resourceApproachSpeed` → kaynak tesisleri. Öncelikli yapı kalmadıysa en yakın yapı. Sancak emri önceliklerin önüne geçer.
@@ -40,13 +40,19 @@
 - Ortak modül `src/spatial.ts`: `gridPositions` (grup ızgarası) ve `separate` (ayrışma) meydan ve baskın için; taşıma öncesi/sonrası 3 meydan fixture'ının sonuç ve frame hash'i aynı.
 - CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (`fixtures/baskin-varsayilan.json`: 60 sn timeout, belediye dışında hepsi yıkıldı, ganimet 2000 altın + 1500 odun, hash b1589949; `fixtures/baskin-sancak.json`: aynı + 2 sancak emri + tick 700 geri çekilme, retreat, ganimet 73 altın + 715 odun, hash 66511566).
 
+- Denge aracı (PR açık): `pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya]`. Hesap `cli/denge-report.ts` (`buildDengeReport`, saf), giriş `cli/denge.ts`, test `cli/denge-report.test.ts` (aynı tohum = aynı rapor hash'i, farklı tohum farklı, rastgele kadrolar `validateSquad`'dan geçer, sayım tutarlılığı).
+  - Meydan: tohumlu RNG ile her maçta iki rastgele kadro (slotCount slot, aynı şampiyon en fazla maxSameChampion), ilk arena, varsayılan yerleşim, maç tohumu aynı RNG'den. Şampiyon başına kazanma oranı = o şampiyonu içeren kadroların (maç × takım) zafer oranı; ortalama süre, neden dağılımı, süre dolan oranı (`endTick ≥ battleMaxSeconds`).
+  - Meteor: aynı maç takım 0 meteorlu tekrar oynanır. Hedef: ilk temas (ilk `damage` olayı) frame'inde meteor yarıçapında en çok takım 1 birimi toplayan birimin komşularının merkezi; komut temas tick'i + 1. Rapor: takım 0 zafer oranı meteorsuz/meteorlu ve dönen maç sayıları.
+  - Baskın: meteorsuz maçın kazananı `transition` sonrası kadroyla varsayılan köye; birimi olan tüm slotlar şerit ortasından (x şerit ortası, y köy yarısı) tick 1'de bırakılır ("tick 0" ilk adım demek; `runRaid` komutu frame.tick'e göre uygular). Rapor: ortalama ganimet, belediye düşme oranı, ortalama süre, neden dağılımı, savunma türü başına baskın başına ortalama hasar ve en çok hasar veren savunma.
+  - 200 maç, tohum 1 (~4 sn): büyücü %61.8, okçu %51.0, dev %50.0, barbar %49.3, goblin %37.9; ort. savaş 27.1 sn, süre dolan %0, neden %99.5 yok etme. Meteor takım 0 zaferini %50.0 → %54.0 (+4 puan; 14 maç lehine, 6 aleyhine döndü). Baskın: ort. 980 altın + 787 odun, belediye %0.5 düştü, ort. 29.7 sn, %95 saldıranlar öldü; havan baskın başına 1159 hasar (okçu kulesi 303).
+
 ## Yarım kalanlar (dosya + nerede kaldı)
 
 - (yok)
 
 ## Sıradaki 3 iş
 
-1. Baskın dengesi: varsayılan köyde havan goblin grubunu tek mermide siliyor (90 hasar > 85 can); denge turunda bakılmalı.
+1. Denge turu (`denge` raporuyla): büyücü güçlü, goblin zayıf; baskında havan baskın (belediye neredeyse hiç düşmüyor, havan goblin grubunu tek mermide siliyor: 90 hasar > 85 can). Değer önerileri kullanıcıya sorulmadan balance.json'a yazılmaz.
 2. Sunucu baskın doğrulamasıyla entegrasyon kontrolü (C ile): `runRaid` / `createRaidEngine` + komut kaydı.
 3. İstemci baskın sahnesiyle entegrasyon (B ile): frame/olay biçimi, havan fırlatma olayı yok notu.
 
@@ -61,6 +67,7 @@
 - Lint: kökte `pnpm lint`
 - Örnek maç: `pnpm --filter @microwars/sim run sim fixtures/ayna.json`
 - Denge denemesi: `pnpm --filter @microwars/sim run sim fixtures/ayna.json --balance <dosya>.json` (zod ile doğrulanır, balance.json değişmez).
+- Toplu denge raporu: `pnpm --filter @microwars/sim run denge -- --matches 200 --seed 1 [--balance <dosya>.json] [--json rapor.json]` (göreli yollar `packages/sim`'e göre).
 
 ## Verilmiş kararlar ve nedenleri
 

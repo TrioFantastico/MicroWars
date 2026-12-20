@@ -60,7 +60,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Köy doğrulama `validateVillage` + balance yapı boyutları (`size`) ve `village.maxDefenses` (merge edildi, PR #29)
 - [x] Baskın simülasyonu: slot bırakma, yapılar, savunma saldırıları, havan gecikmesi (merge edildi, PR #33)
 - [x] Sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme (merge edildi, PR #34)
-- [x] Ganimet ve fetih (belediye) olayları; dev ve goblin baskın davranışları (PR açık)
+- [x] Ganimet ve fetih (belediye) olayları; dev ve goblin baskın davranışları (merge edildi, PR #36)
 
 ### B — client
 
@@ -83,6 +83,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 - [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme)
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
+- [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (PR açık)
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [ ] Web yayını
