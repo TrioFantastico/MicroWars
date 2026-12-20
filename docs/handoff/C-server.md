@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), PR 9 (baskın ekonomisi)
+**Son güncelleme:** 2026-12-20, Burak (C), PR 10 (köy kaydı)
 
 ## Bitenler
 
@@ -18,17 +18,17 @@
 - Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın alanları şimdilik boş (`raid: null`, `conquestBonus: null`, `defenderLoss` 0).
 - Geçiş (`MatchRoom.ts`: `transitionResult`, `handleRaidDecision`): savaş bitince sim'in `transition`'ı kazanana uygulanır, `transition` mesajı iki oyuncuya da `battleResult`'ın hemen ardından gider. `raidDecision { raid }` yalnızca geçişte ve kazanandan kabul edilir: `true` baskını hemen başlatır, `false` doğrudan `result`, karar gelmezse süre dolunca baskın. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidDecision`.
 - Baskın ekonomisi, henüz odaya bağlı değil: `raidTransfers(result, attacker, defender, balance)` (`src/economy.ts`, saf hesap) ve `createRaidStore(db, balance).settleRaid({ matchId, result })` (`src/db/raids.ts`, tek transaction). `matchId`'yi `saveMatch` döner; saldıran ve savunmacı maç kaydından okunur.
+- Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
-- Baskın aşaması yalnızca süreyle ilerler. `MatchRoom.startRaid()` boş bekliyor: `RaidEngine` gelince `RaidInput` (`transitionResult` + savunmacının köyü) orada kurulup `raidStart` yollanacak. Baskın bitince `settleRaid`, meydan ödülü yazıldıktan sonra (`await this.saving`) `saveMatch`'in döndürdüğü id ile çağrılacak (`finishBattle` bu id'yi şimdilik kullanmıyor); rapora `loot` + `conquestBonus` (`earned`'e eklenir), `fromDefender` (`defenderLoss`) ve `conquestBonus` yazılacak.
+- Baskın aşaması yalnızca süreyle ilerler. `MatchRoom.startRaid()` boş bekliyor: `RaidEngine` gelince `RaidInput` (`transitionResult` + savunmacının köyü: `players.getVillage(savunmacıId)`, geçersiz kaydı kendisi sıfırlar) orada kurulup `raidStart` yollanacak. Baskın bitince `settleRaid`, meydan ödülü yazıldıktan sonra (`await this.saving`) `saveMatch`'in döndürdüğü id ile çağrılacak (`finishBattle` bu id'yi şimdilik kullanmıyor); rapora `loot` + `conquestBonus` (`earned`'e eklenir), `fromDefender` (`defenderLoss`) ve `conquestBonus` yazılacak.
 
 ## Sıradaki 3 iş
 
 Onaylı PR sırası (2026-12-20). **[SIM]** işaretlilerde Batu'nun fonksiyonu main'de yoksa başlamadan kullanıcıya sorulur.
 
-1. **[SIM: `validateVillage`, Batu yazıyor]** Köy kaydı: savunma yerleşimi `PUT /me/village`.
-2. **[SIM: `RaidEngine`]** Baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından `settleRaid`'in bağlanması, baskının `Match`'e kaydı ve kopma durumları.
+1. **RaidEngine bekleniyor** (2026-12-20: `packages/sim`'de yok, yalnızca shared'da arayüzü var; Batu'da). Gelince baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından `settleRaid`'in bağlanması, baskının `Match`'e kaydı ve kopma durumları.
 
 Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
@@ -57,8 +57,10 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kar
 - Prisma 7: `prisma.config.ts` + `prisma-client` generator, çıktı `src/generated/prisma` (git dışı). Bağlantı `@prisma/adapter-pg` ile, `src/db/client.ts`.
 - Prisma 7'de `migrate dev` client üretmez. Client `postinstall`'da, ayrıca `db:migrate` sonunda üretilir; typecheck/test/build üretmez, paralel çalışabilir.
 - Village iki JSON alanı tutar: `buildings` (sabit) ve `defenses` (taşınabilir, seviyeli). Alan ölçüsü balance'tan okunur.
+- `PUT /me/village` yalnızca taşır: sahip olunan her savunma, kayıttaki türüyle listede olmalı. Eksik savunma kabul edilseydi seviyesi kalıcı silinirdi; tür değişseydi seviye başka türe geçerdi. Seviye hep kayıttan yazılır; yollanan yalnızca denetlenir (kayıttakinden yüksekse 400).
+- Köy sıfırlama (Burak, 2026-12-20): kayıt geçersizse yalnızca konumlar varsayılana döner, savunma seviyeleri yapı id'sine göre korunur (`resetVillage`). Varsayılan köyde id'si olmayan savunma düşer; `defaultDefenses` id'leri bu yüzden değiştirilmemeli.
 - Match.seed Postgres Int olduğu için 31 bit üretilmeli.
-- Yeni oyuncu: `economy.startingGold` altın, 0 odun, yalnızca `unlockCost` 0 olan şampiyonlar seviye 1 (`newPlayerData`; seed de bunu kullanır). Seed tekrar çalıştırılabilir, var olan oyuncuya dokunmaz: kilitten önce oluşan yerel oyuncularda 5 şampiyon açık ve 0 altın kalır.
+- Yeni oyuncu: `economy.startingGold` altın, 0 odun, yalnızca `unlockCost` 0 olan şampiyonlar seviye 1 (`newPlayerData`; seed de bunu kullanır). Seed tekrar çalıştırılabilir; var olan oyuncunun yalnızca geçersiz kalmış köyünü sıfırlar: kilitten önce oluşan yerel oyuncularda 5 şampiyon açık ve 0 altın kalır.
 - Kilit açma tek transaction: önce `OwnedChampion` eklenir, sonra altın bakiye koşuluyla düşülür; eşzamanlı istekler iki kez ödemez, bakiye eksiye inmez.
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
