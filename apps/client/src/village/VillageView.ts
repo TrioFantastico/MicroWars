@@ -1,0 +1,122 @@
+import Phaser from 'phaser';
+import type { FrameStructure, VillageLayout, Vec2 } from '@microwars/shared';
+import { depthFromScreenY, DepthLayer } from '../iso/depth';
+import type { IsoConfig } from '../iso/projection';
+import { Colors, mixColor } from '../ui/theme';
+import { screenToVillage, villageIso, villageToScreen } from './projection';
+import { StructureView } from './StructureView';
+
+/** Görsel oranlar (oyun değeri değil). */
+const LANE_TINT = 0.35;
+const LANE_HIGHLIGHT_ALPHA = 0.35;
+const TILE_LINE_ALPHA = 0.25;
+
+/** Giriş şeridi (köy x aralığı), balance.village.entryLane. */
+export interface EntryLane {
+  minX: number;
+  maxX: number;
+}
+
+/**
+ * Döndürülmüş izometrik köy (Baskın ve Köy ekranı ortak): karo zemin, vurgulu giriş şeridi
+ * (sol altta), yapılar. Zemin tek kapsayıcıda; yapılar sahnede ayrı nesneler, birimlerle
+ * ekranY'ye göre birlikte sıralansın diye.
+ */
+export class VillageView {
+  readonly iso: IsoConfig;
+  readonly ground: Phaser.GameObjects.Container;
+  private readonly laneHighlight: Phaser.GameObjects.Graphics;
+  private readonly structures = new Map<string, StructureView>();
+
+  constructor(
+    scene: Phaser.Scene,
+    readonly village: VillageLayout,
+    readonly lane: EntryLane,
+  ) {
+    this.iso = villageIso(village);
+    const tiles = scene.add.graphics();
+    this.laneHighlight = scene.add.graphics().setVisible(false);
+    this.ground = scene.add
+      .container(0, 0, [tiles, this.laneHighlight])
+      .setDepth(depthFromScreenY(0, DepthLayer.ground));
+    this.drawTiles(tiles);
+    this.drawLane(this.laneHighlight, Colors.entryLane, LANE_HIGHLIGHT_ALPHA);
+    for (const s of village.structures) {
+      this.structures.set(s.id, new StructureView(scene, s.id, s.type, s, village, this.iso));
+    }
+  }
+
+  toScreen(p: Vec2): Vec2 {
+    return villageToScreen(p, this.village, this.iso);
+  }
+
+  toVillage(s: Vec2): Vec2 {
+    return screenToVillage(s, this.village, this.iso);
+  }
+
+  structure(id: string): StructureView | undefined {
+    return this.structures.get(id);
+  }
+
+  /** Sürükleme sırasında şerit parlar. */
+  setLaneHighlight(on: boolean): void {
+    this.laneHighlight.setVisible(on);
+  }
+
+  /** Karedeki yapı durumları. */
+  update(frame: readonly FrameStructure[], now: number): void {
+    for (const s of frame) this.structures.get(s.id)?.update(s, now);
+  }
+
+  /** Kamera yok sayma listesi gibi işler için tüm nesneler. */
+  get objects(): Phaser.GameObjects.GameObject[] {
+    return [this.ground, ...[...this.structures.values()].map((v) => v.container)];
+  }
+
+  private inLane(i: number): boolean {
+    return i + 0.5 >= this.lane.minX && i + 0.5 <= this.lane.maxX;
+  }
+
+  private tile(g: Phaser.GameObjects.Graphics, i: number, j: number): void {
+    const corners = [
+      this.toScreen({ x: i, y: j }),
+      this.toScreen({ x: i + 1, y: j }),
+      this.toScreen({ x: i + 1, y: j + 1 }),
+      this.toScreen({ x: i, y: j + 1 }),
+    ];
+    g.beginPath();
+    corners.forEach((c, k) => (k === 0 ? g.moveTo(c.x, c.y) : g.lineTo(c.x, c.y)));
+    g.closePath();
+    g.fillPath();
+    g.strokePath();
+  }
+
+  private drawTiles(g: Phaser.GameObjects.Graphics): void {
+    const { width, height } = this.village;
+    for (let j = 0; j < height; j++) {
+      for (let i = 0; i < width; i++) {
+        const base = (i + j) % 2 === 0 ? Colors.groundA : Colors.groundB;
+        g.fillStyle(this.inLane(i) ? mixColor(base, Colors.entryLane, LANE_TINT) : base, 1);
+        g.lineStyle(1, Colors.tileLine, TILE_LINE_ALPHA);
+        this.tile(g, i, j);
+      }
+    }
+  }
+
+  private drawLane(g: Phaser.GameObjects.Graphics, color: number, alpha: number): void {
+    g.fillStyle(color, alpha);
+    g.lineStyle(2, color, 1);
+    const { height } = this.village;
+    const corners = [
+      { x: this.lane.minX, y: 0 },
+      { x: this.lane.maxX, y: 0 },
+      { x: this.lane.maxX, y: height },
+      { x: this.lane.minX, y: height },
+    ].map((p) => this.toScreen(p));
+    g.beginPath();
+    corners.forEach((c, k) => (k === 0 ? g.moveTo(c.x, c.y) : g.lineTo(c.x, c.y)));
+    g.closePath();
+    g.fillPath();
+    g.strokePath();
+  }
+}
