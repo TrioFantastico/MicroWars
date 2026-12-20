@@ -3,6 +3,7 @@ import { currentArena, getSession, isOnline, type SceneKey } from '../flow/sessi
 import { ArenaView } from '../iso/ArenaView';
 import { focusView, ownHalfBounds, type CameraView, type Viewport } from '../iso/camera';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
 import { Countdown } from '../ui/Countdown';
 import { MS_PER_SECOND } from '../flow/time';
 import { addLabel, addTitle } from '../ui/text';
@@ -102,7 +103,9 @@ export abstract class PhaseScene extends Phaser.Scene {
   protected buildBottomBar(): void {
     const { width } = this.scale;
     const session = getSession();
-    this.ui.add(addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.join(', ')}`));
+    this.ui.add(
+      addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.map(displayName).join(', ')}`),
+    );
     if (!isOnline(session)) {
       this.ui.add(new Button(this, width / 2, BUTTON_Y, 'İleri', () => this.leave()));
     }

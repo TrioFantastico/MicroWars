@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/SoundManager';
 import { countUpResources, popIn } from '../ui/resultFx';
+import { displayName } from '../ui/names';
 import { addResourceLabel } from '../ui/ResourceText';
 import type { SlotSurvivors } from '@microwars/shared';
 import { endReasonText } from '../battle/resultText';
@@ -152,7 +153,7 @@ export class ResultScene extends Phaser.Scene {
         .text(
           x,
           ROW_Y + i * ROW_GAP,
-          `${s.championId}: ${s.survivors.length} / ${s.startCount}`,
+          `${displayName(s.championId)}: ${s.survivors.length} / ${s.startCount}`,
           style(TextColors.primary),
         )
         .setOrigin(0.5);

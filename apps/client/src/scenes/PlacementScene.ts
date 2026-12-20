@@ -24,6 +24,7 @@ import { previewFormation } from '../placement/formation';
 import { groupScreenRadii, groupWorldRadius } from '../placement/groupShape';
 import { addChampionFigure, addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
 import { SIDE_COLORS } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TextColors } from '../ui/theme';
 import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
@@ -199,7 +200,12 @@ export class PlacementScene extends PhaseScene {
         CARD_THUMB.size,
       );
       const textX = thumb ? x + CARD_THUMB.labelDx : x;
-      const name = this.addText(textX, CARD.y + CARD_NAME_DY, championId, FontSize.small);
+      const name = this.addText(
+        textX,
+        CARD.y + CARD_NAME_DY,
+        displayName(championId),
+        FontSize.small,
+      );
       const count = this.addText(textX, CARD.y + CARD_COUNT_DY, '', FontSize.small);
       const splitButton = new Button(
         this,
@@ -230,7 +236,7 @@ export class PlacementScene extends PhaseScene {
         this.add
           .rectangle(x, OPPONENT.y, OPPONENT.width, OPPONENT.height, Colors.panel)
           .setStrokeStyle(2, SIDE_COLORS.enemy.unit),
-        this.addText(x, OPPONENT.y, `${championId}\n${capacity}`, FontSize.tiny),
+        this.addText(x, OPPONENT.y, `${displayName(championId)}\n${capacity}`, FontSize.tiny),
       ]);
     });
   }

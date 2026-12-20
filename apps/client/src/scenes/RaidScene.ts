@@ -34,6 +34,7 @@ import { attackerSide, nextSpeed, type ReplayView } from '../raid/replay';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
 import { ResourceText } from '../ui/ResourceText';
 import { uiImage } from '../ui/uiImages';
 import { SIDE_COLORS, type Side } from '../ui/side';
@@ -435,7 +436,7 @@ export class RaidScene extends Phaser.Scene {
       const bg = this.add
         .rectangle(x, CARD.y, CARD.width, CARD.height, Colors.panel)
         .setStrokeStyle(2, SIDE_COLORS[this.attackers].unit);
-      const name = this.text(x, CARD.y + CARD.nameDy, s.championId, FontSize.small);
+      const name = this.text(x, CARD.y + CARD.nameDy, displayName(s.championId), FontSize.small);
       const count = this.text(x, CARD.y + CARD.countDy, String(s.units.length), FontSize.body);
       ui.add([bg, name, count]);
       return { bg, count, x };

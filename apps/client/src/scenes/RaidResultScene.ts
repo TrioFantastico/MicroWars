@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/SoundManager';
 import { countUpResources, popIn } from '../ui/resultFx';
+import { displayName } from '../ui/names';
 import { addResourceLabel } from '../ui/ResourceText';
 import {
   balance,
@@ -45,7 +46,7 @@ export class RaidResultScene extends Phaser.Scene {
       const summary = raidSummary(result, data.village ?? createDefaultVillage(balance));
       addLabel(this, width / 2, REASON_Y, raidEndReasonText(result.reason), TextColors.primary);
       const rows = [
-        `Yıkılan yapılar: ${summary.destroyed.length ? summary.destroyed.join(', ') : 'yok'}`,
+        `Yıkılan yapılar: ${summary.destroyed.length ? summary.destroyed.map(displayName).join(', ') : 'yok'}`,
         `Verilen hasar: ${Math.round(summary.totalDamage)}`,
         `Ganimet: ${Math.floor(summary.loot.gold)} altın, ${Math.floor(summary.loot.wood)} odun`,
       ];

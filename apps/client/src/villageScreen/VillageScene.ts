@@ -6,6 +6,7 @@ import { getDeviceId } from '../net/device';
 import { SERVER_URL, serverEndpoints } from '../net/serverUrl';
 import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
 import { addResourceLabel, ResourceText } from '../ui/ResourceText';
 import { addLabel, addTitle } from '../ui/text';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
@@ -100,16 +101,6 @@ const MENU_CONFIRM_TEXT = 'Kaydetmeden çık?';
 const HINT_NONE = 'Taşımak için bir savunmayı sürükle';
 const HINT_DEFENSE = 'Sürükleyerek taşı';
 const HINT_FIXED = 'Taşınamaz';
-/** Panelde gösterilen yapı adları (görsel metin); listede yoksa tür id'si. */
-const STRUCTURE_LABELS: Readonly<Record<string, string>> = {
-  belediye: 'Belediye',
-  altin_madeni: 'Altın Madeni',
-  oduncu: 'Oduncu',
-  okcu_kulesi: 'Okçu Kulesi',
-  havan: 'Havan',
-  barikat: 'Barikat',
-};
-
 type PanelTab = 'structures' | 'champions';
 
 interface ChampionRowView {
@@ -439,7 +430,7 @@ export class VillageScene extends Phaser.Scene {
         addChampionThumb(this, id, thumbX, y, CHAMPION_ROW.thumbSize) ??
         this.add.circle(thumbX, y, CHAMPION_ROW.fallbackRadius, Colors.ownUnit);
       const name = text(textX, y + CHAMPION_ROW.nameDy, FontSize.small, TextColors.primary).setText(
-        id,
+        displayName(id),
       );
       const cost = new ResourceText(this, textX, y + CHAMPION_ROW.costDy, '', {
         fontFamily: FONT_FAMILY,
@@ -605,7 +596,10 @@ export class VillageScene extends Phaser.Scene {
       if (result.ok) {
         this.player = result.player;
         setUnlockedChampions(result.player.unlockedChampions);
-        this.notice = { text: `${id}: ${UNLOCK_DONE_TEXT}`, color: TextColors.primary };
+        this.notice = {
+          text: `${displayName(id)}: ${UNLOCK_DONE_TEXT}`,
+          color: TextColors.primary,
+        };
       } else {
         // Liste eskiyse sunucu "zaten açık" der: istemci de açık sayar, bakiye değişmez.
         if (result.error.code === 'alreadyUnlocked') {
@@ -681,7 +675,7 @@ export class VillageScene extends Phaser.Scene {
       : { text: validation.error, color: TextColors.warning };
     this.message?.setText(notice?.text ?? '').setColor(notice?.color ?? TextColors.warning);
 
-    this.panelName?.setText(selected ? (STRUCTURE_LABELS[selected.type] ?? selected.type) : '');
+    this.panelName?.setText(selected ? displayName(selected.type) : '');
     this.panelHint?.setText(
       !selected ? HINT_NONE : isDefenseType(selected.type) ? HINT_DEFENSE : HINT_FIXED,
     );

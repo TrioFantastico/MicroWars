@@ -4,6 +4,7 @@ import { getSavedSquad, isOnline, resetSession, SceneKey, type MatchIntent } fro
 import { leaveMatchUnlessBackground } from '../net/OnlineMatch';
 import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
 import { addLabel } from '../ui/text';
 import { uiImage } from '../ui/uiImages';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -114,7 +115,13 @@ export class MenuScene extends Phaser.Scene {
         .setStrokeStyle(2, Colors.accent);
       // Sprite'ı olan şampiyon: solda küçük idle görseli, ad sağa kayar.
       const thumb = addChampionThumb(this, id, x + SQUAD.thumbDx, SQUAD.y, SQUAD.slotHeight);
-      addLabel(this, thumb ? x + SQUAD.thumbLabelDx : x, SQUAD.y, id, TextColors.primary);
+      addLabel(
+        this,
+        thumb ? x + SQUAD.thumbLabelDx : x,
+        SQUAD.y,
+        displayName(id),
+        TextColors.primary,
+      );
     });
   }
 

@@ -48,6 +48,7 @@ import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer, LAYER_SPAN } from '../iso/depth';
 import { groupScreenRadii } from '../placement/groupShape';
 import { uiImage } from '../ui/uiImages';
+import { displayName } from '../ui/names';
 import { SIDE_COLORS, sideOf, type Side } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
@@ -503,7 +504,7 @@ export class BattleScene extends PhaseScene {
         this.add
           .rectangle(x, SLOT.y, SLOT.width, SLOT.height, Colors.panel)
           .setStrokeStyle(2, color),
-        this.addText(x, SLOT.y + SLOT_NAME_DY, championId, FontSize.tiny),
+        this.addText(x, SLOT.y + SLOT_NAME_DY, displayName(championId), FontSize.tiny),
         count,
       ]);
       return count;
