@@ -11,8 +11,9 @@ index.html
 vite.config.ts      envDir kök; workspace paketleri kaynaktan çözülür (source koşulu)
 src/
   main.ts           Phaser.Game ayarı (1280x720, FIT, pixelArt)
-  scenes/           Boot, Menu, Squad, Intro/PhaseScene, Placement, Battle, Result
-  battle/           BattleSource, LocalSimSource, FrameBuffer (saf), UnitView, championLook
+  scenes/           Boot, Menu, Squad, Lobby, Intro/PhaseScene, Placement, Battle, Result, Error
+  battle/           BattleSource, LocalSimSource, ServerSource, FrameBuffer (saf), UnitView, championLook
+  net/              Colyseus bağlantısı (OnlineMatch), misafir girişi, cihaz kimliği, saat farkı, durum→SimFrame, sunucu adresi
   placement/        yerleşim taslağı (saf)
   iso/              izdüşüm, bölgeler, derinlik, ArenaView
   flow/             oturum, aşama→sahne, zaman
@@ -26,7 +27,8 @@ Planlanan sahneler: Boot, Menü (oda aç / kodla katıl), Kadro, Tanıtım, Yerl
 
 - `pnpm --filter @microwars/client dev` → http://localhost:5173
 - `pnpm --filter @microwars/client build` / `typecheck` / `test`
-- Sunucu adresi: kök `.env` içindeki `VITE_SERVER_URL`.
+- Sunucu adresi: kök `.env` içindeki `VITE_SERVER_URL` (ws:// veya wss://; HTTP için `serverEndpoints` çevirir).
+- İki sekmede iki oyuncu (geliştirme): ikinci sekmede `?device=2`.
 
 ## Sınırlar
 
