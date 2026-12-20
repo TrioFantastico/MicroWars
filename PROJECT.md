@@ -124,7 +124,7 @@ Davranış tipleri: `melee`, `ranged`, `tank`, `raider`, `aoe` (ileride `healer`
 
 **Koordinatlar**
 
-- Simülasyon 2D mantıksal koordinatlarla çalışır: arena 40x24 birim, oyuncu alt yarı, rakip üst yarı, ortada 4 birim tarafsız.
+- Simülasyon 2D mantıksal koordinatlarla çalışır: arena 24x40 birim (genişlik 24, yükseklik 40; dikey), oyuncu alt yarı, rakip üst yarı, ortada 4 birim tarafsız.
 - İzometrik çizim yalnızca istemcinin işidir.
 
 **Sözleşme**
@@ -144,7 +144,7 @@ Davranış tipleri: `melee`, `ranged`, `tank`, `raider`, `aoe` (ileride `healer`
 
 ## Koordinat düzeni
 
-Orijin sol üst: x sağa, y aşağı doğru artar. Arenada takım 0 alt yarı (y 14-24), takım 1 üst yarı (y 0-10). Köyde giriş şeridi solda.
+Orijin sol üst: x sağa, y aşağı doğru artar. Arenada takım 0 alt yarı (y 22-40), takım 1 üst yarı (y 0-18). Köyde giriş şeridi solda.
 
 ## Kapatılan açık sorular (2026-12-20)
 

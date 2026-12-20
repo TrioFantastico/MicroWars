@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — `tiebreak` sonuç nedeni (onay bekliyor)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — dikey arena 24x40 (Burak onayı bekleniyor)
 
 ## Bitenler
 
@@ -60,7 +60,8 @@
 - CLI `cli/` altında (src dışında, `node:fs` kullanır), `tsx --conditions=source` ile çalışır; `cli/tsconfig.json` node tipleriyle ayrı typecheck edilir. Savaş bittikten sonraya düşen komutlar için uyarı yazar.
 - İki takım aynı tick'te tükenirse süre dolmuş gibi karar verilir (oranlar 0 = eşit → ilk hasar). Hiç hasar verilmemişse kazanan tohumlu RNG ile seçilir (aşağıdaki karar).
 - (2026-12-20, kullanıcı kararı) Eşzamanlı tick: kararlar tick başı görüntüsünden, hasarlar birlikte, ölümler en sonda. Neden: id sırasına göre işleme ayna maçta küçük id'li takıma avantaj veriyordu. Bu tick'te ölen birim de o tick'in saldırısını yapar.
-- (2026-12-20, kullanıcı kararı) "İlk hasar" belirleyici değilse (hiç hasar yok veya iki takım ilk hasarı aynı tick'te verdi) kazanan maçın tohumlu RNG'siyle (`MatchInput.seed`, mulberry32) seçilir. Uygulama: motor ilk hasarın tick'ini ve o tick'te hasar veren takımları tutar; tek takımsa o kazanır, değilse `createRng(seed).int(0, 1)`. RNG yalnız bu kararda, tohumdan taze kurulur (başka çekiliş yok). Bu durumda `reason` `'tiebreak'` (`feat/sim-tiebreak`, shared `BattleEndReason`'a eklendi; Kutay ve Burak'ın onayı bekleniyor). Ayna maç artık tohuma göre karar verir.
+- (2026-12-20, kullanıcı kararı) "İlk hasar" belirleyici değilse (hiç hasar yok veya iki takım ilk hasarı aynı tick'te verdi) kazanan maçın tohumlu RNG'siyle (`MatchInput.seed`, mulberry32) seçilir. Uygulama: motor ilk hasarın tick'ini ve o tick'te hasar veren takımları tutar; tek takımsa o kazanır, değilse `createRng(seed).int(0, 1)`. RNG yalnız bu kararda, tohumdan taze kurulur (başka çekiliş yok). Bu durumda `reason` `'tiebreak'` (shared `BattleEndReason`, #22). Ayna maç artık tohuma göre karar verir.
+- (2026-12-20, kullanıcı onaylı, Kutay önerisi) Arena dikey: `acik_ova` 24x40, `neutralDepth` 4; takım 1 y 0-18, takım 0 y 22-40. Sim ve shared ölçüyü yalnız balance'tan okur (defaultPlacements, validate, meteor arena kontrolü, clampToArena); testler (sim, shared, sunucu MatchRoom) koordinatları balance.arenas'tan hesaplar (merkez, ön hatlar, yarı ortaları); 24x40 ve 40x24 ile ikisinde de geçtiği doğrulandı. `ayna-meteor` hedefi (11.7, 17.3): tick 140'ta takım 1'in en yoğun noktası (12 birim). Fixture'lar (90 sn sınır): ayna 32.6 sn takım 1 tiebreak (iki takım aynı tick'te tükendi), ayna-meteor 29.85 sn takım 0 yok etme, dev-buyucu-vs-goblin-okcu-barbar 27.45 sn takım 0 yok etme; süre dolarak biten yok.
 - Grup ızgarasını ters açma yalnızca sim'de (`src/battle/units.ts`); shared'daki `defaultPlacements` değişmedi.
 - `EPSILON` (1e-9) yalnızca kayan nokta toleransıdır: menzil sınırı ve eşit mesafe karşılaştırmasında aynalı konumların yuvarlama farkı sonucu bozmasın diye.
 - Takım 1'in grup ızgarası y'de ters açılır (ilk sıra altta); aynalı kadrolar id sırasında da aynalı olur.

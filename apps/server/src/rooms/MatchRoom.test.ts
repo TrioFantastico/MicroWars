@@ -54,6 +54,16 @@ const battleBalance: Balance = {
     Object.entries(balance.abilities).map(([id, a]) => [id, { ...a, delay: 0.5 }]),
   ),
 };
+// Koordinatlar arena ölçüsünden: takım 0 alt yarı (y büyük), takım 1 üst yarı.
+const arena = balance.arenas['acik_ova']!;
+const CX = arena.width / 2;
+/** Takım 0 ve takım 1 yarılarının ön hatları. */
+const FRONT0 = (arena.height + arena.neutralDepth) / 2;
+const FRONT1 = (arena.height - arena.neutralDepth) / 2;
+/** Yarıların ortası. */
+const MID0 = (FRONT0 + arena.height) / 2;
+const MID1 = FRONT1 / 2;
+
 const BATTLE_ROOM = 'battle-test';
 /** Aynı savaş, yeniden bağlanma süresi kısa. */
 const IMPATIENT_ROOM = 'impatient-test';
@@ -249,7 +259,7 @@ describe('MatchRoom', () => {
 
   it('iki oyuncu hazır deyince savaş erken başlar ve dizilimler açılır', async () => {
     const { a, b } = await startMatch();
-    const placement: Placement = { slot: 0, x: 5, y: 20, count: 4 };
+    const placement: Placement = { slot: 0, x: arena.width / 4, y: MID0, count: 4 };
     a.room.send(ClientMessage.Place, { placements: [placement] });
     a.room.send(ClientMessage.Ready, {});
     await until(() => expect(b.state().players.get(a.room.sessionId)?.ready).toBe(true));
@@ -277,10 +287,10 @@ describe('MatchRoom', () => {
 
     const b = await join(a.room.roomId);
     await untilPhase(b, 'placement');
-    const valid: Placement = { slot: 1, x: 3, y: 2, count: 10 };
+    const valid: Placement = { slot: 1, x: arena.width / 4, y: MID1, count: 10 };
     b.room.send(ClientMessage.Place, { placements: [valid] });
     // Takım 1 için takım 0'ın yarı alanı, boş gövde ve bilinmeyen mesaj.
-    b.room.send(ClientMessage.Place, { placements: [{ ...valid, y: 20 }] });
+    b.room.send(ClientMessage.Place, { placements: [{ ...valid, y: MID0 }] });
     b.room.send(ClientMessage.Place);
     b.room.send('bilinmeyen', {});
     b.room.send(ClientMessage.Ready, {});
@@ -301,11 +311,11 @@ describe('MatchRoom', () => {
   it('savaş: birimler, olaylar, sonuç ve maç kaydı motorla birebir aynıdır', async () => {
     const { a, b } = await startMatch(BATTLE_ROOM);
     expect(a.state().units.size).toBe(0);
-    const placement: Placement = { slot: 0, x: 20, y: 15, count: 10 };
+    const placement: Placement = { slot: 0, x: CX, y: FRONT0 + 1, count: 10 };
     a.room.send(ClientMessage.Place, { placements: [placement] });
     a.room.send(ClientMessage.Ready, {});
     b.room.send(ClientMessage.Ready, {});
-    const target = { abilityId: 'meteor', x: 20, y: 7 };
+    const target = { abilityId: 'meteor', x: CX, y: FRONT1 - 3 };
     await until(() => expect(a.state().battleTick).toBeGreaterThan(3));
     a.room.send(ClientMessage.Ability, target);
 
@@ -359,7 +369,7 @@ describe('MatchRoom', () => {
 
   it('biçimsiz veya savaş dışı yetenek komutu reddedilir', async () => {
     const { a, b } = await startMatch(BATTLE_ROOM);
-    const valid = { abilityId: 'meteor', x: 20, y: 7 };
+    const valid = { abilityId: 'meteor', x: CX, y: MID1 };
     a.room.send(ClientMessage.Ability, valid);
     await until(() => expect(a.errors).toEqual(['wrongPhase']));
     a.room.send(ClientMessage.Ready, {});
@@ -432,7 +442,7 @@ describe('MatchRoom', () => {
       await until(() => expect(connected(b, a)).toBe(false));
       const droppedAt = b.state().battleTick;
       // Cast ve impact, a kopukken gerçekleşir.
-      b.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: 20, y: 17 });
+      b.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: CX, y: FRONT0 + 3 });
       await until(() => expect(meteors(b)).toHaveLength(2));
 
       const back = await reconnect(token);
@@ -444,7 +454,7 @@ describe('MatchRoom', () => {
       await until(() => expect(connected(b, a)).toBe(true));
 
       // Aynı takımla oynamaya devam eder.
-      back.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: 20, y: 7 });
+      back.room.send(ClientMessage.Ability, { abilityId: 'meteor', x: CX, y: FRONT1 - 3 });
       await until(() => expect(meteors(b)).toHaveLength(3));
       expect(meteors(b)[2]).toMatchObject({ phase: 'cast', team: 0 });
 

@@ -78,15 +78,24 @@ function meteor(tick: number, team: Team, x: number, y: number): Command {
   return { type: 'ability', tick, team, abilityId: 'meteor', x, y };
 }
 
+// Takım 0 alt yarıda (y büyük), takım 1 üst yarıda; ölçüler balance'tan.
+// Yakın senaryolar arena merkezine (CX, CY) göre, uzak senaryolar yarıların ortasına (MID0, MID1) göre.
+const ARENA = balance.arenas['acik_ova']!;
+const H = ARENA.height;
+const CX = ARENA.width / 2;
+const CY = H / 2;
+const MID0 = ((H + ARENA.neutralDepth) / 2 + H) / 2;
+const MID1 = (H - ARENA.neutralDepth) / 4;
+
 const meteorStats = balance.abilities['meteor']!;
 const meteorDelay = secondsToTicks(meteorStats.delay);
 
 describe('hedefleme', () => {
   // Okçu iki devden eşit uzaklıkta (dx = ±2, dy = -4) ve ikisi de menzilinde.
   it('eşit mesafede küçük id seçilir', () => {
-    const okcu = { championId: 'okcu', x: 20, y: 14 };
-    const left = { championId: 'dev', x: 18, y: 10 };
-    const right = { championId: 'dev', x: 22, y: 10 };
+    const okcu = { championId: 'okcu', x: CX, y: CY + 2 };
+    const left = { championId: 'dev', x: CX - 2, y: CY - 2 };
+    const right = { championId: 'dev', x: CX + 2, y: CY - 2 };
     for (const devs of [
       [left, right],
       [right, left],
@@ -101,10 +110,10 @@ describe('hedefleme', () => {
     const frames = play(
       testBalance(),
       match(
-        [{ championId: 'okcu', x: 20, y: 14 }],
+        [{ championId: 'okcu', x: CX, y: CY + 2 }],
         [
-          { championId: 'dev', x: 18, y: 10 },
-          { championId: 'dev', x: 21, y: 10.5 },
+          { championId: 'dev', x: CX - 2, y: CY - 2 },
+          { championId: 'dev', x: CX + 1, y: CY - 1.5 },
         ],
       ),
       [],
@@ -115,16 +124,16 @@ describe('hedefleme', () => {
 });
 
 describe('zafer', () => {
-  const dev = (y: number) => ({ championId: 'dev', x: 20, y });
-  const goblin = (y: number) => ({ championId: 'goblin', x: 20, y });
+  const dev = (y: number) => ({ championId: 'dev', x: CX, y });
+  const goblin = (y: number) => ({ championId: 'goblin', x: CX, y });
 
   it('yok etme: rakibi bitiren takım süre dolmadan kazanır (iki yönde)', () => {
     const b = testBalance();
     const maxTicks = secondsToTicks(b.timings.battleMaxSeconds);
-    const r0 = runBattle(b, match([dev(14)], [goblin(10)])).result;
+    const r0 = runBattle(b, match([dev(CY + 2)], [goblin(CY - 2)])).result;
     expect(r0).toMatchObject({ winner: 0, reason: 'elimination' });
     expect(r0.endTick).toBeLessThan(maxTicks);
-    const r1 = runBattle(b, match([goblin(14)], [dev(10)])).result;
+    const r1 = runBattle(b, match([goblin(CY + 2)], [dev(CY - 2)])).result;
     expect(r1).toMatchObject({ winner: 1, reason: 'elimination' });
   });
 
@@ -133,7 +142,7 @@ describe('zafer', () => {
     const b = testBalance(maxSeconds(4));
     const { result } = runBattle(
       b,
-      match([{ championId: 'okcu', x: 20, y: 20 }], [{ championId: 'dev', x: 20, y: 12 }]),
+      match([{ championId: 'okcu', x: CX, y: CY + 4 }], [{ championId: 'dev', x: CX, y: CY - 4 }]),
     );
     expect(result).toMatchObject({
       winner: 0,
@@ -145,13 +154,19 @@ describe('zafer', () => {
   });
 
   // Uzak iki dev birbirine ulaşamaz; tek hasar kaynağı meteor, iki meteor da eşit hasar verir.
-  const farDevs = match([dev(22)], [dev(2)]);
+  const farDevs = match([dev(MID0)], [dev(MID1)]);
 
   it('can oranı eşitse ilk hasarı veren kazanır', () => {
     const b = testBalance(maxSeconds(3));
-    const team0First = runBattle(b, farDevs, [meteor(1, 0, 20, 2), meteor(2, 1, 20, 22)]).result;
+    const team0First = runBattle(b, farDevs, [
+      meteor(1, 0, CX, MID1),
+      meteor(2, 1, CX, MID0),
+    ]).result;
     expect(team0First).toMatchObject({ winner: 0, reason: 'firstDamage' });
-    const team1First = runBattle(b, farDevs, [meteor(2, 0, 20, 2), meteor(1, 1, 20, 22)]).result;
+    const team1First = runBattle(b, farDevs, [
+      meteor(2, 0, CX, MID1),
+      meteor(1, 1, CX, MID0),
+    ]).result;
     expect(team1First).toMatchObject({ winner: 1, reason: 'firstDamage' });
   });
 
@@ -173,7 +188,7 @@ describe('zafer', () => {
 
     it('iki takım ilk hasarı aynı tick verdiyse', () => {
       const b = testBalance(maxSeconds(3));
-      const commands = [meteor(1, 0, 20, 2), meteor(1, 1, 20, 22)];
+      const commands = [meteor(1, 0, CX, MID1), meteor(1, 1, CX, MID0)];
       for (const seed of seeds) {
         const { result } = runBattle(b, { ...farDevs, seed }, commands);
         expect(result).toMatchObject({ winner: expected(seed), reason: 'tiebreak' });
@@ -183,22 +198,22 @@ describe('zafer', () => {
 });
 
 describe('meteor', () => {
-  // Takım 0'ın tek devi uzakta; hedefler (20, 4) çevresinde, hepsi yarıçap içinde.
-  const caster = { championId: 'dev', x: 20, y: 20 };
+  // Takım 0'ın tek devi uzakta; hedefler (CX, MID1) çevresinde, hepsi yarıçap içinde.
+  const caster = { championId: 'dev', x: CX, y: MID0 };
   const impactFrame = (frames: SimFrame[]) => frames[meteorDelay]!;
   const unit = (frame: SimFrame, id: number) => frame.units.find((u) => u.id === id)!;
 
   it(`${meteorStats.damage} hasar: seviye 1 okçu ve seviye 1-2 goblin ölür, seviye 2+ okçu ve seviye 3 goblin yaşar`, () => {
     const b = testBalance(frozen);
     const targets: Spawn[] = [
-      { championId: 'okcu', x: 18.5, y: 4, level: 1 },
-      { championId: 'okcu', x: 19.5, y: 4, level: 2 },
-      { championId: 'goblin', x: 20.5, y: 4, level: 1 },
-      { championId: 'goblin', x: 21.5, y: 4, level: 2 },
-      { championId: 'goblin', x: 20, y: 5, level: 3 },
-      { championId: 'dev', x: 24, y: 4 }, // yarıçap dışında
+      { championId: 'okcu', x: CX - 1.5, y: MID1, level: 1 },
+      { championId: 'okcu', x: CX - 0.5, y: MID1, level: 2 },
+      { championId: 'goblin', x: CX + 0.5, y: MID1, level: 1 },
+      { championId: 'goblin', x: CX + 1.5, y: MID1, level: 2 },
+      { championId: 'goblin', x: CX, y: MID1 + 1, level: 3 },
+      { championId: 'dev', x: CX + 4, y: MID1 }, // yarıçap dışında
     ];
-    const frames = play(b, match([caster], targets), [meteor(1, 0, 20, 4)], meteorDelay + 1);
+    const frames = play(b, match([caster], targets), [meteor(1, 0, CX, MID1)], meteorDelay + 1);
     const frame = impactFrame(frames);
     expect(frame.tick).toBe(1 + meteorDelay);
     const dead = [2, 3, 4, 5, 6].map((id) => unit(frame, id).state === 'dead');
@@ -210,11 +225,11 @@ describe('meteor', () => {
 
   it('dost ateşi yok: kendi birimlerine hasar vermez', () => {
     const b = testBalance(frozen);
-    const own = [caster, { championId: 'okcu', x: 20.8, y: 20 }];
+    const own = [caster, { championId: 'okcu', x: CX + 0.8, y: MID0 }];
     const frames = play(
       b,
-      match(own, [{ championId: 'dev', x: 20, y: 2 }]),
-      [meteor(1, 0, 20, 20)],
+      match(own, [{ championId: 'dev', x: CX, y: MID1 }]),
+      [meteor(1, 0, CX, MID0)],
       meteorDelay + 1,
     );
     const frame = impactFrame(frames);
@@ -224,7 +239,7 @@ describe('meteor', () => {
     expect(damageEvents(frames)).toEqual([]);
   });
 
-  const target = { championId: 'dev', x: 20, y: 4 };
+  const target = { championId: 'dev', x: CX, y: MID1 };
   const casts = (frames: SimFrame[], t: Team) =>
     frames
       .flatMap((f) => f.events)
@@ -236,7 +251,7 @@ describe('meteor', () => {
 
   it(`takım başına ${meteorStats.charges} hak; fazla komut yok sayılır, rakibin hakkı ayrıdır`, () => {
     const b = testBalance(frozen);
-    const commands = [meteor(1, 0, 20, 4), meteor(5, 0, 20, 4), meteor(1, 1, 20, 20)];
+    const commands = [meteor(1, 0, CX, MID1), meteor(5, 0, CX, MID1), meteor(1, 1, CX, MID0)];
     const frames = play(b, match([caster], [target]), commands, 5 + meteorDelay + 1);
     expect(casts(frames, 0)).toHaveLength(meteorStats.charges);
     expect(casts(frames, 1)).toHaveLength(1);
@@ -248,15 +263,15 @@ describe('meteor', () => {
     const b = testBalance(frozen);
     const arena = b.arenas['acik_ova']!;
     const outside = [
-      meteor(1, 0, -1, 4),
-      meteor(2, 0, arena.width + 1, 4),
-      meteor(3, 0, 20, -1),
-      meteor(4, 0, 20, arena.height + 1),
+      meteor(1, 0, -1, MID1),
+      meteor(2, 0, arena.width + 1, MID1),
+      meteor(3, 0, CX, -1),
+      meteor(4, 0, CX, arena.height + 1),
     ];
     const frames = play(
       b,
       match([caster], [target]),
-      [...outside, meteor(5, 0, 20, 4)],
+      [...outside, meteor(5, 0, CX, MID1)],
       6 + meteorDelay,
     );
     const cast = casts(frames, 0);
@@ -281,8 +296,11 @@ describe('barbar pasifi', () => {
     });
     const frames = play(
       b,
-      match([{ championId: 'barbar', x: 20, y: 12.5 }], [{ championId: 'dev', x: 20, y: 11.5 }]),
-      [meteor(1, 1, 20, 12.5)],
+      match(
+        [{ championId: 'barbar', x: CX, y: CY + 0.5 }],
+        [{ championId: 'dev', x: CX, y: CY - 0.5 }],
+      ),
+      [meteor(1, 1, CX, CY + 0.5)],
       100,
     );
     return damageEvents(frames)
