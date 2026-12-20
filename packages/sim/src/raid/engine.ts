@@ -8,6 +8,7 @@ import {
   type RaidEndReason,
   type RaidEngine,
   type RaidInput,
+  type RaidOrderTarget,
   type RaidResult,
   type SimEvent,
   type SimFrame,
@@ -42,7 +43,14 @@ interface RaidUnit {
   cooldown: number;
   /** Sahaya bırakıldı mı; bırakılmayan birim frame'de yer almaz, savaşa katılmaz. */
   dropped: boolean;
+  /** Sancak emri; tamamlanınca (yapı yıkıldı / konuma varıldı) null, otomatik hedefleme sürer. */
+  order: UnitOrder | null;
 }
+
+type UnitOrder =
+  | { kind: 'structure'; structure: RaidStructure }
+  /** Birimin kendi varış noktası: emir noktası + emir anında grup merkezine göre konumu. */
+  | { kind: 'position'; x: number; y: number };
 
 /** Savunma atışı. impactDelay 0 ise atış tick'inde, değilse impactTick'te sonuçlanır. */
 interface Strike {
@@ -82,6 +90,8 @@ interface RaidState {
   tick: Tick;
   strikes: Strike[];
   droppedSlots: Set<SlotIndex>;
+  /** Kullanılan sancak hakkı (geçerli emirler). */
+  ordersUsed: number;
   destroyedIds: string[];
   outcome: Outcome | null;
 }
@@ -115,6 +125,7 @@ export function createRaidEngine(balance: Balance): RaidEngine {
           state: 'idle',
           cooldown: 0,
           dropped: false,
+          order: null,
         });
       }
     }
@@ -141,6 +152,50 @@ export function createRaidEngine(balance: Balance): RaidEngine {
       });
       clampToVillage(s, group);
     }
+  }
+
+  /**
+   * Sancak: sahada canlı birimi olan slota yıkılmamış yapı veya köy içi konum emri. Toplam
+   * raid.bannerOrders hak; geçersiz emir yok sayılır ve hak tüketmez. Yeni emir eskisinin yerine geçer.
+   */
+  function handleOrders(s: RaidState, commands: readonly Command[]) {
+    const orders = commands.filter((c) => c.type === 'raidOrder').sort((a, b) => a.slot - b.slot);
+    for (const c of orders) {
+      if (s.ordersUsed >= balance.raid.bannerOrders) return;
+      const group = s.units.filter((u) => u.slot === c.slot && u.dropped && u.state !== 'dead');
+      if (group.length === 0) continue;
+      const order = orderFor(s, c.target, group);
+      if (!order) continue;
+      s.ordersUsed += 1;
+      group.forEach((u, i) => (u.order = order[i]!));
+    }
+  }
+
+  /** Emri gruptaki her birim için kurar; geçersizse null. */
+  function orderFor(
+    s: RaidState,
+    target: RaidOrderTarget,
+    group: readonly RaidUnit[],
+  ): UnitOrder[] | null {
+    if (target.kind === 'structure') {
+      const structure = s.structures.find((st) => st.id === target.structureId);
+      if (!structure || structure.destroyed) return null;
+      return group.map(() => ({ kind: 'structure', structure }));
+    }
+    const { width, height } = s.input.village;
+    if (target.x < 0 || target.x > width || target.y < 0 || target.y > height) return null;
+    // Grup dizilişini korur: her birim emir noktasına, grup merkezine göre konumu kadar kaymış yere gider.
+    let cx = 0;
+    let cy = 0;
+    for (const u of group) {
+      cx += u.x / group.length;
+      cy += u.y / group.length;
+    }
+    return group.map((u) => ({
+      kind: 'position',
+      x: Math.min(width - radius, Math.max(radius, target.x + u.x - cx)),
+      y: Math.min(height - radius, Math.max(radius, target.y + u.y - cy)),
+    }));
   }
 
   /** Birim ile yapı kenarı arasındaki boşluk (iç içe ise 0). */
@@ -232,13 +287,47 @@ export function createRaidEngine(balance: Balance): RaidEngine {
     return best;
   }
 
-  /** Birimler: hedef yapıya yürür, menzildeyse saldırır. Yapılar hareketi engellemez. */
+  /** Sancak emri sürüyorsa döner; yıkılan yapı veya varılan konum emri bitirir. */
+  function activeOrder(unit: RaidUnit, self: SnapshotPoint): UnitOrder | null {
+    const order = unit.order;
+    if (!order) return null;
+    const done =
+      order.kind === 'structure'
+        ? order.structure.destroyed
+        : (order.x - self.x) * (order.x - self.x) + (order.y - self.y) * (order.y - self.y) <=
+          radius * radius;
+    if (done) unit.order = null;
+    return unit.order;
+  }
+
+  function walk(unit: RaidUnit, self: SnapshotPoint, x: number, y: number, maxMove: number) {
+    const dx = x - self.x;
+    const dy = y - self.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist === 0) return;
+    const move = Math.min(unit.stats.speed * TICK_SECONDS, maxMove);
+    unit.x = self.x + (dx / dist) * move;
+    unit.y = self.y + (dy / dist) * move;
+  }
+
+  /**
+   * Birimler: sancak emri varsa ona uyar (konum emrinde yolda saldırmaz), yoksa en yakın yapıya
+   * yürür, menzildeyse saldırır. Yapılar hareketi engellemez.
+   */
   function decideUnits(s: RaidState, snap: readonly SnapshotPoint[], hits: StructureHit[]) {
     s.units.forEach((unit, i) => {
       const self = snap[i]!;
       if (!self.alive) return;
       if (unit.cooldown > 0) unit.cooldown -= 1;
-      const target = nearestStructure(s, self);
+      const order = activeOrder(unit, self);
+      if (order?.kind === 'position') {
+        unit.state = 'moving';
+        const dx = order.x - self.x;
+        const dy = order.y - self.y;
+        walk(unit, self, order.x, order.y, Math.sqrt(dx * dx + dy * dy));
+        return;
+      }
+      const target = order?.kind === 'structure' ? order.structure : nearestStructure(s, self);
       if (!target) {
         unit.state = 'idle';
         return;
@@ -254,12 +343,7 @@ export function createRaidEngine(balance: Balance): RaidEngine {
       }
       unit.state = 'moving';
       const q = nearestPoint(target, self);
-      const dx = q.x - self.x;
-      const dy = q.y - self.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const move = Math.min(unit.stats.speed * TICK_SECONDS, gap - unit.stats.range);
-      unit.x = self.x + (dx / dist) * move;
-      unit.y = self.y + (dy / dist) * move;
+      walk(unit, self, q.x, q.y, gap - unit.stats.range);
     });
   }
 
@@ -377,11 +461,13 @@ export function createRaidEngine(balance: Balance): RaidEngine {
         tick: 0,
         strikes: [],
         droppedSlots: new Set(),
+        ordersUsed: 0,
         destroyedIds: [],
         outcome: null,
       };
     },
 
+    // Geri çekilme: o tick'te baskın biter (o tick simüle edilmez), o ana kadarki sonuç korunur.
     // Eşzamanlı tick (meydandaki gibi): komutlar → tick başı görüntüsü → savunma ve birim kararları
     // → ayrışma → tüm hasarlar birlikte → ölüm/yıkım en sonda → bitiş.
     step(commands) {
@@ -389,7 +475,12 @@ export function createRaidEngine(balance: Balance): RaidEngine {
       if (s.outcome) throw new Error('baskın bitti: step çağrılamaz');
       s.tick += 1;
       const events: SimEvent[] = [];
+      if (commands.some((c) => c.type === 'raidRetreat')) {
+        s.outcome = { reason: 'retreat', endTick: s.tick };
+        return frame(s, events);
+      }
       handleDrops(s, commands);
+      handleOrders(s, commands);
 
       const snap: SnapshotPoint[] = s.units.map((u) => ({
         x: u.x,

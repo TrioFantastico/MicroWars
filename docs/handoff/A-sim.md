@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — baskın çekirdeği (`createRaidEngine`, PR açık; shared değişikliği: ekip onayı bekleniyor)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — baskın sancak + geri çekilme (PR açık; çekirdek PR #33 ile merge edildi)
 
 ## Bitenler
 
@@ -28,8 +28,12 @@
   - Birim hedefi: en yakın yıkılmamış yapı (dikdörtgene mesafe², eşitlikte küçük id, string karşılaştırma); menzil kenardan: `max(0, mesafe − unitRadius)`. Düz çizgide en yakın noktaya yürür; çarpışma/yol bulma yok.
   - Savunma: `attack` alanı olan yapılar; hedef `minRange..range` bandındaki en yakın canlı birim (aynı kenar ölçüsü, eşitlikte küçük id). `impactDelay` 0 ise anında (okçu kulesi), değilse mermi atış anındaki hedef konumuna `secondsToTicks(impactDelay)` sonra düşer (havan); `splashRadius` > 0 ise merkeze uzaklık ≤ yarıçap olan tüm canlı birimler, değilse yalnız hedef. Yıkılan havanın havadaki mermisi yine düşer. Seviye `applyLevel`.
   - Bitiş (aynı tick'te sıra): allDestroyed (barikat dahil tüm yapılar) → attackersDead (tüm birimler bırakıldı ve öldü; boş kadro tick 1'de) → timeout (`raidMaxSeconds`). Belediye düşünce sürer, `townHallDestroyed` true; olay `buildingDestroyed` (structureType belediye). `structureDamage` tüm yapılar (köy sırası), `destroyedStructureIds` yıkım sırası, `loot` şimdilik 0 (PR3).
+- Sancak ve geri çekilme (`src/raid/engine.ts`, testler `src/raid/orders.test.ts`; ortak test kurulumu `src/raid/testing.ts`):
+  - `raidOrder`: sahada canlı birimi olan slota yıkılmamış yapı veya köy içi (0..width, 0..height) konum. Toplam `raid.bannerOrders` hak; geçersiz emir (inmemiş/ölü slot, bilinmeyen/yıkılmış yapı, köy dışı konum) yok sayılır, hak tüketmez. Aynı tick'te bırakmadan sonra, slot sırasıyla işlenir (aynı tick'te inen slota emir geçerli). Yeni emir eskisinin yerine geçer ve hak tüketir.
+  - Emir birim başına tutulur ve otomatik hedeflemenin (PR3'te trait öncelikleri dahil) önüne geçer. Yapı emri: yapı yıkılana kadar onu hedefler. Konum emri: yolda saldırmadan düz yürür; her birimin varış noktası emir noktası + emir anındaki grup merkezine göre konumu (diziliş korunur, köy sınırına kırpılır); birim noktaya `unitRadius` kadar yaklaşınca emir biter.
+  - `raidRetreat`: o tick'te biter (o tick simüle edilmez, frame bir öncekinin aynısı, olay yok), reason `retreat`; bırakmadan önce de olur (vazgeçme). O ana kadarki hasar sonuçta.
 - Ortak modül `src/spatial.ts`: `gridPositions` (grup ızgarası) ve `separate` (ayrışma) meydan ve baskın için; taşıma öncesi/sonrası 3 meydan fixture'ının sonuç ve frame hash'i aynı.
-- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (`fixtures/baskin-varsayilan.json`: 43.2 sn attackersDead, maden + oduncu + barikat yıkıldı, hash a8d31787).
+- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (`fixtures/baskin-varsayilan.json`: 43.2 sn attackersDead, maden + oduncu + barikat yıkıldı, hash a8d31787; `fixtures/baskin-sancak.json`: aynı + 2 sancak emri + tick 700 geri çekilme, retreat, hash 6de3bfbc).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -37,9 +41,8 @@
 
 ## Sıradaki 3 iş
 
-1. PR2 `feat/sim-baskin-sancak`: sancak emirleri (2 hak, geçersiz emir hak tüketmez, trait önceliklerinin önüne geçer) ve geri çekilme.
-2. PR3 `feat/sim-baskin-ganimet`: ganimet, `loot` olayı, trait davranışları (prioritizeDefenses, resourceDamage, resourceApproachSpeed, buildingDamageMultiplier tüm yapılara).
-3. Baskın dengesi: varsayılan köyde havan goblin grubunu tek mermide siliyor (90 hasar > 85 can); denge turunda bakılmalı.
+1. PR3 `feat/sim-baskin-ganimet`: ganimet, `loot` olayı, trait davranışları (prioritizeDefenses, resourceDamage, resourceApproachSpeed, buildingDamageMultiplier tüm yapılara).
+2. Baskın dengesi: varsayılan köyde havan goblin grubunu tek mermide siliyor (90 hasar > 85 can); denge turunda bakılmalı.
 
 ## Bilinen buglar
 
