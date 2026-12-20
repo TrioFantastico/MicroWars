@@ -1,6 +1,6 @@
 # TASKS
 
-Parçalar: **A = sim**, **B = client**, **C = server** (+ görsel pipeline). Rotasyon: A→B→C→A.
+Parçalar: **A = sim**, **B = client**, **C = server** (+ görsel pipeline). Rotasyon: A→B→C→A (Blok 2’de rotasyon yerine sabit roller, aşağıda).
 Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (handoff dosyaları güncellenir).
 
 ## Saat 0-2: Kurulum
@@ -54,6 +54,12 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 ## Blok 2 (saat 10-20)
 
 **Hedef:** tam döngü.
+
+**Roller (rotasyon yerine):**
+
+- Kutay: geçiş ve baskın ekranı (client)
+- Badu: köy ekranı (client) + sim sorumluluğu
+- Burak: Railway yayını ve baskın doğrulaması (server)
 
 ### A — sim
 
