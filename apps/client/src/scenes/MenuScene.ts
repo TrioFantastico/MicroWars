@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ROOM_CODE_LENGTH } from '@microwars/shared';
 import { getSavedSquad, isOnline, resetSession, SceneKey, type MatchIntent } from '../flow/session';
+import { NET_ERROR_TEXT } from '../net/errors';
 import { leaveMatchUnlessBackground } from '../net/OnlineMatch';
 import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
@@ -11,7 +12,7 @@ import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 import {
   ensureUnlockedChampions,
   getUnlockedChampions,
-  loadUnlockedChampions,
+  wasUnlockLoadRateLimited,
   lockedInSquad,
 } from '../villageScreen/unlockStore';
 
@@ -41,6 +42,7 @@ function trainingVisible(): boolean {
 }
 
 export class MenuScene extends Phaser.Scene {
+  private warning!: Phaser.GameObjects.Text;
   private code = '';
   /** Kadro kilit kontrolü sürüyor (çift basışı önler). */
   private checking = false;
@@ -59,9 +61,15 @@ export class MenuScene extends Phaser.Scene {
     this.code = '';
     this.checking = false;
     // Oda Aç'a basılınca beklenmesin diye açık şampiyonlar önceden yüklenir.
-    if (!getUnlockedChampions()) void loadUnlockedChampions();
     const { width } = this.scale;
     const cx = width / 2;
+    const warningY = (BUTTON_Y.change + BUTTON_Y.create) / 2;
+    this.warning = addLabel(this, cx, warningY, '', TextColors.warning);
+    if (!getUnlockedChampions()) {
+      void ensureUnlockedChampions().then(() => {
+        if (this.sys.isActive()) this.updateWarning();
+      });
+    }
 
     const logo = uiImage('logo');
     if (logo) {
@@ -103,6 +111,12 @@ export class MenuScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => this.onKey(event));
   }
 
+  private updateWarning(): boolean {
+    const limited = wasUnlockLoadRateLimited();
+    this.warning.setText(limited ? NET_ERROR_TEXT.rateLimited : '');
+    return limited;
+  }
+
   /** Kayıtlı kadro: 5 slot, salt gösterim. */
   private drawSquad(cx: number): void {
     const squad = getSavedSquad();
@@ -135,6 +149,7 @@ export class MenuScene extends Phaser.Scene {
     void ensureUnlockedChampions().then((unlocked) => {
       if (!this.sys.isActive()) return;
       this.checking = false;
+      if (this.updateWarning()) return;
       if (lockedInSquad(getSavedSquad(), unlocked).length > 0) this.scene.start(SceneKey.Squad);
       else next();
     });

@@ -1,3 +1,5 @@
+import { isRateLimited, RateLimitError } from './errors';
+
 /** Misafir girişi yanıtı (sunucu /auth/guest); istemci yalnızca token'ı kullanır. */
 export interface GuestLogin {
   token: string;
@@ -18,7 +20,12 @@ export async function guestLogin(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ deviceId }),
   });
-  if (!response.ok) throw new Error(`misafir girişi başarısız: HTTP ${response.status}`);
+  if (!response.ok) {
+    if (isRateLimited(response) || isRateLimited(await response.json().catch(() => null))) {
+      throw new RateLimitError();
+    }
+    throw new Error(`misafir girişi başarısız: HTTP ${response.status}`);
+  }
   const body = (await response.json()) as Partial<GuestLogin>;
   if (typeof body.token !== 'string' || !body.player) {
     throw new Error('misafir girişi: beklenmeyen yanıt');

@@ -1,7 +1,9 @@
 /** Kullanıcıya gösterilen bağlantı hataları. */
-export type NetErrorKind = 'unreachable' | 'roomUnavailable' | 'invalidSquad' | 'disconnected';
+export type NetErrorKind =
+  'unreachable' | 'roomUnavailable' | 'invalidSquad' | 'disconnected' | 'rateLimited';
 
 export const NET_ERROR_TEXT: Record<NetErrorKind, string> = {
+  rateLimited: 'Çok hızlı denedin, birkaç saniye bekle.',
   unreachable: 'Sunucuya ulaşılamadı.',
   roomUnavailable: 'Oda bulunamadı veya dolu.',
   invalidSquad: 'Kadro geçersiz.',
@@ -33,8 +35,34 @@ const INVALID_SQUAD_PREFIX = 'Geçersiz kadro';
 /** Koltuk ayrılırken oda doldu (SeatReservationError). */
 const FULL_ROOM = /already full|locked|not found/i;
 
+export const HTTP_TOO_MANY_REQUESTS = 429;
+
+export function isRateLimited(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { status, statusCode, code, error: detail } = error as Record<string, unknown>;
+  return (
+    status === HTTP_TOO_MANY_REQUESTS ||
+    statusCode === HTTP_TOO_MANY_REQUESTS ||
+    code === HTTP_TOO_MANY_REQUESTS ||
+    code === 'rateLimited' ||
+    (typeof detail === 'object' &&
+      detail !== null &&
+      'code' in detail &&
+      detail.code === 'rateLimited')
+  );
+}
+
+export class RateLimitError extends Error {
+  readonly code = 'rateLimited';
+
+  constructor() {
+    super(NET_ERROR_TEXT.rateLimited);
+  }
+}
+
 /** Oda açma/katılma hatasını sınıflandırır; tanınmayanlar "ulaşılamadı" sayılır. */
 export function classifyJoinError(error: unknown): NetErrorKind {
+  if (isRateLimited(error)) return 'rateLimited';
   const code = (error as { code?: unknown } | null)?.code;
   const message = error instanceof Error ? error.message : String(error);
   if (typeof code === 'number' && ROOM_UNAVAILABLE_CODES.has(code)) return 'roomUnavailable';

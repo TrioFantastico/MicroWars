@@ -10,6 +10,7 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 
 ## Bitenler
 
+- **Hız sınırı** (`net/errors.ts` `isRateLimited`, `RateLimitError`): sunucu 429 / `rateLimited` dönerse menü, oda açma/katılma ve köy ekranı "Çok hızlı denedin, birkaç saniye bekle." gösterir. 429'da oturum yenilenmez.
 - **Akış ve UI** (`flow/`, `scenes/`, `ui/`): sahne zinciri, `PhaseScene` iskeleti (başlık, sayaç, İleri), Kadro ekranı yalnız Menü'den, kadro localStorage'da (`flow/savedSquad.ts`). Renkler bakış açısına göre: kendi mavi/yeşil, rakip kırmızı (`ui/side.ts`).
 - **İzometrik arena** (`iso/`): 2:1 izdüşüm, takım 1 için alan çevrilir (her oyuncu kendi yarısını altta görür). Arena ölçüsü balance.arenas'tan, ekranda x 128-1152, y 64-576 kutusuna oturur.
 - **Yerleşim** (`placement/`, `PlacementScene`): karttan sürükle, Böl / basılı tut ile bölme, Geri Al, Hazır.

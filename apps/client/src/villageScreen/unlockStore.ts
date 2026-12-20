@@ -1,4 +1,5 @@
 import type { ChampionId } from '@microwars/shared';
+import { isRateLimited } from '../net/errors';
 import { getDeviceId } from '../net/device';
 import { SERVER_URL, serverEndpoints } from '../net/serverUrl';
 import { fetchPlayer } from './api';
@@ -11,11 +12,15 @@ const LOAD_TIMEOUT_MS = 3000;
  * buradan okur. null: henüz bilinmiyor (sunucuya ulaşılamadı); o durumda kilit uygulanmaz.
  */
 let unlocked: readonly ChampionId[] | null = null;
+let rateLimited = false;
+export const wasUnlockLoadRateLimited = (): boolean => rateLimited;
+
 let pending: Promise<readonly ChampionId[] | null> | null = null;
 
 export const getUnlockedChampions = (): readonly ChampionId[] | null => unlocked;
 
 export function setUnlockedChampions(ids: readonly ChampionId[]): void {
+  rateLimited = false;
   unlocked = [...ids];
 }
 
@@ -37,6 +42,7 @@ export function loadUnlockedChampions(
       const player = await withTimeout(load(), timeoutMs);
       setUnlockedChampions(player.unlockedChampions);
     } catch (error) {
+      rateLimited = isRateLimited(error);
       console.warn('açık şampiyonlar yüklenemedi', error);
     } finally {
       pending = null;
@@ -65,6 +71,7 @@ export function lockedInSquad(
 
 /** Yalnız testler için: depoyu boşaltır. */
 export function resetUnlockStore(): void {
+  rateLimited = false;
   unlocked = null;
   pending = null;
 }

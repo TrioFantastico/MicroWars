@@ -1,4 +1,10 @@
 import type { VillageLayout } from '@microwars/shared';
+import {
+  HTTP_TOO_MANY_REQUESTS,
+  isRateLimited,
+  NET_ERROR_TEXT,
+  RateLimitError,
+} from '../net/errors';
 import { guestLogin } from '../net/auth';
 
 /**
@@ -88,6 +94,9 @@ function readVillage(body: unknown): VillageLayout {
 }
 
 function readError(body: unknown, status: number): ApiError {
+  if (status === HTTP_TOO_MANY_REQUESTS || isRateLimited(body)) {
+    return { code: 'rateLimited', message: NET_ERROR_TEXT.rateLimited };
+  }
   const error = isRecord(body) ? body.error : undefined;
   if (isRecord(error) && typeof error.code === 'string' && typeof error.message === 'string') {
     return { code: error.code, message: error.message };
@@ -125,6 +134,7 @@ async function getJson(
   fetchFn: typeof fetch,
 ): Promise<unknown> {
   const result = await requestJson(httpUrl, path, token, {}, fetchFn);
+  if (!result.ok && isRateLimited(result.error)) throw new RateLimitError();
   if (!result.ok) throw new Error(`${path}: HTTP ${result.status}`);
   return result.body;
 }

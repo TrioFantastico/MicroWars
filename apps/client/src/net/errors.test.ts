@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { classifyJoinError, isAbilityRejection, serverErrorNotice } from './errors';
+import {
+  HTTP_TOO_MANY_REQUESTS,
+  RateLimitError,
+  isRateLimited,
+  classifyJoinError,
+  isAbilityRejection,
+  serverErrorNotice,
+} from './errors';
 
 const err = (message: string, code?: number) => Object.assign(new Error(message), { code });
 
@@ -11,7 +18,22 @@ describe('serverErrorNotice', () => {
   });
 });
 
+describe('isRateLimited', () => {
+  it.each([{ status: 401 }, { status: 500 }, { error: { code: 'locked' } }])(
+    'diğer hataları hız sınırı saymaz: %j',
+    (error) => expect(isRateLimited(error)).toBe(false),
+  );
+});
+
 describe('classifyJoinError', () => {
+  it.each([
+    { code: HTTP_TOO_MANY_REQUESTS },
+    new RateLimitError(),
+    { error: { code: 'rateLimited' } },
+  ])('oda açma ve katılmada hız sınırını önceliklendirir: %j', (error) =>
+    expect(classifyJoinError(error)).toBe('rateLimited'),
+  );
+
   it('oda yok veya kilitli', () => {
     expect(classifyJoinError(err('room "123456" not found', 522))).toBe('roomUnavailable');
     expect(classifyJoinError(err('room "123456" is locked', 522))).toBe('roomUnavailable');
