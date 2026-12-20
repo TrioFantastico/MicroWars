@@ -2,7 +2,7 @@
 
 Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `apps/server/Dockerfile`'dan derlenir. Yayındaki adres: https://microwarsserver-production.up.railway.app (2026-12-20).
 
-**`apps/server/railway.json` artık kullanılmıyor:** Railway bu dosyanın desteğini kaldırdı ("Config as Code is deprecated"), yolu servise girilemiyor. Ayarlar doğrudan sunucu servisinde durur; dosyayı değiştirmek yayını etkilemez. İstemcinin statik yayını bu belgenin konusu değil.
+**`apps/server/railway.json` artık kullanılmıyor:** Railway bu dosyanın desteğini kaldırdı ("Config as Code is deprecated"), yolu servise girilemiyor. Ayarlar doğrudan sunucu servisinde durur; dosyayı değiştirmek yayını etkilemez. İstemcinin statik yayını: aşağıdaki "İstemci" bölümü.
 
 ## Kurulum
 
@@ -32,7 +32,24 @@ Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `a
 | `NODE_ENV`               | —       | Dockerfile `production` yapar, elle girme.                                      |
 
 - Android (Capacitor) uygulamasının adresi varsayılan ayarla `https://localhost`'tur: APK yayınlanınca `CLIENT_ORIGIN`'e eklenmeli.
-- İstemci derlenirken `VITE_SERVER_URL=wss://<sunucu alan adı>` verilmeli.
+- Şu anki `CLIENT_ORIGIN`: `http://localhost:5173,https://microwarsclient-production.up.railway.app`. Yerel geliştirme de yayındaki sunucuya bağlanabilsin diye `localhost` kalır.
+
+## İstemci (statik site)
+
+Adres: https://microwarsclient-production.up.railway.app. Aynı projedeki `@microwars/client` servisi, `deploy/client.Dockerfile` ile `apps/client`'ı derler; çıkan dosyaları Caddy sunar (`deploy/client.Caddyfile`).
+
+- **Settings:** Root Directory boş; Builder Dockerfile, yolu `deploy/client.Dockerfile`; Build Command ve Start Command boş (Railway'in önerdiği `pnpm ... dev` kalırsa Caddy yerine geliştirme sunucusunu başlatmaya çalışır); Healthcheck Path `/`, süre 60 sn; Branch `main`.
+- **Watch Paths:** `/apps/client/**`, `/packages/**`, `/deploy/**`, `/package.json`, `/pnpm-lock.yaml`, `/pnpm-workspace.yaml`, `/tsconfig.base.json`. `packages` gerekli: baskın istemcide de oynatılır, `balance.json` ve sim iki tarafta aynı sürümde olmalı.
+- **Variables:** `VITE_SERVER_URL=wss://microwarsserver-production.up.railway.app`. Derlemede pakete gömülür: değişince yeniden başlatmak yetmez, yeniden derlenmeli. Yoksa derleme durur. `VITE_` ile başlayan her değer tarayıcıda görünür, gizli bilgi koyma.
+- **Adres değişirse** sunucunun `CLIENT_ORIGIN`'i de güncellenmeli; yoksa misafir girişi ve oda bağlantısı reddedilir.
+- **Railpack kullanılmaz:** kökteki `.dockerignore`'u uygular, o dosya `apps/client`'ı dışarıda bırakır; derleme hata vermeden boş geçer. `client.Dockerfile`'ın ignore dosyası ayrıdır (`deploy/client.Dockerfile.dockerignore`).
+
+Yerelde deneme (kökte), sonra http://localhost:8080:
+
+```bash
+docker build -f deploy/client.Dockerfile --build-arg VITE_SERVER_URL=ws://localhost:2567 -t microwars-client .
+docker run --rm -p 8080:80 microwars-client
+```
 
 ## Onay bekleyen yayınlar
 

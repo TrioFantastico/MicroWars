@@ -112,5 +112,5 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
-- [ ] Web yayını
+- [x] Web yayını: https://microwarsclient-production.up.railway.app
 - [ ] Capacitor APK
