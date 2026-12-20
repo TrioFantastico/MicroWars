@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), yayında şampiyon kilidi
+**Son güncelleme:** 2026-12-20, Burak (C), hızlı maç
 
 ## Bitenler
 
@@ -11,6 +11,7 @@
 - Misafir girişi: `POST /auth/guest { deviceId, name? }` → `{ token, player }`; `GET /me` → profil, `GET /me/village` → `VillageLayout` (ikisi de `Authorization: Bearer <token>`). Hatalar: `{ error: { code, message } }`, 400 / 401.
 - Oda (`src/rooms/MatchRoom.ts`): 6 haneli kod, `onAuth`'ta token + kadro doğrulama, takımlar, aşama zamanlayıcıları, `place` / `ready`, yerleşim bitince `opponentPlacements`. Kurallar `packages/sim/src/validate.ts`'te.
 - İstemci bağlantısı: açan `client.create(ROOM_NAME, { token, squad })`, kod `room.roomId` (ve `state.code`); katılan `client.joinById(code, { token, squad })`.
+- Hızlı maç (`MatchRoom.ts`, `index.ts`): iki taraf da `client.joinOrCreate(ROOM_NAME, { token, squad, mode: 'quick' })`. `filterBy(['mode'])` ile yalnız hızlı odalar birbirine eşleşir; kodlu odalar eskisi gibi private. 60 sn (`QUICK_WAIT_SECONDS`) rakip gelmezse `error { code: 'noOpponent' }` gider, oda kapanır. Arayan kopukken oda eşleştirmede görünmez. `mode` shared'da tip olarak yok (protokol değişmedi): `QUICK_MODE` sunucuda ve istemcide aynı olmalı.
 - Savaş (`src/rooms/BattleRunner.ts`, `MatchRoom.ts`): `createEngine()` (`src/engine.ts`), 20 tick/sn, `state.units` + `battleTick` 10 Hz, `ability` mesajı, `battleEvents`, `battleResult`, `winner` ve Match kaydı (`src/db/matches.ts`).
 - Menzilli vuruşlar (PR #80): `damage` olayı artık `battleEvents`'te, yalnız vuranın `behavior`'ı `ranged` veya `aoe` ise (`BattleRunner.ts`); yakın dövüş ve meteor hasarı gitmez. Ölçüm (rastgele kadrolu 200 maç, oyuncu başına): ortalama akış 75 → 483 B/sn, en büyük mesaj 251 → 1095 B.
 - Yeniden bağlanma (`MatchRoom.ts`: `onDrop`, `onReconnect`, `finishIfAbandoned`): koltuk 30 sn tutulur, savaş durmaz; bağlı oyuncu kalmazsa savaş hemen sonuçlanıp kaydedilir, oda kapanır.
@@ -77,6 +78,7 @@ Sağlam çıkanlar: `raidSubmit`'te tür, tamsayı tick (≥ 1) ve biçim denetl
 
 ## Nasıl çalıştırılır ve test edilir
 
+- `pnpm smoke` (varsayılan canlı, `SERVER_URL` ile yerel): önce hızlı eşleşme, sonra kodlu odada tam maç. O an canlıda rakip arayan biri varsa hızlı maç adımı onunla eşleşip başarısız olabilir; yeniden çalıştır.
 - `docker compose up -d` (Postgres + Adminer :8080)
 - `pnpm --filter @microwars/server dev` → http://localhost:2567/health
 - `pnpm --filter @microwars/server test` / `typecheck` / `build`
@@ -123,7 +125,7 @@ Oyuncuyu sunum haline döndürür: 2000 altın, 5000 odun, yalnız bedelsiz şam
 - İstemci adresi yayında `X-Real-IP`'den okunur (Railway'in belgelediği başlık), `trust proxy` açılmaz: Express onunla `X-Forwarded-For` okur, Railway atlama sayısını garanti etmez. IPv6'da /64 bloğu tek adres sayılır. Aynı ağdaki oyuncular sınırı paylaşır.
 - `prisma` paketi `dependencies`'te: migration yayında da çalışır. `importFileExtension = "js"` şemada sabit; yoksa Docker'da `.ts` import'lu client üretilir ve sunucu açılmaz.
 - Railway `railway.json` desteğini kaldırdı (2026-12-20): ayarlar doğrudan sunucu servisinde, listesi `docs/deploy.md`'de.
-- Oda kimliği = oda kodu. Oda private: `join` / `joinOrCreate` ile bulunmaz, yalnızca `joinById`. Maç başlayınca kilitlenir, ayrılanın yerine girilemez.
+- Oda kimliği = oda kodu. Kodlu oda private: `join` / `joinOrCreate` ile bulunmaz, yalnızca `joinById`. Maç başlayınca kilitlenir, ayrılanın yerine girilemez.
 - Aşama adları shared'daki gibi: ilk aşama `waiting`. Koordinatlar her zaman dünya koordinatı; takım 1 için çevirme istemcide.
 - `place` her seferinde tüm yerleşimi değiştirir; `ready` sonrası yerleşim kilitlenir. İki taraf hazırsa savaş erken başlar.
 - `opponentPlacements` yerleşmeyen askerleri de varsayılan sırada içerir.
