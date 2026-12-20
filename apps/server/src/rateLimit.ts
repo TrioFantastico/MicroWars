@@ -7,7 +7,7 @@ const WINDOW_MS = 60_000;
 /** IP başına dakikalık istek sınırları (oyun değeri değil, kötüye kullanım önlemi). */
 export const RATE_LIMITS = {
   /** Yalnızca yeni hesap açma; istemci her oda ve köy açılışında giriş yaptığı için giriş sayılmaz. */
-  guestCreate: 5,
+  guestCreate: config.guestCreatePerMinute,
   villageUpgrade: 20,
   championUnlock: 20,
   villageSave: 30,
