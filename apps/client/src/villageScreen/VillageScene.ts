@@ -4,7 +4,7 @@ import { SceneKey } from '../flow/session';
 import { focusView, type Viewport } from '../iso/camera';
 import { ARENA_BOX } from '../iso/projection';
 import { getDeviceId } from '../net/device';
-import { serverEndpoints } from '../net/serverUrl';
+import { SERVER_URL, serverEndpoints } from '../net/serverUrl';
 import { Button } from '../ui/Button';
 import { addLabel, addTitle } from '../ui/text';
 import { Colors, TextColors } from '../ui/theme';
@@ -25,9 +25,6 @@ const MAX_ZOOM = 1;
 const MESSAGE_Y = 300;
 const ERROR_BUTTON_Y = 420;
 const UNREACHABLE_TEXT = 'Sunucuya bağlanılamadı';
-
-/** Kök .env VITE_SERVER_URL; yoksa yerel geliştirme sunucusu (OnlineMatch ile aynı varsayılan). */
-const SERVER_URL: string = import.meta.env.VITE_SERVER_URL ?? 'ws://localhost:2567';
 
 /**
  * Köy ekranı (salt okunur iskelet): oyuncunun köyü ortada, üst şeritte altın/odun, sağda yapı
