@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), yayın hazırlığı
+**Son güncelleme:** 2026-12-20, Burak (C), CI'da Postgres testleri
 
 ## Bitenler
 
@@ -54,7 +54,7 @@ Okçu, dev, goblin ve büyücü aynı komutla üretilir. Son argüman olarak `ok
 - `pnpm --filter @microwars/server test` / `typecheck` / `build`
 - Prisma: `db:migrate`, `db:seed`, `db:generate` (ilk kurulum: kökte `.env.example` → `.env`, sonra `db:migrate`, `db:seed`)
 - `.env`'de `SESSION_SECRET` zorunlu, yoksa sunucu açılmaz.
-- Depo testleri gerçek Postgres ister: `TEST_DATABASE_URL=... pnpm --filter @microwars/server test`; verilmezse atlanır (CI'da da). Ayrı bir veritabanı kullan (ör. `microwars_test`), önce `DATABASE_URL=<test adresi> prisma migrate deploy`.
+- Depo testleri gerçek Postgres ister: `TEST_DATABASE_URL=... pnpm --filter @microwars/server test`; verilmezse atlanır. CI'da Postgres servisiyle koşar (`.github/workflows`). Ayrı bir veritabanı kullan (ör. `microwars_test`), önce `DATABASE_URL=<test adresi> prisma migrate deploy`.
 
 ## Verilmiş kararlar ve nedenleri
 

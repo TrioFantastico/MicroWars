@@ -13,6 +13,24 @@ jobs:
   ci:
     name: ci
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: microwars
+          POSTGRES_PASSWORD: microwars
+          POSTGRES_DB: microwars_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U microwars -d microwars_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # DATABASE_URL: prisma migrate deploy. TEST_DATABASE_URL: depo testleri (yoksa atlanırlar).
+      DATABASE_URL: postgresql://microwars:microwars@localhost:5432/microwars_test?schema=public
+      TEST_DATABASE_URL: postgresql://microwars:microwars@localhost:5432/microwars_test?schema=public
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -23,5 +41,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm --filter @microwars/server exec prisma migrate deploy
       - run: pnpm test
       - run: pnpm build

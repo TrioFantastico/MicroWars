@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from './client.js';
 import { createPlayerStore, type PlayerStore } from './players.js';
 
-// Gerçek Postgres ister; CI'da veritabanı olmadığı için yalnızca TEST_DATABASE_URL verilince çalışır.
+// Gerçek Postgres ister; yalnızca TEST_DATABASE_URL verilince çalışır.
 const url = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!url)('PlayerStore (Postgres)', () => {
