@@ -80,7 +80,12 @@ const otherTeam = (team: Team): Team => (team === 0 ? 1 : 0);
  */
 export class BattleScene extends PhaseScene {
   protected readonly heading = 'Meydan Savaşı';
-  protected readonly next = SceneKey.Result;
+  /** Antrenmanda kazanınca Geçiş; kaybedince ve online'da Sonuç. */
+  protected get next(): SceneKey {
+    const session = getSession();
+    const won = session.battleResult?.winner === session.team;
+    return !isOnline(session) && won ? SceneKey.Transition : SceneKey.Result;
+  }
 
   private source!: BattleSource;
   private buffer!: FrameBuffer;

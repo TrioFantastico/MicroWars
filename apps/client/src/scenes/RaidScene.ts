@@ -1,0 +1,356 @@
+import Phaser from 'phaser';
+import {
+  balance,
+  type FrameUnit,
+  type RaidInput,
+  type RaidResult,
+  type SimEvent,
+  type Vec2,
+} from '@microwars/shared';
+import { championLook } from '../battle/championLook';
+import { battleSecondsLeft, FrameBuffer } from '../battle/frameBuffer';
+import { UnitView } from '../battle/UnitView';
+import { getSession, SceneKey, updateSession } from '../flow/session';
+import { depthFromScreenY, DepthLayer, LAYER_SPAN } from '../iso/depth';
+import { groupScreenRadii, groupWorldRadius } from '../placement/groupShape';
+import { buildLocalRaidInput, isValidDrop, slotAlive, structureShot } from '../raid/raid';
+import { RaidSource } from '../raid/RaidSource';
+import { championSprite } from '../sprites/championSprites';
+import { INITIAL_FACING } from '../sprites/facing';
+import { SIDE_COLORS } from '../ui/side';
+import { addTitle } from '../ui/text';
+import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
+import { VillageView } from '../village/VillageView';
+import { BOTTOM_BAR_HEIGHT, TOP_BAR_HEIGHT } from './PhaseScene';
+
+/** Sonuç ekranına geçmeden önce bekleme (görsel). */
+const END_DELAY_MS = 1500;
+/** Yerel motorun tohumu için üst sınır (int32). */
+const SEED_RANGE = 0x7fffffff;
+/** UI her şeyin üstünde (tek kamera). */
+const UI_DEPTH = (DepthLayer.effect + 1) * LAYER_SPAN;
+const BAR_ALPHA = 0.85;
+const TITLE_Y = 32;
+const TIMER_X = 1200;
+const HINT = { x: 24, y: 32 } as const;
+
+/** Alt çubuk slot kartları (px). */
+const CARD = { width: 120, height: 96, gap: 16, y: 648, nameDy: -22, countDy: 16 } as const;
+const CARD_USED_ALPHA = 0.4;
+const GHOST_ALPHA = { fill: 0.3, stroke: 0.9 } as const;
+const RETURN_MS = 200;
+/** Atış efektleri (görsel). */
+const TRACER = { width: 2, ms: 160, color: 0xfff2c0 } as const;
+const IMPACT = { ms: 300, color: 0xffa040, alpha: 0.6 } as const;
+const DUST = { ms: 500, radius: 28, alpha: 0.7 } as const;
+
+interface Card {
+  bg: Phaser.GameObjects.Rectangle;
+  count: Phaser.GameObjects.Text;
+  x: number;
+}
+
+interface Drag {
+  slot: number;
+  ghost: Phaser.GameObjects.Ellipse;
+}
+
+/**
+ * Baskın (antrenman): sim yerelde çalışır (RaidSource), kareler bir aralık geriden ara
+ * değerlenerek çizilir. Slot kartı giriş şeridine sürüklenip bırakılır; her slot bir kez.
+ * Kural hesaplamaz; baskını kaynağın onEnd'i bitirir.
+ */
+export class RaidScene extends Phaser.Scene {
+  private source!: RaidSource;
+  private buffer!: FrameBuffer;
+  private raid!: RaidInput;
+  private village!: VillageView;
+  private views = new Map<number, UnitView>();
+  private screenById = new Map<number, Vec2>();
+  private cards: Card[] = [];
+  private dropped = new Set<number>();
+  private drag: Drag | null = null;
+  private timerText!: Phaser.GameObjects.Text;
+  private ended = false;
+  private forward!: Vec2;
+
+  constructor() {
+    super(SceneKey.Raid);
+  }
+
+  create(): void {
+    this.views = new Map();
+    this.screenById = new Map();
+    this.cards = [];
+    this.dropped = new Set();
+    this.drag = null;
+    this.ended = false;
+    const attacker = getSession().transitionResult;
+    if (!attacker) {
+      this.scene.start(SceneKey.Result);
+      return;
+    }
+    this.raid = buildLocalRaidInput(Math.floor(Math.random() * SEED_RANGE), attacker, balance);
+    this.village = new VillageView(this, this.raid.village, balance.village.entryLane);
+    this.forward = this.forwardDir();
+    this.buildUi();
+
+    this.source = new RaidSource(balance, this.raid);
+    this.buffer = new FrameBuffer(this.source.frameIntervalMs);
+    this.source.onFrame((f) => this.buffer.pushFrame(f));
+    this.source.onEvents((e) => this.buffer.pushEvents(e));
+    this.source.onEnd((r) => this.finish(r));
+    this.raid.attacker.slots.forEach((s) => s.units.length === 0 && this.dropped.add(s.slot));
+    this.setupDrag();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
+    this.source.start();
+  }
+
+  override update(_time: number, delta: number): void {
+    const buffer = this.buffer;
+    if (!buffer) return;
+    buffer.advance(delta);
+    const tick = buffer.tick;
+    if (tick === null) return;
+    const now = this.time.now;
+    const units = buffer.sample();
+    for (const u of units) {
+      const screen = this.village.toScreen(u);
+      this.screenById.set(u.id, screen);
+      this.viewFor(u).update(u, screen, now);
+    }
+    this.village.update(buffer.structures(), now);
+    for (const e of buffer.takeEvents()) this.playEvent(e, now);
+    this.timerText.setText(String(battleSecondsLeft(tick, balance.timings.raidMaxSeconds)));
+    this.refreshCards(units);
+  }
+
+  private playEvent(e: SimEvent, now: number): void {
+    if (e.type === 'death') {
+      this.views.get(e.unitId)?.die(now);
+      return;
+    }
+    if (e.type === 'buildingDestroyed') {
+      const s = this.village.structure(e.structureId);
+      if (s) this.burst(s.base, DUST.radius, DUST.radius / 2, Colors.rubble, DUST.alpha, DUST.ms);
+      return;
+    }
+    const shot = structureShot(e, (id) => this.village.structure(id)?.type, balance);
+    if (!shot) return;
+    const target = this.screenById.get(shot.targetId);
+    const from = this.village.structure(shot.structureId);
+    if (!target || !from) return;
+    if (shot.kind === 'tracer') {
+      from.playAttack();
+      this.tracer(from.muzzle, target);
+    } else {
+      const splash = balance.defenses[from.type]?.attack?.splashRadius ?? 0;
+      const { rx, ry } = groupScreenRadii(splash, this.village.iso);
+      this.burst(target, rx, ry, IMPACT.color, IMPACT.alpha, IMPACT.ms);
+    }
+  }
+
+  private tracer(from: Vec2, to: Vec2): void {
+    const g = this.add.graphics().setDepth(depthFromScreenY(to.y, DepthLayer.effect));
+    g.lineStyle(TRACER.width, TRACER.color, 1);
+    g.lineBetween(from.x, from.y, to.x, to.y);
+    this.tweens.add({ targets: g, alpha: 0, duration: TRACER.ms, onComplete: () => g.destroy() });
+  }
+
+  private burst(at: Vec2, rx: number, ry: number, color: number, alpha: number, ms: number): void {
+    const e = this.add
+      .ellipse(at.x, at.y, rx * 2, ry * 2, color, alpha)
+      .setDepth(depthFromScreenY(at.y, DepthLayer.effect));
+    this.tweens.add({
+      targets: e,
+      alpha: 0,
+      scale: 1.3,
+      duration: ms,
+      onComplete: () => e.destroy(),
+    });
+  }
+
+  private viewFor(u: FrameUnit): UnitView {
+    let view = this.views.get(u.id);
+    if (!view) {
+      const radii = groupScreenRadii(balance.battle.unitRadius, this.village.iso);
+      view = new UnitView(this, {
+        radius: radii.rx,
+        feet: radii,
+        ring: SIDE_COLORS.own.unit,
+        look: championLook(u.championId, Object.keys(balance.champions)),
+        forward: this.forward,
+        sprite: championSprite(u.championId),
+        initialFacing: INITIAL_FACING.own,
+        id: u.id,
+      });
+      this.views.set(u.id, view);
+    }
+    return view;
+  }
+
+  /** Saldırı yönü: köyde x artışı (ekranda sağ üst). */
+  private forwardDir(): Vec2 {
+    const { width, height } = this.raid.village;
+    const a = this.village.toScreen({ x: width / 2, y: height / 2 });
+    const b = this.village.toScreen({ x: width / 2 + 1, y: height / 2 });
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  }
+
+  private buildUi(): void {
+    const { width, height } = this.scale;
+    const ui = this.add.container(0, 0).setDepth(UI_DEPTH);
+    ui.add([
+      this.add.rectangle(0, 0, width, TOP_BAR_HEIGHT, Colors.background, BAR_ALPHA).setOrigin(0),
+      this.add
+        .rectangle(
+          0,
+          height - BOTTOM_BAR_HEIGHT,
+          width,
+          BOTTOM_BAR_HEIGHT,
+          Colors.background,
+          BAR_ALPHA,
+        )
+        .setOrigin(0),
+      addTitle(this, 'Baskın', TITLE_Y),
+      this.text(
+        HINT.x,
+        HINT.y,
+        'Kartı sol alttaki şeride sürükle',
+        FontSize.small,
+        TextColors.muted,
+      ).setOrigin(0, 0.5),
+    ]);
+    this.timerText = this.text(
+      TIMER_X,
+      TITLE_Y,
+      String(balance.timings.raidMaxSeconds),
+      FontSize.heading,
+    );
+    ui.add(this.timerText);
+
+    const slots = this.raid.attacker.slots;
+    const total = slots.length * CARD.width + Math.max(0, slots.length - 1) * CARD.gap;
+    const left = (width - total) / 2;
+    this.cards = slots.map((s, i) => {
+      const x = left + CARD.width / 2 + i * (CARD.width + CARD.gap);
+      const bg = this.add
+        .rectangle(x, CARD.y, CARD.width, CARD.height, Colors.panel)
+        .setStrokeStyle(2, SIDE_COLORS.own.unit);
+      const name = this.text(x, CARD.y + CARD.nameDy, s.championId, FontSize.small);
+      const count = this.text(x, CARD.y + CARD.countDy, String(s.units.length), FontSize.body);
+      ui.add([bg, name, count]);
+      return { bg, count, x };
+    });
+  }
+
+  private refreshCards(units: readonly FrameUnit[]): void {
+    const alive = slotAlive(this.raid.attacker, this.dropped, units);
+    this.cards.forEach((card, i) => {
+      card.count.setText(String(alive[i] ?? 0));
+      const slot = this.raid.attacker.slots[i]!.slot;
+      const usable = !this.dropped.has(slot) && !this.ended;
+      card.bg.setFillStyle(usable ? Colors.panel : Colors.panelDisabled);
+      card.bg.setAlpha(usable ? 1 : CARD_USED_ALPHA);
+    });
+  }
+
+  private setupDrag(): void {
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => this.onDown(p));
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (p: Phaser.Input.Pointer) => this.onMove(p));
+    this.input.on(Phaser.Input.Events.POINTER_UP, (p: Phaser.Input.Pointer) => this.onUp(p));
+    this.input.on(Phaser.Input.Events.GAME_OUT, () => this.cancelDrag());
+  }
+
+  private onDown(p: Phaser.Input.Pointer): void {
+    if (this.drag || this.ended) return;
+    const i = this.cards.findIndex((c) => c.bg.getBounds().contains(p.x, p.y));
+    if (i < 0) return;
+    const slot = this.raid.attacker.slots[i]!;
+    if (this.dropped.has(slot.slot)) return;
+    const r = groupWorldRadius(slot.units.length, balance.battle.unitRadius);
+    const { rx, ry } = groupScreenRadii(r, this.village.iso);
+    const ghost = this.add.ellipse(p.x, p.y, rx * 2, ry * 2).setDepth(UI_DEPTH + 1);
+    this.drag = { slot: slot.slot, ghost };
+    this.village.setLaneHighlight(true);
+    this.drawGhost(p);
+  }
+
+  private onMove(p: Phaser.Input.Pointer): void {
+    if (this.drag) this.drawGhost(p);
+  }
+
+  private onUp(p: Phaser.Input.Pointer): void {
+    const drag = this.drag;
+    if (!drag) return;
+    this.drag = null;
+    this.village.setLaneHighlight(false);
+    const point = this.village.toVillage({ x: p.x, y: p.y });
+    if (!this.ended && this.isValid(p)) {
+      this.source.drop(drag.slot, point.x, point.y);
+      this.dropped.add(drag.slot);
+      drag.ghost.destroy();
+      return;
+    }
+    this.returnGhost(drag);
+  }
+
+  private cancelDrag(): void {
+    const drag = this.drag;
+    if (!drag) return;
+    this.drag = null;
+    this.village.setLaneHighlight(false);
+    this.returnGhost(drag);
+  }
+
+  /** Geçersiz bırakma: hayalet karta geri kayar. */
+  private returnGhost(drag: Drag): void {
+    const card = this.cards[this.raid.attacker.slots.findIndex((s) => s.slot === drag.slot)];
+    this.tweens.add({
+      targets: drag.ghost,
+      x: card?.x ?? drag.ghost.x,
+      y: CARD.y,
+      alpha: 0,
+      duration: RETURN_MS,
+      onComplete: () => drag.ghost.destroy(),
+    });
+  }
+
+  private isValid(p: Phaser.Input.Pointer): boolean {
+    const overBar = p.y >= this.scale.height - BOTTOM_BAR_HEIGHT;
+    const point = this.village.toVillage({ x: p.x, y: p.y });
+    return isValidDrop(point, balance.village.entryLane, this.raid.village, overBar);
+  }
+
+  private drawGhost(p: Phaser.Input.Pointer): void {
+    const ghost = this.drag?.ghost;
+    if (!ghost) return;
+    const color = this.isValid(p) ? Colors.dropValid : Colors.dropInvalid;
+    ghost.setPosition(p.x, p.y);
+    ghost.setFillStyle(color, GHOST_ALPHA.fill);
+    ghost.setStrokeStyle(2, color, GHOST_ALPHA.stroke);
+  }
+
+  private finish(result: RaidResult): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.cancelDrag();
+    updateSession({ raidResult: result });
+    this.time.delayedCall(END_DELAY_MS, () =>
+      this.scene.start(SceneKey.RaidResult, { village: this.raid.village }),
+    );
+  }
+
+  private text(
+    x: number,
+    y: number,
+    s: string,
+    size: string,
+    color: string = TextColors.primary,
+  ): Phaser.GameObjects.Text {
+    return this.add
+      .text(x, y, s, { fontFamily: FONT_FAMILY, fontSize: size, color })
+      .setOrigin(0.5);
+  }
+}

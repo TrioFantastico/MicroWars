@@ -3,7 +3,9 @@ import {
   type BattleResult,
   type ChampionId,
   type Placement,
+  type RaidResult,
   type Team,
+  type TransitionResult,
 } from '@microwars/shared';
 import { loadSquad, saveSquad, squadStorageKey } from './savedSquad';
 
@@ -18,6 +20,10 @@ export interface ClientSession {
   team: Team;
   /** Savaşın sonucu; yalnızca sim/sunucudan gelir. */
   battleResult?: BattleResult;
+  /** Antrenmanda kazanınca sim'in geçiş sonucu (baskın kadrosu). */
+  transitionResult?: TransitionResult;
+  /** Baskının ham sonucu (sim'den). */
+  raidResult?: RaidResult;
   /** balance.arenas anahtarı; online'da sunucudan gelir. */
   arenaId: string;
   /** Rakibin kadrosu (yalnızca slotlar; dizilimi gizli). Online'da sunucudan gelir. */
@@ -112,6 +118,9 @@ export const SceneKey = {
   Intro: 'Intro',
   Placement: 'Placement',
   Battle: 'Battle',
+  Transition: 'Transition',
+  Raid: 'Raid',
+  RaidResult: 'RaidResult',
   Result: 'Result',
   Lobby: 'Lobby',
   Error: 'Error',

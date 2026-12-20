@@ -17,6 +17,12 @@ export const Colors = {
   dropInvalid: 0xe05050,
   flash: 0xffffff,
   hpBack: 0x111111,
+  /** Köy: giriş şeridi, yapı yedek kutuları, yıkıntı, yapı can çubuğu. */
+  entryLane: 0xd9b45a,
+  structureBuilding: 0xb08a5a,
+  structureDefense: 0x8a8f9c,
+  rubble: 0x4a4038,
+  structureHp: 0xe0c050,
 } as const;
 
 /** İki rengi t oranında karıştırır (0 = a, 1 = b). */

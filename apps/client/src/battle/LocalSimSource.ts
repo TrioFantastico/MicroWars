@@ -15,7 +15,7 @@ import type { BattleSource } from './BattleSource';
 import { advanceFixedStep } from './fixedStep';
 
 /** Sekme arka plandan dönünce tek karede işlenecek en fazla adım. */
-const MAX_STEPS_PER_FRAME = 5;
+export const MAX_STEPS_PER_FRAME = 5;
 
 /** Zamanlayıcı; testlerde sahtesi verilir. */
 export interface FrameClock {
@@ -24,7 +24,7 @@ export interface FrameClock {
   cancel(handle: number): void;
 }
 
-const browserClock: FrameClock = {
+export const browserClock: FrameClock = {
   now: () => performance.now(),
   request: (cb) => requestAnimationFrame(cb),
   cancel: (h) => cancelAnimationFrame(h),
