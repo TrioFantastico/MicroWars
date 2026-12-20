@@ -13,13 +13,20 @@ import { UnitView } from '../battle/UnitView';
 import { getSession, SceneKey, updateSession } from '../flow/session';
 import { depthFromScreenY, DepthLayer, LAYER_SPAN } from '../iso/depth';
 import { groupScreenRadii, groupWorldRadius } from '../placement/groupShape';
-import { buildLocalRaidInput, isValidDrop, slotAlive, structureShot } from '../raid/raid';
+import {
+  buildLocalRaidInput,
+  isValidDrop,
+  slotAlive,
+  structureAt,
+  structureShot,
+} from '../raid/raid';
 import { RaidSource } from '../raid/RaidSource';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
 import { SIDE_COLORS } from '../ui/side';
 import { addTitle } from '../ui/text';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
+import { structureSizeOf } from '../village/StructureView';
 import { VillageView } from '../village/VillageView';
 import { BOTTOM_BAR_HEIGHT, TOP_BAR_HEIGHT } from './PhaseScene';
 
@@ -37,6 +44,12 @@ const HINT = { x: 24, y: 32 } as const;
 /** Alt çubuk slot kartları (px). */
 const CARD = { width: 120, height: 96, gap: 16, y: 648, nameDy: -22, countDy: 16 } as const;
 const CARD_USED_ALPHA = 0.4;
+const CARD_SELECTED_STROKE = 4;
+/** Sancak hakkı yazısı (alt çubuk solu). */
+const ORDERS_TEXT = { x: 150, y: 648 } as const;
+/** Hedefteki bayrak (px) ve zemine emirde kısa not. */
+const FLAG = { pole: 36, width: 18, height: 12, lineWidth: 2 } as const;
+const GROUND_NOTE = { dy: -52, holdMs: 1400, fadeMs: 400 } as const;
 const GHOST_ALPHA = { fill: 0.3, stroke: 0.9 } as const;
 const RETURN_MS = 200;
 /** Atış efektleri (görsel). */
@@ -48,6 +61,11 @@ interface Card {
   bg: Phaser.GameObjects.Rectangle;
   count: Phaser.GameObjects.Text;
   x: number;
+}
+
+interface Flag {
+  marker: Phaser.GameObjects.Graphics;
+  structureId: string | null;
 }
 
 interface Drag {
@@ -70,6 +88,11 @@ export class RaidScene extends Phaser.Scene {
   private cards: Card[] = [];
   private dropped = new Set<number>();
   private drag: Drag | null = null;
+  /** Sancak için seçili (sahadaki) slot. */
+  private selected: number | null = null;
+  private flags = new Map<number, Flag>();
+  private alive: number[] = [];
+  private ordersText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
   private ended = false;
   private forward!: Vec2;
@@ -84,6 +107,9 @@ export class RaidScene extends Phaser.Scene {
     this.cards = [];
     this.dropped = new Set();
     this.drag = null;
+    this.selected = null;
+    this.flags = new Map();
+    this.alive = [];
     this.ended = false;
     const attacker = getSession().transitionResult;
     if (!attacker) {
@@ -131,6 +157,8 @@ export class RaidScene extends Phaser.Scene {
       return;
     }
     if (e.type === 'buildingDestroyed') {
+      for (const [slot, flag] of this.flags)
+        if (flag.structureId === e.structureId) this.clearFlag(slot);
       const s = this.village.structure(e.structureId);
       if (s) this.burst(s.base, DUST.radius, DUST.radius / 2, Colors.rubble, DUST.alpha, DUST.ms);
       return;
@@ -217,7 +245,7 @@ export class RaidScene extends Phaser.Scene {
       this.text(
         HINT.x,
         HINT.y,
-        'Kartı sol alttaki şeride sürükle',
+        'Kartı sol alttaki şeride sürükle · Sahadaki karta dokun, sonra hedefe: sancak',
         FontSize.small,
         TextColors.muted,
       ).setOrigin(0, 0.5),
@@ -229,6 +257,8 @@ export class RaidScene extends Phaser.Scene {
       FontSize.heading,
     );
     ui.add(this.timerText);
+    this.ordersText = this.text(ORDERS_TEXT.x, ORDERS_TEXT.y, '', FontSize.body);
+    ui.add(this.ordersText);
 
     const slots = this.raid.attacker.slots;
     const total = slots.length * CARD.width + Math.max(0, slots.length - 1) * CARD.gap;
@@ -247,12 +277,25 @@ export class RaidScene extends Phaser.Scene {
 
   private refreshCards(units: readonly FrameUnit[]): void {
     const alive = slotAlive(this.raid.attacker, this.dropped, units);
+    this.alive = alive;
+    const ordersLeft = this.source.ordersLeft;
+    this.ordersText.setText(`Sancak: ${ordersLeft}`);
+    if (this.selected !== null && (ordersLeft <= 0 || !this.canOrder(this.selected))) {
+      this.selected = null;
+    }
     this.cards.forEach((card, i) => {
       card.count.setText(String(alive[i] ?? 0));
       const slot = this.raid.attacker.slots[i]!.slot;
-      const usable = !this.dropped.has(slot) && !this.ended;
+      if (this.dropped.has(slot) && (alive[i] ?? 0) === 0) this.clearFlag(slot);
+      const usable =
+        !this.ended && (!this.dropped.has(slot) || (ordersLeft > 0 && this.canOrder(slot)));
       card.bg.setFillStyle(usable ? Colors.panel : Colors.panelDisabled);
       card.bg.setAlpha(usable ? 1 : CARD_USED_ALPHA);
+      const selected = this.selected === slot;
+      card.bg.setStrokeStyle(
+        selected ? CARD_SELECTED_STROKE : 2,
+        selected ? Colors.accent : SIDE_COLORS.own.unit,
+      );
     });
   }
 
@@ -263,18 +306,88 @@ export class RaidScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.GAME_OUT, () => this.cancelDrag());
   }
 
+  /** Sahada canlı birimi olan bırakılmış slot sancak alabilir. */
+  private canOrder(slot: number): boolean {
+    const i = this.raid.attacker.slots.findIndex((s) => s.slot === slot);
+    return this.dropped.has(slot) && (this.alive[i] ?? 0) > 0;
+  }
+
   private onDown(p: Phaser.Input.Pointer): void {
     if (this.drag || this.ended) return;
     const i = this.cards.findIndex((c) => c.bg.getBounds().contains(p.x, p.y));
-    if (i < 0) return;
+    if (i < 0) {
+      this.onTarget(p);
+      return;
+    }
     const slot = this.raid.attacker.slots[i]!;
-    if (this.dropped.has(slot.slot)) return;
+    if (this.dropped.has(slot.slot)) {
+      const can = this.source.ordersLeft > 0 && this.canOrder(slot.slot);
+      this.selected = can && this.selected !== slot.slot ? slot.slot : null;
+      return;
+    }
+    this.selected = null;
     const r = groupWorldRadius(slot.units.length, balance.battle.unitRadius);
     const { rx, ry } = groupScreenRadii(r, this.village.iso);
     const ghost = this.add.ellipse(p.x, p.y, rx * 2, ry * 2).setDepth(UI_DEPTH + 1);
     this.drag = { slot: slot.slot, ghost };
     this.village.setLaneHighlight(true);
     this.drawGhost(p);
+  }
+
+  /** Seçili slot varken yapıya veya zemine dokunuş: sancak emri. Geçersiz emirde hak düşmez. */
+  private onTarget(p: Phaser.Input.Pointer): void {
+    const slot = this.selected;
+    if (slot === null) return;
+    if (p.y >= this.scale.height - BOTTOM_BAR_HEIGHT || p.y <= TOP_BAR_HEIGHT) {
+      this.selected = null;
+      return;
+    }
+    const point = this.village.toVillage({ x: p.x, y: p.y });
+    const structure = structureAt(point, this.buffer.structures(), structureSizeOf);
+    const accepted = structure
+      ? this.source.order(slot, { kind: 'structure', structureId: structure.id })
+      : this.source.order(slot, { kind: 'position', x: point.x, y: point.y });
+    if (!accepted) return;
+    this.selected = null;
+    const at = structure ? this.village.structure(structure.id)?.base : { x: p.x, y: p.y };
+    if (at) this.placeFlag(slot, at, structure?.id ?? null);
+    if (!structure) this.groundNote({ x: p.x, y: p.y });
+  }
+
+  private placeFlag(slot: number, at: Vec2, structureId: string | null): void {
+    this.clearFlag(slot);
+    const color = SIDE_COLORS.own.unit;
+    const g = this.add.graphics().setDepth(depthFromScreenY(at.y, DepthLayer.effect));
+    g.lineStyle(FLAG.lineWidth, Colors.accent, 1);
+    g.lineBetween(at.x, at.y, at.x, at.y - FLAG.pole);
+    g.fillStyle(color, 1);
+    g.fillTriangle(
+      at.x,
+      at.y - FLAG.pole,
+      at.x + FLAG.width,
+      at.y - FLAG.pole + FLAG.height / 2,
+      at.x,
+      at.y - FLAG.pole + FLAG.height,
+    );
+    this.flags.set(slot, { marker: g, structureId });
+  }
+
+  private clearFlag(slot: number): void {
+    this.flags.get(slot)?.marker.destroy();
+    this.flags.delete(slot);
+  }
+
+  /** Zemine emir: birlik oraya yürür, yolda saldırmaz. */
+  private groundNote(at: Vec2): void {
+    const note = this.text(at.x, at.y + GROUND_NOTE.dy, 'Yolda saldırmaz', FontSize.small);
+    note.setDepth(UI_DEPTH);
+    this.tweens.add({
+      targets: note,
+      alpha: 0,
+      delay: GROUND_NOTE.holdMs,
+      duration: GROUND_NOTE.fadeMs,
+      onComplete: () => note.destroy(),
+    });
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
@@ -287,8 +400,7 @@ export class RaidScene extends Phaser.Scene {
     this.drag = null;
     this.village.setLaneHighlight(false);
     const point = this.village.toVillage({ x: p.x, y: p.y });
-    if (!this.ended && this.isValid(p)) {
-      this.source.drop(drag.slot, point.x, point.y);
+    if (!this.ended && this.isValid(p) && this.source.drop(drag.slot, point.x, point.y)) {
       this.dropped.add(drag.slot);
       drag.ghost.destroy();
       return;

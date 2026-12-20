@@ -1,11 +1,15 @@
 import {
   createDefaultVillage,
   type Balance,
+  type FrameStructure,
   type FrameUnit,
   type RaidEndReason,
   type RaidInput,
+  type RaidOrderTarget,
   type RaidResult,
   type SimEvent,
+  type SimFrame,
+  type StructureSize,
   type StructureTypeId,
   type TransitionResult,
   type Vec2,
@@ -33,6 +37,40 @@ export function isValidDrop(
   overBar: boolean,
 ): boolean {
   return !overBar && p.x >= lane.minX && p.x <= lane.maxX && p.y >= 0 && p.y <= village.height;
+}
+
+/**
+ * Sancak emri motorda kabul edilir mi (sim'in kuralının aynası; komut bir sonraki tick'te, son
+ * karedeki durumla değerlendirilir): hak kalmış, slotun sahada canlı birimi var, hedef yıkılmamış
+ * yapı veya köy içi nokta. Kabul edilmeyen emir yollanmaz ve hak düşmez.
+ */
+export function orderAccepted(
+  frame: Pick<SimFrame, 'units' | 'structures'> | null,
+  slot: number,
+  target: RaidOrderTarget,
+  village: { width: number; height: number },
+  ordersLeft: number,
+): boolean {
+  if (!frame || ordersLeft <= 0) return false;
+  if (!frame.units.some((u) => u.slot === slot && u.state !== 'dead')) return false;
+  if (target.kind === 'structure') {
+    return frame.structures.some((s) => s.id === target.structureId && !s.destroyed);
+  }
+  const { x, y } = target;
+  return x >= 0 && x <= village.width && y >= 0 && y <= village.height;
+}
+
+/** Köy noktasındaki yıkılmamış yapı (taban dikdörtgeni, merkez x/y); yoksa undefined. */
+export function structureAt(
+  p: Vec2,
+  structures: readonly FrameStructure[],
+  sizeOf: (type: StructureTypeId) => StructureSize,
+): FrameStructure | undefined {
+  return structures.find((s) => {
+    if (s.destroyed) return false;
+    const { w, h } = sizeOf(s.type);
+    return Math.abs(p.x - s.x) <= w / 2 && Math.abs(p.y - s.y) <= h / 2;
+  });
 }
 
 /**

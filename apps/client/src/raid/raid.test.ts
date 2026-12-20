@@ -8,7 +8,15 @@ import {
   type TransitionResult,
 } from '@microwars/shared';
 import type { FrameClock } from '../battle/LocalSimSource';
-import { buildLocalRaidInput, isValidDrop, raidSummary, slotAlive, structureShot } from './raid';
+import {
+  buildLocalRaidInput,
+  isValidDrop,
+  orderAccepted,
+  raidSummary,
+  slotAlive,
+  structureAt,
+  structureShot,
+} from './raid';
 import { RaidSource } from './RaidSource';
 
 const lane = balance.village.entryLane;
@@ -80,7 +88,102 @@ describe('RaidSource', () => {
   });
 });
 
+describe('RaidSource sancak ve kabul', () => {
+  const mid = { x: (lane.minX + lane.maxX) / 2, y: balance.village.height / 2 };
+
+  function started() {
+    const c = fakeClock();
+    const input = buildLocalRaidInput(1, attacker, balance);
+    const source = new RaidSource(balance, input, c.clock);
+    source.start();
+    c.frame(50);
+    return { c, source, input };
+  }
+
+  it('geçersiz bırakma ve ikinci bırakma kaydedilmez', () => {
+    const { c, source } = started();
+    expect(source.drop(0, lane.maxX + 1, mid.y)).toBe(false);
+    expect(source.drop(0, mid.x, mid.y)).toBe(true);
+    expect(source.drop(0, mid.x, mid.y)).toBe(false);
+    c.frame(50);
+    expect(source.commands.map((cmd) => cmd.type)).toEqual(['raidDrop']);
+  });
+
+  it('emir: sahada olmayan slota ve köy dışına reddedilir, hak düşmez; hak bitince reddedilir', () => {
+    const { c, source, input } = started();
+    const target = input.village.structures[0]!;
+    expect(source.order(0, { kind: 'structure', structureId: target.id })).toBe(false);
+    source.drop(0, mid.x, mid.y);
+    c.frame(50);
+    expect(source.order(0, { kind: 'position', x: -1, y: 1 })).toBe(false);
+    expect(source.order(0, { kind: 'structure', structureId: 'yok' })).toBe(false);
+    expect(source.ordersLeft).toBe(balance.raid.bannerOrders);
+    for (let i = 0; i < balance.raid.bannerOrders; i++) {
+      expect(source.order(0, { kind: 'position', x: 5, y: 5 })).toBe(true);
+    }
+    expect(source.ordersLeft).toBe(0);
+    expect(source.order(0, { kind: 'structure', structureId: target.id })).toBe(false);
+    c.frame(50);
+    const orders = source.commands.filter((cmd) => cmd.type === 'raidOrder');
+    expect(orders).toHaveLength(balance.raid.bannerOrders);
+    expect(orders.every((o) => o.tick === source.commands.at(-1)!.tick)).toBe(true);
+  });
+
+  it('finishNow kalan adımları çizmeden işletir, onEnd bir kez çağrılır', () => {
+    const { source } = started();
+    let frames = 0;
+    let ends = 0;
+    source.onFrame(() => frames++);
+    source.onEnd(() => ends++);
+    source.drop(1, mid.x, mid.y);
+    source.finishNow();
+    source.finishNow();
+    expect(frames).toBe(0);
+    expect(ends).toBe(1);
+    expect(source.isFinished).toBe(true);
+    expect(source.commands).toEqual([expect.objectContaining({ type: 'raidDrop', tick: 2 })]);
+  });
+});
+
 describe('baskın yardımcıları', () => {
+  const structure = { id: 's', type: 'x', x: 10, y: 10, hp: 1, maxHp: 1, destroyed: false };
+  const unit: FrameUnit = {
+    id: 1,
+    team: 0,
+    slot: 2,
+    championId: 'barbar',
+    x: 0,
+    y: 0,
+    hp: 1,
+    maxHp: 1,
+    state: 'moving',
+  };
+  const village = { width: 30, height: 30 };
+
+  it('emir kabulü sim kuralının aynası', () => {
+    const frame = { units: [unit], structures: [structure] };
+    const s = { kind: 'structure', structureId: 's' } as const;
+    expect(orderAccepted(frame, 2, s, village, 1)).toBe(true);
+    expect(orderAccepted(frame, 2, s, village, 0)).toBe(false);
+    expect(orderAccepted(frame, 1, s, village, 1)).toBe(false);
+    expect(orderAccepted(null, 2, s, village, 1)).toBe(false);
+    const dead = { units: [{ ...unit, state: 'dead' as const }], structures: [structure] };
+    expect(orderAccepted(dead, 2, s, village, 1)).toBe(false);
+    const ruined = { units: [unit], structures: [{ ...structure, destroyed: true }] };
+    expect(orderAccepted(ruined, 2, s, village, 1)).toBe(false);
+    expect(orderAccepted(frame, 2, { kind: 'position', x: 30, y: 0 }, village, 1)).toBe(true);
+    expect(orderAccepted(frame, 2, { kind: 'position', x: 30.1, y: 0 }, village, 1)).toBe(false);
+  });
+
+  it('noktadaki yapı: taban dikdörtgeni, yıkılan sayılmaz', () => {
+    const size = () => ({ w: 2, h: 4 });
+    expect(structureAt({ x: 11, y: 12 }, [structure], size)).toBe(structure);
+    expect(structureAt({ x: 11.1, y: 10 }, [structure], size)).toBeUndefined();
+    expect(
+      structureAt({ x: 10, y: 10 }, [{ ...structure, destroyed: true }], size),
+    ).toBeUndefined();
+  });
+
   it('bırakma yalnızca şeritte ve alt çubuğun dışında geçerli', () => {
     const v = { height: balance.village.height };
     expect(isValidDrop({ x: lane.minX, y: 1 }, lane, v, false)).toBe(true);
