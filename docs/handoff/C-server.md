@@ -17,11 +17,11 @@
 - `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı).
 - Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın alanları şimdilik boş (`raid: null`, `conquestBonus: null`, `defenderLoss` 0).
 - Geçiş (`MatchRoom.ts`: `transitionResult`, `handleRaidDecision`): savaş bitince sim'in `transition`'ı kazanana uygulanır, `transition` mesajı iki oyuncuya da `battleResult`'ın hemen ardından gider. `raidDecision { raid }` yalnızca geçişte ve kazanandan kabul edilir: `true` baskını hemen başlatır, `false` doğrudan `result`, karar gelmezse süre dolunca baskın. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidDecision`.
-- Baskın ekonomisi, henüz odaya bağlı değil: `raidTransfers(result, attacker, defender, balance)` (`src/economy.ts`, saf hesap) ve `createRaidStore(db, balance).settleRaid({ attackerId, defenderId, result })` (`src/db/raids.ts`, tek transaction).
+- Baskın ekonomisi, henüz odaya bağlı değil: `raidTransfers(result, attacker, defender, balance)` (`src/economy.ts`, saf hesap) ve `createRaidStore(db, balance).settleRaid({ matchId, result })` (`src/db/raids.ts`, tek transaction). `matchId`'yi `saveMatch` döner; saldıran ve savunmacı maç kaydından okunur.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
-- Baskın aşaması yalnızca süreyle ilerler. `MatchRoom.startRaid()` boş bekliyor: `RaidEngine` gelince `RaidInput` (`transitionResult` + savunmacının köyü) orada kurulup `raidStart` yollanacak. Baskın bitince `settleRaid` baskın başına bir kez, meydan ödülü yazıldıktan sonra (`await this.saving`) çağrılacak; rapora `loot` + `conquestBonus` (`earned`'e eklenir), `fromDefender` (`defenderLoss`) ve `conquestBonus` yazılacak.
+- Baskın aşaması yalnızca süreyle ilerler. `MatchRoom.startRaid()` boş bekliyor: `RaidEngine` gelince `RaidInput` (`transitionResult` + savunmacının köyü) orada kurulup `raidStart` yollanacak. Baskın bitince `settleRaid`, meydan ödülü yazıldıktan sonra (`await this.saving`) `saveMatch`'in döndürdüğü id ile çağrılacak (`finishBattle` bu id'yi şimdilik kullanmıyor); rapora `loot` + `conquestBonus` (`earned`'e eklenir), `fromDefender` (`defenderLoss`) ve `conquestBonus` yazılacak.
 
 ## Sıradaki 3 iş
 
@@ -43,14 +43,15 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kar
 - `pnpm --filter @microwars/server test` / `typecheck` / `build`
 - Prisma: `db:migrate`, `db:seed`, `db:generate` (ilk kurulum: kökte `.env.example` → `.env`, sonra `db:migrate`, `db:seed`)
 - `.env`'de `SESSION_SECRET` zorunlu, yoksa sunucu açılmaz.
-- Depo testleri gerçek Postgres ister: `TEST_DATABASE_URL=... pnpm --filter @microwars/server test`; verilmezse atlanır (CI'da da).
+- Depo testleri gerçek Postgres ister: `TEST_DATABASE_URL=... pnpm --filter @microwars/server test`; verilmezse atlanır (CI'da da). Ayrı bir veritabanı kullan (ör. `microwars_test`), önce `DATABASE_URL=<test adresi> prisma migrate deploy`.
 
 ## Verilmiş kararlar ve nedenleri
 
 - Ödül (Burak'ın kararı, 2026-12-20): kopan oyuncu, dönemese de ödül alır; savaş bitmeden `room.leave()` ile çıkan kazansa bile almaz (yalnızca `CloseCode.CONSENTED` çıkış sayılır).
 - Baskın kararları (Burak, 2026-12-20): `raidDecision` 10 sn içinde gelmezse baskın başlar, yalnızca açıkça vazgeçilirse atlanır; `raid: true` süreyi beklemeden hemen başlatır. Henüz kodda yok: `raidSubmit` için 5 sn ağ payı, gelmezse ganimet 0, meydan ödülü korunur.
 - Baskın ekonomisi: %5 sınırı altın ve oduna ayrı ayrı, baskın anındaki kasadan uygulanır. Sınır saldıranın ganimetini azaltmaz, farkı sistem öder. Bakiyeler Int olduğu için ganimet ve kayıp aşağı yuvarlanır.
-- `settleRaid` satırları id sırasıyla `FOR NO KEY UPDATE` ile kilitler: sınır hep güncel kasadan hesaplanır, `saveMatch` ile kilitlenmez (`FOR UPDATE` yabancı anahtar kilidiyle çakışırdı).
+- Bir maçın baskını bir kez ödenir: `Match.raidSettledAt` ödemeyle aynı transaction'da, boş olması koşuluyla doldurulur. İkinci çağrı hata fırlatır; ödeme yarıda kalırsa alan boş kalır, yeniden denenebilir.
+- `settleRaid` oyuncu satırlarını id sırasıyla `FOR NO KEY UPDATE` ile kilitler: sınır hep güncel kasadan hesaplanır, `saveMatch` ile kilitlenmez (`FOR UPDATE` yabancı anahtar kilidiyle çakışırdı).
 - `report` kaydı bekler ve gerçekten verilen ödülü gösterir: kayıt başarısızsa `earned` 0. Kopukken yollanan rapor dönünce bir kez gelir. Terk edilen savaşta (oda hemen kapanır) ödül yazılır, rapor yollanmaz.
 - Colyseus 0.18 + `@colyseus/schema` 5 (`schema()` + `t` builder; dekoratör yok). Neden: TS ayarında dekoratör gerekmiyor.
 - Prisma 7: `prisma.config.ts` + `prisma-client` generator, çıktı `src/generated/prisma` (git dışı). Bağlantı `@prisma/adapter-pg` ile, `src/db/client.ts`.

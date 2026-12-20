@@ -3,23 +3,35 @@ import { raidTransfers, type RaidTransfers } from '../economy.js';
 import type { Db } from './client.js';
 
 export interface RaidSettlement {
-  attackerId: string;
-  defenderId: string;
+  /** saveMatch'in döndürdüğü id; saldıran maçın kazananı, savunmacı kaybedenidir. */
+  matchId: string;
   result: RaidResult;
 }
 
 export interface RaidStore {
   /**
    * Baskın ekonomisini güncel bakiyelerle hesaplayıp iki oyuncuya birden uygular; ya ikisi ya
-   * hiçbiri. Her çağrı yeniden öder: baskın başına bir kez, meydan ödülü yazıldıktan sonra çağrılır.
+   * hiçbiri. Maç başına bir kez öder: ikinci çağrı (ya da olmayan maç) hata fırlatır.
    */
   settleRaid(settlement: RaidSettlement): Promise<RaidTransfers>;
 }
 
 export function createRaidStore(db: Db, balance: Balance): RaidStore {
   return {
-    settleRaid: ({ attackerId, defenderId, result }) =>
+    settleRaid: ({ matchId, result }) =>
       db.$transaction(async (tx) => {
+        // Koşul güncellemenin içinde: eşzamanlı ikinci çağrı satır kilidinde bekler, sonra 0 satır bulur.
+        const [match] = await tx.match.updateManyAndReturn({
+          where: { id: matchId, raidSettledAt: null },
+          data: { raidSettledAt: new Date() },
+          select: { player0Id: true, player1Id: true, winnerTeam: true },
+        });
+        if (!match) throw new Error(`baskın zaten ödendi veya maç yok: ${matchId}`);
+        const [attackerId, defenderId] =
+          match.winnerTeam === 0
+            ? [match.player0Id, match.player1Id]
+            : [match.player1Id, match.player0Id];
+
         // %5 sınırı güncel kasadan hesaplansın diye satırlar okunurken kilitlenir. Kilit sırası
         // saveMatch ile aynı (id); NO KEY, Match eklemesinin yabancı anahtar kilidiyle çakışmaz.
         const rows = await tx.$queryRaw<(Resources & { id: string })[]>`

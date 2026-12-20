@@ -45,8 +45,24 @@ describe.skipIf(!url)('RaidStore (Postgres)', () => {
 
   const balanceOf = (id: string) =>
     db.player.findUniqueOrThrow({ where: { id }, select: { gold: true, wood: true } });
-  const settle = (attackerId: string, defenderId: string) =>
-    createRaidStore(db, balance).settleRaid({ attackerId, defenderId, result });
+  const battle: BattleResult = { winner: 0, reason: 'elimination', endTick: 1, slots: [[], []] };
+  const none: Resources = { gold: 0, wood: 0 };
+  const saveMatch = (
+    player0: string,
+    player1: string,
+    winner: BattleResult['winner'] = 0,
+    reward = none,
+  ) =>
+    createMatchStore(db).saveMatch({
+      seed: 1,
+      playerIds: [player0, player1],
+      result: { ...battle, winner },
+      rewards: [reward, reward],
+    });
+  const settleMatch = (matchId: string) =>
+    createRaidStore(db, balance).settleRaid({ matchId, result });
+  const settle = async (attackerId: string, defenderId: string) =>
+    settleMatch(await saveMatch(attackerId, defenderId));
 
   it('hesaplanan transferleri iki bakiyeye yazar ve döner', async () => {
     const transfers = await settle(a, b);
@@ -55,10 +71,45 @@ describe.skipIf(!url)('RaidStore (Postgres)', () => {
     expect(await balanceOf(b)).toEqual(transfers.after.defender);
   });
 
-  it('oyunculardan biri yoksa hiçbir bakiye değişmez', async () => {
-    await expect(settle(a, randomUUID())).rejects.toThrow('bulunamadı');
-    await expect(settle(randomUUID(), a)).rejects.toThrow('bulunamadı');
+  it('kazanan takım 1 ise saldıran odaya katılan oyuncudur', async () => {
+    const transfers = await settleMatch(await saveMatch(a, b, 1));
+    expect(await balanceOf(b)).toEqual(transfers.after.attacker);
+    expect(await balanceOf(a)).toEqual(transfers.after.defender);
+  });
+
+  it('aynı maç ikinci kez ödenmez', async () => {
+    const matchId = await saveMatch(a, b);
+    const { after } = await settleMatch(matchId);
+    const { raidSettledAt } = await db.match.findUniqueOrThrow({ where: { id: matchId } });
+    expect(raidSettledAt).not.toBeNull();
+    await expect(settleMatch(matchId)).rejects.toThrow('zaten ödendi');
+    expect(await balanceOf(a)).toEqual(after.attacker);
+    expect(await balanceOf(b)).toEqual(after.defender);
+  });
+
+  it('aynı maç için eşzamanlı çağrılardan yalnızca biri öder', async () => {
+    const matchId = await saveMatch(a, b);
+    const calls = await Promise.allSettled(Array.from({ length: 8 }, () => settleMatch(matchId)));
+    expect(calls.filter((call) => call.status === 'fulfilled')).toHaveLength(1);
+    const { after } = raidTransfers(result, start, start, balance);
+    expect(await balanceOf(a)).toEqual(after.attacker);
+    expect(await balanceOf(b)).toEqual(after.defender);
+  });
+
+  it('maç yoksa hata verir', async () => {
+    await expect(settleMatch(randomUUID())).rejects.toThrow('maç yok');
+  });
+
+  it('ödeme yarıda kalırsa maç ödenmiş sayılmaz', async () => {
+    const matchId = await saveMatch(a, b);
+    // Int sınırını aşan ganimet bakiye güncellemesini düşürür.
+    const overflow = { ...result, loot: { gold: 2 ** 31, wood: 0 } };
+    await expect(
+      createRaidStore(db, balance).settleRaid({ matchId, result: overflow }),
+    ).rejects.toThrow();
     expect(await balanceOf(a)).toEqual(start);
+    expect(await balanceOf(b)).toEqual(start);
+    await settleMatch(matchId);
   });
 
   it('eşzamanlı baskınlarda kayıp sınırı her seferinde güncel kasadan hesaplanır', async () => {
@@ -73,21 +124,11 @@ describe.skipIf(!url)('RaidStore (Postgres)', () => {
   });
 
   it('ters yönlü baskınlar ve maç kayıtları aynı anda kilitlenmeden biter', async () => {
-    const battle: BattleResult = { winner: 0, reason: 'elimination', endTick: 1, slots: [[], []] };
     const reward: Resources = { gold: 1, wood: 1 };
-    const matches = createMatchStore(db);
     const transfers = await Promise.all(
       Array.from({ length: 10 }, async (_, i) => {
         const [x, y] = i % 2 ? ([a, b] as const) : ([b, a] as const);
-        const [settled] = await Promise.all([
-          settle(x, y),
-          matches.saveMatch({
-            seed: i,
-            playerIds: [x, y],
-            result: battle,
-            rewards: [reward, reward],
-          }),
-        ]);
+        const [settled] = await Promise.all([settle(x, y), saveMatch(x, y, 0, reward)]);
         return settled;
       }),
     );

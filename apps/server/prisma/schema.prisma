@@ -47,20 +47,22 @@ model Village {
 }
 
 model Match {
-  id         String   @id @default(uuid())
+  id            String    @id @default(uuid())
   /// Sim tohumu; Int'e sığması için 31 bit üretilir.
-  seed       Int
+  seed          Int
   /// Odayı açan oyuncu.
-  player0Id  String
+  player0Id     String
   /// Katılan oyuncu.
-  player1Id  String
+  player1Id     String
   /// Kazanan takım: 0 veya 1.
-  winnerTeam Int
+  winnerTeam    Int
   /// Savaş sonucu (shared BattleResult).
-  result     Json
-  createdAt  DateTime @default(now())
-  player0    Player   @relation("team0", fields: [player0Id], references: [id])
-  player1    Player   @relation("team1", fields: [player1Id], references: [id])
+  result        Json
+  /// Baskın ekonomisinin uygulandığı an; doluysa yeniden ödenmez.
+  raidSettledAt DateTime?
+  createdAt     DateTime  @default(now())
+  player0       Player    @relation("team0", fields: [player0Id], references: [id])
+  player1       Player    @relation("team1", fields: [player1Id], references: [id])
 
   @@index([player0Id])
   @@index([player1Id])

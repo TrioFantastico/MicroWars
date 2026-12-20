@@ -121,6 +121,7 @@ describe('MatchRoom', () => {
       saveMatch: async (record: MatchRecord) => {
         if (failSave) throw new Error('veritabanı yok');
         saved.push(record);
+        return `match-${saved.length}`;
       },
     };
     server.define(ROOM_NAME, createMatchRoom({ players, matches, balance: testBalance }));
