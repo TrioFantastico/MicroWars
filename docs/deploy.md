@@ -36,7 +36,10 @@ Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `a
 
 ## Onay bekleyen yayınlar
 
-`main`'e gelen commit'in yayını `NEEDS_APPROVAL` durumunda kalabilir (ör. PR #62). O sürüm, panelde servis → Deployments altından onaylanana kadar yayına çıkmaz.
+Batu veya Kutay `main`'e merge edince Railway yayını kendiliğinden başlatmaz, `NEEDS_APPROVAL` durumunda bekletir (ör. PR #62). Onaylanana kadar eski sürüm yayında kalır.
+
+- **Onaylamak için:** Railway hesabı projeye bağlı olan kişi (Burak) panelde `honest-flexibility` → `@microwars/server` → Deployments altında bekleyen yayını açıp onaylar. Her servis ayrı onaylanır.
+- **CLI ile:** bekleyen onay yerine `main`'in son commit'i doğrudan yayınlanabilir: `railway redeploy -s @microwars/server -e production --commit <tam SHA> -y`
 
 ## Açılışta ne olur
 
