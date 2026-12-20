@@ -64,6 +64,12 @@ export class Button extends Phaser.GameObjects.Container {
     return this;
   }
 
+  /** Yazıyı buton merkezine göre kaydırır (ör. yanında görsel varken). */
+  setLabelOffset(x: number, y: number): this {
+    this.label.setPosition(x, y);
+    return this;
+  }
+
   setEnabled(enabled: boolean): this {
     this.enabled = enabled;
     this.refresh();

@@ -19,6 +19,7 @@ import {
   type PlacementDraft,
 } from '../placement/draft';
 import { groupScreenRadii, groupWorldRadius } from '../placement/groupShape';
+import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
 import { SIDE_COLORS } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TextColors } from '../ui/theme';
@@ -38,6 +39,8 @@ const UNDO_X = 1000;
 const READY_X = 1170;
 const CARD_NAME_DY = -50;
 const CARD_COUNT_DY = -20;
+/** Sprite'ı olan şampiyon kartında solda küçük idle görseli; ad ve sayı sağa kayar (px). */
+const CARD_THUMB = { size: 64, dx: -46, dy: -36, labelDx: 22 } as const;
 /** Kartın alt kısmındaki Böl butonu (yükseklik Button'da en az MIN_TOUCH). */
 const SPLIT_BUTTON_DY = 34;
 const SPLIT_BUTTON_WIDTH = 120;
@@ -170,8 +173,16 @@ export class PlacementScene extends PhaseScene {
       const bg = this.add
         .rectangle(x, CARD.y, CARD.width, CARD.height, Colors.panel)
         .setStrokeStyle(2, SIDE_COLORS.own.unit);
-      const name = this.addText(x, CARD.y + CARD_NAME_DY, championId, FontSize.small);
-      const count = this.addText(x, CARD.y + CARD_COUNT_DY, '', FontSize.small);
+      const thumb = addChampionThumb(
+        this,
+        championId,
+        x + CARD_THUMB.dx,
+        CARD.y + CARD_THUMB.dy,
+        CARD_THUMB.size,
+      );
+      const textX = thumb ? x + CARD_THUMB.labelDx : x;
+      const name = this.addText(textX, CARD.y + CARD_NAME_DY, championId, FontSize.small);
+      const count = this.addText(textX, CARD.y + CARD_COUNT_DY, '', FontSize.small);
       const splitButton = new Button(
         this,
         x,
@@ -180,7 +191,7 @@ export class PlacementScene extends PhaseScene {
         () => this.openSplit(slot),
         { width: SPLIT_BUTTON_WIDTH, fontSize: FontSize.small },
       );
-      this.ui.add([bg, name, count, splitButton]);
+      this.ui.add([bg, ...(thumb ? [thumb] : []), name, count, splitButton]);
       this.cards.push({ bg, count, splitButton });
     });
     this.undoButton = new Button(this, UNDO_X, CARD.y, 'Geri Al', () => this.applyUndo(), {
