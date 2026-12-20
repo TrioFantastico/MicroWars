@@ -15,25 +15,31 @@ LETTERS = {
 }
 
 
-def logo(colors, outline):
-    image = np.zeros((80, 256, 4), dtype=np.uint8)
+def swords(colors, outline, width, height, tip=61, direction=(4, 3), guard_at=32):
+    image = np.zeros((height, width, 4), dtype=np.uint8)
     y, x = np.indices(image.shape[:2])
+    a, b = direction
     for side in (-1, 1):
         # Kılıcın boyuna ve enine yerel koordinatları.
-        dx = side*(x-127.5)
-        u = (dx*4 - (y-40)*3)/5
-        v = (dx*3 + (y-40)*4)/5
-        blade = (u > -34) & (u < 61-abs(v)*2) & (abs(v) < 6)
+        dx = side*(x-(width-1)/2)
+        u = (dx*a - (y-height/2)*b)/5
+        v = (dx*b + (y-height/2)*a)/5
+        blade = (u > -guard_at-2) & (u < tip-abs(v)*2) & (abs(v) < 6)
         image[blade] = colors[24]
         image[blade & (v < 0)] = colors[26]
         image[blade & (v > 4)] = colors[23]
-        image[(u < -33) & (u > -52) & (abs(v) < 3)] = colors[5]
-        image[(u < -33) & (u > -52) & (abs(v) < 3) & (u % 4 < 1)] = colors[2]
-        for a, b, length in [(-37, -32, 13), (-53, -49, 4)]:
-            guard = (u >= a) & (u <= b) & (abs(v) <= length)
+        image[(u < -guard_at-1) & (u > -52) & (abs(v) < 3)] = colors[5]
+        image[(u < -guard_at-1) & (u > -52) & (abs(v) < 3) & (u % 4 < 1)] = colors[2]
+        for start, end, length in [(-guard_at-5, -guard_at, 13), (-53, -49, 4)]:
+            guard = (u >= start) & (u <= end) & (abs(v) <= length)
             image[guard] = colors[14]
-            image[guard & (u > b-2)] = colors[21]
-    outline(image, 2)
+            image[guard & (u > end-2)] = colors[21]
+    return outline(image, 2)
+
+
+def logo(colors, outline):
+    image = swords(colors, outline, 256, 80)
+    y, x = np.indices(image.shape[:2])
 
     letters = np.zeros_like(image)
     left = 14

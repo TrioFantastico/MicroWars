@@ -8,6 +8,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import app_icon
 import render_common
 import render_config as cfg
 import sheet
@@ -87,7 +88,7 @@ def sound(speaker, enabled):
 def main():
     CACHE.mkdir(parents=True, exist_ok=True)
     (OUTPUT / "avatars").mkdir(parents=True, exist_ok=True)
-    canvas = np.full((1064, 1272, 4), COLORS[22], dtype=np.uint8)
+    canvas = np.full((1400, 1272, 4), COLORS[22], dtype=np.uint8)
 
     def place(image, x, y):
         h, w = image.shape[:2]
@@ -127,6 +128,10 @@ def main():
         place(scale(effects["arrow"][0], 7), 400, 776+i*72)
         place(scale(effects["magic_orb"][i], 7), 650+i*160, 780)
         place(scale(effects["hit_spark"][i], 7), 650+i*160, 932)
+    canvas[1064:] = COLORS[23]
+    previews = app_icon.generate(ROOT / "assets/app-icon", COLORS, outline, scale, title)
+    for i, image in enumerate(previews):
+        place(image, 159+i*318-image.shape[1]//2, 1232-image.shape[0]//2)
     (ROOT / "docs/handoff/ui-preview.png").write_bytes(sheet.png(canvas))
 
 
