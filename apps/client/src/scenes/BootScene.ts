@@ -17,12 +17,15 @@ export class BootScene extends Phaser.Scene {
    */
   create(): void {
     this.scene.launch(SceneKey.Status);
+    // Geliştirmede ?sestest=1: yüklemeden sonra ses listesi (maça dönülmez).
+    const soundTest =
+      import.meta.env.DEV && new URLSearchParams(location.search).get('sestest') === '1';
     // Yükleyici paylaşıldığı için sırayla: şampiyonlar, yapılar, zemin.
     void loadChampionSprites(this)
       .then(() => loadStructureSprites(this))
       .then(() => loadTerrain(this))
       .then(async () => {
-        if (!hasResumeToken()) return false;
+        if (soundTest || !hasResumeToken()) return false;
         try {
           await resumeMatch(this.game);
           return true;
@@ -32,7 +35,8 @@ export class BootScene extends Phaser.Scene {
       })
       .catch(() => false)
       .then((resumed) => {
-        if (!resumed) this.scene.start(SceneKey.Menu);
+        if (soundTest) this.scene.start(SceneKey.SoundTest);
+        else if (!resumed) this.scene.start(SceneKey.Menu);
       });
   }
 }

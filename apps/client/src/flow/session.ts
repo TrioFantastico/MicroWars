@@ -134,6 +134,8 @@ export const SceneKey = {
   /** Köy ekranı (Menü → Köyüm). */
   Village: 'Village',
   Error: 'Error',
+  /** Geliştirme: ?sestest=1 ses listesi. */
+  SoundTest: 'SoundTest',
   /** Her sahnenin üstünde duran bağlantı bandı. */
   Status: 'Status',
 } as const;
