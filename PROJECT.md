@@ -55,7 +55,7 @@
 
 ### Meteor
 
-- Hedef alana 2 sn gecikmeyle düşer, yarıçap 2.0, 95 hasar. Yalnız rakip birimlere vurur. Takım başına 1 hak (`charges`); arena dışına hedeflenen komut yok sayılır ve hak tüketmez. Kullanılmayan yetenek baskına taşınmaz.
+- Hedef alana 1.5 sn gecikmeyle düşer, yarıçap 2.0, 95 hasar. Yalnız rakip birimlere vurur. Takım başına 1 hak (`charges`); arena dışına hedeflenen komut yok sayılır ve hak tüketmez. Kullanılmayan yetenek baskına taşınmaz.
 
 ### Baskın
 
