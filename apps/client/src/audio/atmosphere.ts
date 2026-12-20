@@ -2,7 +2,7 @@
  * Savaş atmosferi değerleri (görsel/işitsel sabit, oyun değeri değil).
  * battle_loop kısık çalar; yaşayan sayısı en kalabalık andan azaldıkça kısılır.
  */
-export const AMBIENCE = { gain: 0.3, minRatio: 0.35, fadeOutS: 2.5 } as const;
+export const AMBIENCE = { gain: 0.18, minRatio: 0.35, fadeOutS: 2.5 } as const;
 
 /** Goblin koşu döngüsü: bu kadar yürüyen birimde tam düzey. */
 export const RUN_LOOP = { gain: 0.5, fullAt: 6, fadeOutS: 0.35 } as const;

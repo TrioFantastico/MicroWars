@@ -198,7 +198,8 @@ export class SoundManager {
 
   /**
    * Döngü sesi: her karede istenen düzeyle çağrılır. Yoksa açılır (yumuşak), varsa düzeye
-   * kayar; gain 0 yumuşakça kapatır. Dosya yoksa false döner (çağıran yedeğe döner).
+   * kayar; gain 0 yumuşakça kapatır. Dosya yoksa false döner (çağıran yedeğe döner). Ses sınırı
+   * doluysa açılmaz, yer açılınca sonraki karede açılır.
    */
   setLoop(key: string, name: LoopFile, gain: number, pan = 0): boolean {
     const variants = this.files.get(name);
@@ -213,6 +214,7 @@ export class SoundManager {
         return true;
       }
       if (!live) {
+        if (!this.limiter.hasRoom(Priority.combat, performance.now(), this.loops.size)) return true;
         this.startLoop(ctx, buses, key, variants, gain, pan);
         return true;
       }
@@ -266,7 +268,7 @@ export class SoundManager {
     if (file && name) {
       const ms = (file.buffer.duration - file.offsetS) * 1000;
       const length = options.durationMs ?? ms;
-      if (!this.limiter.allow(id, performance.now(), length)) return;
+      if (!this.limiter.allow(id, performance.now(), length, this.loops.size)) return;
       try {
         this.playFile(ctx, buses, recipe, file, options);
       } catch (error) {
@@ -274,7 +276,7 @@ export class SoundManager {
       }
       return;
     }
-    if (!this.limiter.allow(id, performance.now(), total)) return;
+    if (!this.limiter.allow(id, performance.now(), total, this.loops.size)) return;
     try {
       this.playRecipe(ctx, buses, recipe, options, stretch, total);
     } catch (error) {

@@ -131,6 +131,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Büyücü vuruşu: top varınca hasar alan tüm birimler parlar — Burak (Kutay'ın yerine), feat/client-buyucu-vurus
 - [x] Büyücü atışı: mavi alev topu ve patlama, düz uçuş, atış başına tek top, animasyonla eş zamanlı — Burak (Kutay'ın yerine), feat/client-mavi-ates
 - [x] Hata: online'da saldıranın ekranı boş kalıyor, baskın açılmıyor — Burak (Kutay'ın onayıyla), feat/client-baskin-bos-ekran
+- [x] Ses sadeleştirme: en fazla 7 ses, seyrek nida, kısık atmosfer ve adımlar — Burak, feat/client-ses-sade (PR açık)
 - [x] Hızlı maç (rastgele eşleşme): server + Menü butonu ve bekleme ekranı — Burak (Kutay'ın onayıyla), feat/server-hizli-mac
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Yayında şampiyon kilidi açık: `ENFORCE_CHAMPION_LOCKS=true` (`/health` ve `pnpm smoke` canlıda geçti) — Burak

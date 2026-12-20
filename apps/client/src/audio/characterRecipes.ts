@@ -1,4 +1,4 @@
-import { noise, Priority, tone, voice, type Formant, type Recipe } from './synth';
+import { HIT_LIMIT, noise, Priority, tone, voice, type Formant, type Recipe } from './synth';
 
 /**
  * Karakter sesleri (kodda üretilir). Hangi şampiyonun hangi sesi kullandığı
@@ -45,14 +45,14 @@ export const CHARACTER_RECIPES: Record<CharacterSoundId, Recipe> = {
   /** Okçu atışı: hafif, kısa, tizden pese inen ıslık. */
   arrowShot: {
     layers: [tone('sine', 2600, 900, 180, 0.06), noise('highpass', 6000, 3000, 120, 0.03)],
-    limit: { windowMs: 120, max: 2 },
+    limit: HIT_LIMIT,
     pitchCents: 150,
     priority: Priority.combat,
   },
   /** Ok isabeti: küçük tok vuruş. */
   arrowImpact: {
     layers: [tone('sine', 300, 120, 60, 0.12), noise('bandpass', 1300, 900, 40, 0.08, 0, 2)],
-    limit: { windowMs: 90, max: 2 },
+    limit: HIT_LIMIT,
     pitchCents: 120,
     priority: Priority.combat,
   },
@@ -64,14 +64,14 @@ export const CHARACTER_RECIPES: Record<CharacterSoundId, Recipe> = {
       tone('sine', 2400, 3600, 70, 0.03, 120),
       tone('sine', 3000, 4200, 70, 0.025, 190),
     ],
-    limit: { windowMs: 150, max: 2 },
+    limit: HIT_LIMIT,
     pitchCents: 100,
     priority: Priority.combat,
   },
   /** Büyü isabeti: yumuşak, yankılı patlama. */
   spellImpact: {
     layers: [noise('lowpass', 1200, 200, 300, 0.18), tone('sine', 160, 60, 250, 0.12)],
-    limit: { windowMs: 150, max: 2 },
+    limit: HIT_LIMIT,
     pitchCents: 80,
     priority: Priority.combat,
     echo: { delayMs: 110, feedback: 0.35, mix: 0.35 },
@@ -80,9 +80,9 @@ export const CHARACTER_RECIPES: Record<CharacterSoundId, Recipe> = {
   giantStep: {
     // 40-70 Hz küçük hoparlörde duyulmaz: 120-180 Hz tok vuruş ve toprak sesi taşır.
     layers: [
-      tone('sine', 70, 40, 150, 0.2),
-      tone('triangle', 180, 110, 90, 0.16),
-      noise('lowpass', 700, 150, 120, 0.16),
+      tone('sine', 70, 40, 150, 0.1),
+      tone('triangle', 180, 110, 90, 0.08),
+      noise('lowpass', 700, 150, 120, 0.08),
     ],
     limit: { windowMs: 80, max: 2 },
     pitchCents: 60,
@@ -96,7 +96,7 @@ export const CHARACTER_RECIPES: Record<CharacterSoundId, Recipe> = {
       noise('lowpass', 900, 150, 220, 0.25),
       tone('square', 90, 50, 120, 0.06),
     ],
-    limit: { windowMs: 120, max: 2 },
+    limit: HIT_LIMIT,
     pitchCents: 80,
     priority: Priority.combat,
   },
@@ -141,7 +141,7 @@ export const CHARACTER_RECIPES: Record<CharacterSoundId, Recipe> = {
   },
   /** Goblin adımı: hafif, seri pıtırtı. */
   goblinStep: {
-    layers: [noise('bandpass', 2600, 2000, 40, 0.08, 0, 3), tone('triangle', 900, 600, 25, 0.04)],
+    layers: [noise('bandpass', 2600, 2000, 40, 0.04, 0, 3), tone('triangle', 900, 600, 25, 0.02)],
     limit: { windowMs: 60, max: 2 },
     pitchCents: 200,
     priority: Priority.combat,

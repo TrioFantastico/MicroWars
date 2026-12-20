@@ -1,6 +1,6 @@
 import { IMPACT_RECIPES } from '../effects/impactConfig';
 import { CHARACTER_RECIPES } from './characterRecipes';
-import { noise, Priority, tone, type Echo, type Recipe, type SoundLimit } from './synth';
+import { HIT_LIMIT, noise, Priority, tone, type Echo, type Recipe, type SoundLimit } from './synth';
 
 export * from './synth';
 
@@ -79,19 +79,19 @@ export const RECIPES: Record<SoundId, Recipe> = {
   },
   hit: {
     layers: [noise('bandpass', 2200, 700, 60, 0.22), tone('square', 170, 90, 50, 0.07)],
-    limit: { windowMs: 90, max: 3 },
+    limit: HIT_LIMIT,
     pitchCents: 150,
     priority: Priority.combat,
   },
   arrow: {
     layers: [noise('highpass', 5000, 2500, 110, 0.1)],
-    limit: { windowMs: 100, max: 2 },
+    limit: HIT_LIMIT,
     pitchCents: 120,
     priority: Priority.combat,
   },
   death: {
     layers: [tone('square', 240, 70, 180, 0.08), noise('lowpass', 700, 150, 160, 0.1)],
-    limit: { windowMs: 120, max: 2 },
+    limit: HIT_LIMIT,
     pitchCents: 150,
     priority: Priority.combat,
   },
