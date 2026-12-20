@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), istemcinin statik yayını
+**Son güncelleme:** 2026-12-20, Burak (C), baskında savunanın ayrılması (test)
 
 ## Bitenler
 
@@ -63,7 +63,7 @@ Zeminler için `blender -b --factory-startup --python-exit-code 1 -P assets/scri
 
 - Ödül (Burak'ın kararı, 2026-12-20): kopan oyuncu, dönemese de ödül alır; savaş bitmeden `room.leave()` ile çıkan kazansa bile almaz (yalnızca `CloseCode.CONSENTED` çıkış sayılır).
 - Baskın kararları (Burak, 2026-12-20): `raidDecision` 10 sn içinde gelmezse baskın başlar, yalnızca açıkça vazgeçilirse atlanır; `raid: true` süreyi beklemeden hemen başlatır. `raidSubmit`, süre dolduktan sonra 5 sn daha beklenir (`phaseEndsAt` payı içermez); gelmezse ödeme yapılmaz, `raid: null`, meydan ödülü korunur.
-- Baskında kopma (Burak, 2026-12-20): saldıran dönmezse süre + pay dolunca ödemesiz biter; baskın sürerken her dönüşte aynı `raidStart`'ı yeniden alır (sayfa yenileme), süre sıfırlanmaz. Kabul edilen bedel: yenileyen, kalan sürede baştan dener. İstemci, baskını zaten oynatıyorsa (kısa kopma) yinelenen `raidStart`'ı yok saymalı. Savunan koparsa baskın sürer, raporu dönünce gelir.
+- Baskında kopma (Burak, 2026-12-20): saldıran dönmezse süre + pay dolunca ödemesiz biter; baskın sürerken her dönüşte aynı `raidStart`'ı yeniden alır (sayfa yenileme), süre sıfırlanmaz. Kabul edilen bedel: yenileyen, kalan sürede baştan dener. İstemci, baskını zaten oynatıyorsa (kısa kopma) yinelenen `raidStart`'ı yok saymalı. Savunan koparsa baskın sürer, raporu dönünce gelir. Savunan odadan çıkarsa (yeni oda açar, sayfayı kapatır) da ödeme eksiksiz yapılır, yalnızca raporu alamaz; testler `MatchRoom.test.ts` "savunan …" (Postgres'li olanlar `TEST_DATABASE_URL` ister).
 - `RaidInput.seed` maçın tohumudur; köy baskın başında bir kez okunur, sonradan taşınan savunma baskını etkilemez.
 - Baskın veya maç kaydı yazılamazsa rapor `raid`'i gösterir ama `earned` ve `defenderLoss` ödenmeyeni içermez. Rakibin köyü okunamazsa beklemeden sonuca geçilir.
 - İstemciye not: WebSocket mesaj sınırı 4 KB (Colyseus varsayılanı), aşan bağlantı kapanır. `raidSubmit`'te yalnızca motorun kabul ettiği komutlar yollanmalı, her dokunuş değil.
