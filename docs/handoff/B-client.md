@@ -2,11 +2,11 @@
 
 > Her görev sonunda güncellenir. Devralan kişi önce bunu, sonra `apps/client/CLAUDE.md` ve PROJECT.md'yi okur.
 
-**Son güncelleme:** 2026-12-20, antrenmanda geçiş + baskın (feat/client-baskin), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online), KutaySerhat + Claude
 
 ## 5 dakikada durum
 
-Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Antrenmanda kazanınca Geçiş → Baskın → Baskın Sonucu (sim tarayıcıda). Online'da geçiş/baskın yok, savaş bitince Sonuç'ta kalınır. Köy ekranı yok.
+Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı yok.
 
 ## Bitenler
 
@@ -19,18 +19,24 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - **Geçiş** (`TransitionScene`, `raid/transitionSummary.ts`): yalnız antrenmanda, kazanınca. Sim'in `transition` sonucu: slot başına sağ kalan + dönen, can çubuğu. `timings.transitionSeconds` sayacı bitince baskın; Vazgeç → Sonuç. Kaybedince doğrudan Sonuç (`BattleScene.next`).
 - **Köy görünümü** (`village/`, Köy ekranı da kullanacak): köy döndürülür, köy (x, y) → görünüm (y, köyGenişliği - x) (`village/projection.ts`, testli). Giriş şeridi sol altta, saldırı sağ üste. Aynı `ARENA_BOX`'a sığar. `VillageView` zemin + şerit (sürüklerken parlar) + `StructureView`; yapılar sahnede ayrı nesne, birimlerle ekranY'ye göre sıralanır. Sprite `public/assets/structures/<id>/` (intact, destroyed, attack; taban merkezi 0.5, 0.75; ölçek yarım karo / 16), yoksa renkli kutu. Boyut balance `size`.
 - **Baskın** (`RaidScene`, `raid/RaidSource.ts`, `raid/raid.ts`): `createRaidEngine` 50 ms sabit adım (LocalSimSource'un biriktiricisi), `FrameBuffer` (yapılar `structures()` ile ulaşılan kareden). Köy `createDefaultVillage`. Alt çubukta 5 slot kartı, karttan şeride sürükle-bırak (`raidDrop`, bir sonraki tick); şerit dışı → kart geri döner; her slot bir kez. Kule atışında iz + attack animasyonu; havan isabet anında patlama (sim atış anını olay olarak vermiyor). `RaidSource.commands` tüm komutları tutar (online `raidSubmit` için hazır).
+- **Sancak** (`RaidScene`, `raid/raid.ts` `orderAccepted`, `structureAt`): sahadaki slotun kartına dokun (seçilir, çerçeve parlar), sonra yapıya veya zemine dokun → `raidOrder`. Kalan hak alt çubuk solunda, hedefte bayrak (yapı yıkılınca / slot tükenince kalkar), zemine emirde "Yolda saldırmaz" notu.
+- **Kabul edilen komutlar** (`RaidSource`): `drop`/`order`/`retreat` boolean döner; yalnızca motorun kabul edeceği komut (sim kuralının aynası, son kareye göre; komut bir sonraki tick'te o durumla değerlendirilir) kuyruğa girer, hak düşer ve kaydedilir. `finishNow()` kalan adımları çizmeden işletir.
+- **Geri Çekil** (alt çubuk sağı): onay penceresi → `raidRetreat`; ganimet korunur.
+- **Canlı ganimet** (`raid/lootTally.ts`): `loot` olaylarından üst çubukta altın/odun, yapının üstünde +sayı (yapı başına en sık 400 ms). Bitişte sayaç `RaidResult.loot`'a eşitlenir.
+- **Online geçiş/baskın/rapor** (`flow/onlinePhase.ts`, `net/OnlineMatch.ts`, `WaitingScene`): sahne aşama + rol (state.winner) ile seçilir. Savaş sahnesi geçişe kendi geçer (kazanan Geçiş, kaybeden Bekleme). Geçişte butonlar `raidDecision`, süre dolunca kararı sunucu verir. Baskın aşamasında saldıran `raidStart`'ı bekler, gelince `RaidScene` girdiyi değiştirmeden motora verir; aynı girdi tekrar gelirse (SDK yeniden bağlanması) yok sayılır. Bitince bir kez `raidSubmit { commands }` (`net/raidSubmit.ts`: 4 KB sınırı, `invalidRaidCommands`'ta süre varsa bir kez yeniden). `phaseEndsAt - 2 sn`'de `setTimeout` (`raid/deadline.ts`, sekme arkadayken de çalışır) baskın sürüyorsa `finishNow` + gönderim. `report` → Sonuç ekranında rapor satırları (`raid/report.ts`); yeniden bağlanma anahtarı artık `report`'ta silinir. Baskında sayfayı yenileyen saldıran "Rapor bekleniyor" görür; `raidStart` gelirse baskın baştan açılır.
 - **Baskın Sonucu** (`RaidResultScene`): neden, yıkılan yapılar, toplam hasar, ham ganimet; Tekrar Oyna, Menü.
 - **Okunurluk** (`battle/unitLook.ts`): ölçek 0.8, ayak gölgesi + own/enemy halkası, yüklemede üretilen 1 px kontur, id'ye göre parlaklık ve animasyon kayması, derinlik gölgesi.
 
 ## Sıradaki 3 iş
 
-1. **Baskın: sancak, geri çekilme, canlı ganimet** (antrenmanda): `raidOrder` (2 hak, geçersiz emir hak tüketmez), `raidRetreat`, `loot` olaylarından sayaç. `RaidSource`'a komut ekle.
-2. **Geçiş + baskın online**: `transition` mesajı → `TransitionScene` (kaybeden bekler, kazanan `raidDecision { raid }`), `raidStart` → `RaidScene` (`RaidInput` sunucudan), bitince `raidSubmit { commands: source.commands }`, `report` → rapor ekranı. `flow/onlinePhase.ts` `ONLINE_PHASE_SCENE`'de sahne verilecek.
+1. **Online baskını iki pencereyle dene** (PR feat/client-baskin-online): karar ver / vazgeç, sancak, geri çekil, sekmeyi baskında arka plana al (son anda gönderim), baskında yenile, iki raporu karşılaştır.
+2. **Rapor ekranını güzelleştir**: şimdilik düz satırlar; yıkılan yapı türleri savunanda yok (köy yalnız saldırana gelir).
 3. **Köy ekranı** (Badu; `village/VillageView` hazır) (TASKS Blok 3): bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme. HTTP uçları: `GET /me`, `GET/PUT /me/village`, `POST /me/village/upgrade`, `POST /champions/unlock`. Köy doğrulaması sim'de (`validateVillage`); kaydetmeden önce istemcide de çağır. Kadro ekranı yalnızca açık şampiyonları sunmalı.
 
 ## Bilinen sınırlar
 
-- Rapor ekranı yok: online'da Sonuç yalnızca savaş sonucunu gösterir, `report` dinlenmiyor.
+- Online baskın tarayıcıda uçtan uca denenmedi (yalnız birim testleri). Baskında yenileyen saldıran baskına kalan sürede baştan başlar; süre yetmezse son anda kalan adımlar boş komutla işletilir.
+- `RAID_SUBMIT_GRACE_MS` (5 sn) sunucudaki `RAID_SUBMIT_GRACE_SECONDS`'ın kopyası; sunucuda değişirse burası da değişmeli.
 - Baskın Sonucu ham ganimeti gösterir (ekonomi sunucuda); antrenmanda kasaya yazılmaz.
 - Havan atışı yalnızca isabette görünür (sim atış olayı vermiyor). Büyük yapılarda (belediye 4x4) derinlik taban merkezinden; köşede birim yanlış önde/arkada görünebilir.
 - Kopukken gelen kendi 'cast' olayı kaçarsa o meteor hakkı istemcide düşmez (sim fazla komutu yok sayar, zararsız).
