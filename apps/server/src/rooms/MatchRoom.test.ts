@@ -812,6 +812,22 @@ describe('MatchRoom', () => {
       expect(settled).toHaveLength(1);
     });
 
+    it('raidStart aldıktan sonra kopan saldıran dönünce aynısını yeniden alır', async () => {
+      const { attacker, defender } = await finishBattle();
+      await untilStart(attacker);
+      const endsAt = defender.state().phaseEndsAt;
+      const token = drop(attacker);
+      await untilDropped(defender, attacker);
+      const back = track(await new Client(endpoint).reconnect(token));
+      await untilStart(back);
+      expect(back.raidStarts).toEqual(attacker.raidStarts);
+      expect(back.state().phaseEndsAt).toBe(endsAt);
+      back.room.send(ClientMessage.RaidSubmit, { commands });
+      await untilReports(back, defender);
+      expect(settled).toHaveLength(1);
+      expect(back.raidStarts).toHaveLength(1);
+    });
+
     it('savunan kopsa da baskın sürer; raporu dönünce gelir', async () => {
       const { attacker, defender } = await finishBattle();
       await untilStart(attacker);
@@ -824,6 +840,7 @@ describe('MatchRoom', () => {
       const back = track(await new Client(endpoint).reconnect(token));
       await untilReports(back);
       expect(back.reports[0]).toMatchObject({ defenderLoss: fromDefender, earned: battleLoss });
+      expect(back.raidStarts).toEqual([]);
     });
 
     it.each(['baskın', 'maç'])('%s kaydı yazılamazsa rapor ganimet göstermez', async (which) => {
