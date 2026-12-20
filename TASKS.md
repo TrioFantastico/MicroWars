@@ -92,6 +92,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
 - [x] aoe yan hedef hasar oranı `splashDamageRatio` (shared + sim; merge edildi, PR #42)
 - [x] Denge aracı akıllı bırakma seçeneği `--akilli` (merge edildi, PR #46)
+- [ ] Birim aralığı `unitRadius` 0.3 → 0.42 (A, PR açık, ekip onayı bekliyor)
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [ ] Web yayını
