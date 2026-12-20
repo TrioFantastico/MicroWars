@@ -25,7 +25,7 @@ export const ARENA_BOX = { left: 128, top: 64, width: 1024, height: 512 } as con
 /**
  * Arena ölçüsünden izdüşüm: elmasın genişliği (W+H)*halfTileWidth, yüksekliği
  * (W+H)*halfTileHeight kutuyu tam doldurur; sol köşe (0,H) kutunun soluna, üst köşe (0,0)
- * kutunun üstüne düşer. 40x24 → originX 512, 24x40 → 768 (karo 32x16).
+ * kutunun üstüne düşer. Arena 24x40 → originX 768 (karo 32x16); yatay 40x24 olsaydı 512.
  * Takım 1 görünümü de aynı ölçüyü kullanır (çevirme ölçüyü değiştirmez).
  */
 export function isoForArena(arena: ArenaSize, box: typeof ARENA_BOX = ARENA_BOX): IsoConfig {

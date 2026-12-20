@@ -1,3 +1,4 @@
+import { balance } from '@microwars/shared';
 import { describe, expect, it } from 'vitest';
 import {
   addGroup,
@@ -12,9 +13,14 @@ import {
   withdrawGroup,
 } from './draft';
 
-const arena = { width: 40, height: 24, neutralDepth: 4 };
-const own0 = { x: 10, y: 20 };
-const enemy0 = { x: 10, y: 4 };
+// Noktalar balance'taki arenadan (şu an 24x40): takım 0 alt yarı, takım 1 üst yarı.
+const arena = Object.values(balance.arenas)[0]!;
+const { width: W, height: H } = arena;
+const own0 = { x: W / 4, y: H - 2 };
+const own0b = { x: (3 * W) / 4, y: H - 1 };
+const own0c = { x: W / 2, y: H - 3 };
+const enemy0 = { x: W / 4, y: 2 };
+const neutral = { x: W / 4, y: H / 2 };
 
 function fresh(team: 0 | 1 = 0) {
   return createDraft([10, 6, 2, 8, 10], team, arena);
@@ -25,7 +31,7 @@ describe('yerleşim taslağı', () => {
     const d = addGroup(fresh(), 1, own0, 4);
     expect(remaining(d, 1)).toBe(2);
     expect(remaining(d, 0)).toBe(10);
-    expect(toPlacements(d)).toEqual([{ slot: 1, x: 10, y: 20, count: 4 }]);
+    expect(toPlacements(d)).toEqual([{ slot: 1, ...own0, count: 4 }]);
   });
 
   it('toplam asker kapasiteyi aşamaz, 0 veya kesirli sayı reddedilir', () => {
@@ -38,7 +44,7 @@ describe('yerleşim taslağı', () => {
 
   it('yalnızca kendi yarı alana bırakılır; takım 1 üst yarıdır', () => {
     expect(addGroup(fresh(), 0, enemy0, 3).groups).toHaveLength(0);
-    expect(addGroup(fresh(), 0, { x: 10, y: 12 }, 3).groups).toHaveLength(0);
+    expect(addGroup(fresh(), 0, neutral, 3).groups).toHaveLength(0);
     expect(addGroup(fresh(1), 0, enemy0, 3).groups).toHaveLength(1);
     expect(addGroup(fresh(1), 0, own0, 3).groups).toHaveLength(0);
   });
@@ -46,13 +52,13 @@ describe('yerleşim taslağı', () => {
   it('taşıma geçerli noktaya yapılır, geçersizde grup yerinde kalır', () => {
     const d = addGroup(fresh(), 0, own0, 5);
     const id = d.groups[0]!.id;
-    expect(moveGroup(d, id, { x: 30, y: 22 }).groups[0]).toMatchObject({ x: 30, y: 22 });
+    expect(moveGroup(d, id, own0b).groups[0]).toMatchObject(own0b);
     expect(moveGroup(d, id, enemy0)).toBe(d);
   });
 
   it('geri çekilen grubun askerleri slota döner', () => {
     let d = addGroup(fresh(), 3, own0, 5);
-    d = addGroup(d, 3, { x: 20, y: 18 }, 3);
+    d = addGroup(d, 3, own0c, 3);
     d = withdrawGroup(d, d.groups[0]!.id);
     expect(remaining(d, 3)).toBe(5);
     expect(d.groups).toHaveLength(1);
@@ -62,7 +68,7 @@ describe('yerleşim taslağı', () => {
     const empty = fresh();
     expect(canUndo(empty)).toBe(false);
     const a = addGroup(empty, 0, own0, 5);
-    const b = moveGroup(a, a.groups[0]!.id, { x: 30, y: 22 });
+    const b = moveGroup(a, a.groups[0]!.id, own0b);
     const c = withdrawGroup(b, a.groups[0]!.id);
     expect(undo(c).groups).toEqual(b.groups);
     expect(undo(undo(c)).groups).toEqual(a.groups);

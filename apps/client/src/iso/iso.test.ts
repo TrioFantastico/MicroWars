@@ -20,6 +20,7 @@ function corners(size: { width: number; height: number }) {
   ];
 }
 
+// balance'taki arena 24x40; izdüşüm ölçüden bağımsız olduğu için yatay 40x24 de denenir.
 describe('izometrik izdüşüm', () => {
   it('origin arena ölçüsünden: 40x24 → 512, 24x40 → 768; karo 32x16', () => {
     expect(isoForArena(wide)).toEqual({
