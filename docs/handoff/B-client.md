@@ -75,6 +75,8 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 
 ## Bilinen sınırlar
 
+- **Kutay için (2026-12-20, Burak + Claude):** online'da saldıranın ekranı boş kalıyordu. Aşama `raid` ile `raidStart` aynı karede gelince Bekleme ve Baskın birlikte açılıyor, Bekleme'nin köyü (#70) ortak zemin dokusunu (`terrain:village-ground`) silip çizimi çökertiyordu.
+- Düzeltme `OnlineMatch.startScene`'de: aynı karede ikinci sahne istenirse ilki kapatılır (`OnlineMatch.test.ts`). `VillageView` aynı anda iki sahnede kullanılamaz; doku anahtarı ortaktır.
 - Mermiler, üst şerit, ikonlar ve adlar tarayıcıda denenmedi (birim testleri + build). Sancak görseli takım rengini taşımaz (eski üçgen bayrak taşıyordu).
 - Ses dosyaları, atmosfer ve döngüler tarayıcıda denenmedi (sahte WebAudio testi + build); dosya düzeyleri (`FILE_LEVEL`, `AMBIENCE`, `RUN_LOOP`) kulakla ayarlanmalı.
 - Karakter sesleri ve meteor/bina efektleri tarayıcıda denenmedi (birim testleri + sahte WebAudio + build). Tetik kareleri (`ANIM_CUES`: saldırı %50, adım %0 ve %50) atlasa bakılmadan seçildi; `?sestest=1` ve oyunda dinlenip ayarlanmalı.
