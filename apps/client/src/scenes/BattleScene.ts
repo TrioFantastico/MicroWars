@@ -179,6 +179,7 @@ export class BattleScene extends PhaseScene {
       shaker,
       radii: (r) => groupScreenRadii(r, this.arenaView.iso),
       panOf: (p) => this.panOf(p),
+      flashUnit: (id) => this.views.get(id)?.flashHit(this.time.now),
     });
     this.setupMeteor();
     sound.play('battleStart');

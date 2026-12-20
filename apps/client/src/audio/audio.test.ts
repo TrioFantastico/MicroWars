@@ -122,9 +122,9 @@ describe('attackCues', () => {
       (id) => behaviors[id],
     );
     expect(cues).toEqual([
-      { kind: 'arrow', sourceId: 1, targetId: 10 },
-      { kind: 'spell', sourceId: 2, targetId: 11 },
-      { kind: 'spell', sourceId: 2, targetId: 11 },
+      { kind: 'arrow', sourceId: 1, targetId: 10, targetIds: [10] },
+      { kind: 'spell', sourceId: 2, targetId: 11, targetIds: [11, 12] },
+      { kind: 'spell', sourceId: 2, targetId: 11, targetIds: [11] },
     ]);
   });
 

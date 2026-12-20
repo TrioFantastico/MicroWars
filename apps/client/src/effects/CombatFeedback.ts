@@ -29,6 +29,8 @@ export interface CombatFeedbackOptions {
   structureBase?: (id: string) => Vec2 | undefined;
   /** Yapının taban alanı (bina yıkılma şiddeti için). */
   structureArea?: (id: string) => number;
+  /** Büyü topu varınca hasar alan birimi parlatır (savaş); baskında hedef yapıdır, yok. */
+  flashUnit?: (id: number) => void;
 }
 
 /**
@@ -143,8 +145,11 @@ export class CombatFeedback {
         if (!this.o.effects.projectile('arrow', from, to)) this.o.effects.arrow(from, to);
       } else {
         const { rx, ry } = this.o.radii(this.championOf(cue.sourceId)?.splashRadius ?? 0);
-        const ring = () => this.o.effects.ring(to, rx, ry);
-        if (!this.o.effects.projectile('orb', from, to, ring)) ring();
+        const impact = () => {
+          this.o.effects.ring(to, rx, ry);
+          for (const id of cue.targetIds) if (typeof id === 'number') this.o.flashUnit?.(id);
+        };
+        if (!this.o.effects.projectile('orb', from, to, impact)) impact();
       }
     }
   }
