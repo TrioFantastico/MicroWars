@@ -10,9 +10,12 @@ Oda kodu ile 1v1 oda yönetimi, aşama döngüsü (bekleme → tanıtım → yer
 prisma/schema.prisma   veritabanı şeması (generated client: src/generated, git'e girmez)
 prisma/migrations/     migration'lar (git'e girer, elle düzenlenmez)
 prisma.config.ts       Prisma 7 ayarı (DATABASE_URL kök .env'den)
+Dockerfile, railway.json  yayın imajı ve Railway ayarı (docs/deploy.md)
 src/
   index.ts             Colyseus Server + WebSocketTransport, oda tanımı
-  config.ts            .env yükleme, PORT
+  config.ts            .env yükleme, ortam değişkenleri
+  env.ts, checkEnv.ts  yayında zorunlu değişkenlerin denetimi (checkEnv: hata varsa süreci durdurur)
+  cors.ts              yayında HTTP ve WebSocket'i CLIENT_ORIGIN ile sınırlar
   economy.ts           battleRewards(): meydan ödülü; raidTransfers(): baskın ekonomisi (saf hesap)
   village.ts           köy kaydı: kayıttan okuma denetimi, savunma taşıma ve yükseltme (saf; kurallar sim validateVillage'da)
   engine.ts            createEngine(), createRaid(): motor seçiminin tek yeri
