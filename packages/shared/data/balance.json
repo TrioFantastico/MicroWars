@@ -106,6 +106,10 @@
   "defenses": {
     "okcu_kulesi": {
       "hp": 800,
+      "size": {
+        "w": 2,
+        "h": 2
+      },
       "attack": {
         "damage": 40,
         "interval": 1,
@@ -117,6 +121,10 @@
     },
     "havan": {
       "hp": 900,
+      "size": {
+        "w": 2,
+        "h": 2
+      },
       "attack": {
         "damage": 90,
         "interval": 4,
@@ -128,22 +136,38 @@
     },
     "barikat": {
       "hp": 1500,
+      "size": {
+        "w": 2,
+        "h": 2
+      },
       "blocksMovement": true
     }
   },
   "buildings": {
     "belediye": {
       "hp": 2000,
+      "size": {
+        "w": 4,
+        "h": 4
+      },
       "role": "townHall"
     },
     "altin_madeni": {
       "hp": 1200,
+      "size": {
+        "w": 3,
+        "h": 3
+      },
       "role": "resource",
       "resource": "gold",
       "lootAtFullDestruction": 2000
     },
     "oduncu": {
       "hp": 1200,
+      "size": {
+        "w": 3,
+        "h": 3
+      },
       "role": "resource",
       "resource": "wood",
       "lootAtFullDestruction": 1500
@@ -196,7 +220,7 @@
       {
         "id": "okcu_kulesi_1",
         "type": "okcu_kulesi",
-        "x": 16,
+        "x": 17,
         "y": 7
       },
       {
@@ -211,7 +235,12 @@
         "x": 8,
         "y": 10
       }
-    ]
+    ],
+    "maxDefenses": {
+      "okcu_kulesi": 1,
+      "havan": 1,
+      "barikat": 1
+    }
   },
   "upgrades": {
     "maxLevel": 3,
