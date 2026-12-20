@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { FrameStructure, VillageLayout, Vec2 } from '@microwars/shared';
+import type { FrameStructure, VillageLayout, VillageStructure, Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import type { IsoConfig, ScreenBox } from '../iso/projection';
 import { villageTerrainPlan } from '../terrain/plan';
@@ -34,34 +34,19 @@ export class VillageView {
   private readonly laneHighlight: Phaser.GameObjects.Graphics;
   private readonly grid: Phaser.GameObjects.Graphics;
   private readonly structures = new Map<string, StructureView>();
+  /** Doğal zemin görüntüsü; dokular yoksa null (karo zemin). */
+  private terrain: Phaser.GameObjects.Image | null;
 
   constructor(
-    scene: Phaser.Scene,
+    private readonly scene: Phaser.Scene,
     readonly village: VillageLayout,
     readonly lane: EntryLane,
     /** Köyün oturduğu ekran kutusu; verilmezse ARENA_BOX (Baskın). */
     box?: ScreenBox,
   ) {
     this.iso = villageIso(village, box);
-    const terrain = drawTerrain(
-      scene,
-      TERRAIN_KEY,
-      villageTerrainPlan(
-        {
-          width: village.width,
-          height: village.height,
-          lane,
-          footprints: village.structures.map((s) => ({
-            x: s.x,
-            y: s.y,
-            ...structureSizeOf(s.type),
-          })),
-        },
-        TERRAIN_SEED_KEY,
-      ),
-      (p) => this.toScreen(p),
-      this.iso,
-    );
+    const terrain = this.drawTerrain(village.structures);
+    this.terrain = terrain;
     const tiles = terrain ?? scene.add.graphics();
     this.laneHighlight = scene.add.graphics().setVisible(false);
     this.grid = scene.add.graphics().setVisible(false).setAlpha(GRID_ALPHA);
@@ -93,6 +78,19 @@ export class VillageView {
     this.structures.get(id)?.moveTo(this.toScreen(center));
   }
 
+  /**
+   * Köy ekranı: zemini yapıların güncel tabanlarına göre yeniden çizer (süsler yapı altına
+   * gelmez, taşınan yapının eski yerinde boşluk kalmaz). Süslerin yeri tohumdan; yalnız taban
+   * altındakiler değişir. Karo zeminde (doku yok) bir şey yapmaz.
+   */
+  redrawTerrain(structures: readonly VillageStructure[]): void {
+    if (!this.terrain) return;
+    // Eski görüntü, dokusu silinmeden önce kaldırılır (drawTerrain aynı anahtarı yeniden kurar).
+    this.terrain.destroy();
+    this.terrain = this.drawTerrain(structures);
+    if (this.terrain) this.ground.addAt(this.terrain, 0);
+  }
+
   /** Karo ızgarası (Köy ekranında yerleştirirken); varsayılan kapalı. */
   showGrid(on: boolean): void {
     this.grid.setVisible(on);
@@ -111,6 +109,24 @@ export class VillageView {
   /** Kamera yok sayma listesi gibi işler için tüm nesneler. */
   get objects(): Phaser.GameObjects.GameObject[] {
     return [this.ground, ...[...this.structures.values()].map((v) => v.container)];
+  }
+
+  private drawTerrain(structures: readonly VillageStructure[]): Phaser.GameObjects.Image | null {
+    return drawTerrain(
+      this.scene,
+      TERRAIN_KEY,
+      villageTerrainPlan(
+        {
+          width: this.village.width,
+          height: this.village.height,
+          lane: this.lane,
+          footprints: structures.map((s) => ({ x: s.x, y: s.y, ...structureSizeOf(s.type) })),
+        },
+        TERRAIN_SEED_KEY,
+      ),
+      (p) => this.toScreen(p),
+      this.iso,
+    );
   }
 
   private drawGrid(): void {

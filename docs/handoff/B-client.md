@@ -2,11 +2,11 @@
 
 > Her görev sonunda güncellenir. Devralan kişi önce bunu, sonra `apps/client/CLAUDE.md` ve PROJECT.md'yi okur.
 
-**Son güncelleme:** 2026-12-20, baskını tekrar izleme (feat/client-replay); ses ve vuruş efektleri, sonuç animasyonu (feat/client-ses-efekt); köy ekranı savunma taşıma (feat/client-koy-tasima, Badu + Claude); sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online); doğal zemin, ızgara, yerleşim kamerası, gerçek diziliş (feat/client-zemin), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, baskını tekrar izleme (feat/client-replay); ses ve vuruş efektleri, sonuç animasyonu (feat/client-ses-efekt); köy ekranı savunma yükseltme (feat/client-koy-yukseltme, Badu + Claude); savunma taşıma (feat/client-koy-tasima); sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online); doğal zemin, ızgara, yerleşim kamerası, gerçek diziliş (feat/client-zemin), KutaySerhat + Claude
 
 ## 5 dakikada durum
 
-Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı: savunmalar sürüklenip kaydediliyor (`PUT /me/village`); yükseltme ve şampiyon kilidi sırada.
+Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı: savunmalar sürüklenip kaydediliyor (`PUT /me/village`) ve odunla yükseltiliyor (`POST /me/village/upgrade`); şampiyon kilidi sırada.
 
 ## Bitenler
 
@@ -43,8 +43,11 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - Alt çubuk: Geri Al, Sıfırla, Kaydet. Kaydet yalnız değişiklik varsa ve taslak geçerliyse açık, istek sürerken kapalı. `api.ts`: `requestJson` (GET/PUT/POST, hata gövdesi `{ code, message }`), `putVillage`, `saveVillage` (401'de misafir girişini yenileyip bir kez tekrar). 200 → taslak yeni kayıt; 400 → sunucu mesajı, taslak kalır.
 - Değişiklik varken Menü'ye ilk basış "Kaydetmeden çık?", ikinci basış çıkar. Sol üst Menü köy yüklenince görünür (hata ekranında yalnız ortadaki).
 - Yerleşim: köy kendi kutusunda (üst çubuk, alt çubuk ve panel arasındaki 2:1 alan); `VillageView` isteğe bağlı `box` alır (verilmezse ARENA_BOX, Baskın aynı), kamera dönüşümsüz. `StructureView.moveTo` / `setTint`, `VillageView.moveStructure` köy ekranı için eklendi.
-- Sınırlar: zemin süsleri ilk yerleşime göre çizilir (taşınan yapının altında süs kalabilir). Tarayıcıda sunucuyla henüz denenmedi.
-- Sırada: savunma yükseltme (`POST /me/village/upgrade`), şampiyon kilidi açma.
+- **3. PR, savunma yükseltme** (Badu, feat/client-koy-yukseltme): savunma seçiliyken sağ panelde ad, "Sv N/azami" (`upgrades.maxLevel`), bir sonraki seviyenin hasar/can farkı (shared `applyLevel`) ve bedeli (`upgradeCost`); hesap `villageScreen/upgrade.ts` (saf, testli). Yükselt butonu azami seviyede, kaynak yetmezken veya kaydedilmemiş taşıma varken kapalı, altında Türkçe neden. Basınca kayıt ve yükseltme ortak `busy` bayrağıyla yanıt gelene kadar her şey kapalı (çift istek iki seviye atlar). 200 → bakiye ve köy yanıttan, taslak yeni kayıt, "Yükseltildi"; hata kodları Türkçe (`upgradeErrorText`, bilinmeyen kodda sunucu mesajı). `api.ts`: `postUpgrade`, `upgradeDefense`; 401'de bir kez yenileme `withGuestRetry` (kayıtla ortak).
+- Her savunmanın üstünde seviye rozeti (`StructureView.setBadge`, yalnız Köy ekranı çağırır).
+- Zemin süsleri yapıların güncel konumuna göre: sürükleme bitince, geri al / sıfırla / kayıt sonrası konumlar değiştiyse `VillageView.redrawTerrain` zemini yeniden çizer (süs yerleri tohumdan, yalnız taban altındakiler değişir). Baskın çağırmaz, davranışı aynı.
+- Sınırlar: tarayıcıda sunucuyla henüz denenmedi. Sürüklerken yapının altında süs görünebilir (bırakınca düzelir).
+- Sırada: şampiyon kilidi açma.
 
 ## Sıradaki 3 iş
 
