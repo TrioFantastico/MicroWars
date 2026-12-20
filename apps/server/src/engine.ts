@@ -1,5 +1,7 @@
-import type { BattleEngineFactory } from '@microwars/shared';
-import { createBattleEngine } from '@microwars/sim';
+import type { BattleEngineFactory, RaidEngineFactory } from '@microwars/shared';
+import { createBattleEngine, createRaidEngine } from '@microwars/sim';
 
-/** Meydan savaşı motoru yalnızca burada seçilir; sunucunun geri kalanı BattleEngine arayüzünü bilir. */
+/** Motorlar yalnızca burada seçilir; sunucunun geri kalanı shared'daki motor arayüzlerini bilir. */
 export const createEngine: BattleEngineFactory = (balance) => createBattleEngine(balance);
+
+export const createRaid: RaidEngineFactory = (balance) => createRaidEngine(balance);

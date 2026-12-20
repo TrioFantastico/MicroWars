@@ -63,6 +63,7 @@
 - Sancak: sahadaki bir slota hedef/konum emri, toplam 2 hak; geçersiz emir hak tüketmez.
 - Kazanan baskından vazgeçebilir veya istediği an geri çekilebilir, o ana kadarki ganimet korunur.
 - Belediye düşünce fetih bonusu verilir, baskın sürebilir.
+- Dev, baskında yalnız saldıran savunmaları (attack alanı olan) önceler; barikatı atlar.
 
 ### Ekonomi (örnek değerler)
 
@@ -70,7 +71,7 @@
 - Baskın ganimeti tesise verilen hasarla orantılı: altın madeni tam yıkımda 2000 altın, oduncu tam yıkımda 1500 odun; kısmi hasarda (verilen hasar / azami can) oranında.
 - Belediye ganimet vermez, yalnızca fetih bonusu verir.
 - Ganimetin %20'si savunmacıdan gerçek transfer, gerisini sistem üretir.
-- Savunmacı maç başına kasasının en fazla %5'ini kaybeder.
+- Savunmacı maç başına kasasının en fazla %5'ini kaybeder. Sınır devreye girince saldıranın ganimeti azalmaz, farkı sistem öder. Sınır altın ve oduna ayrı uygulanır, meydan ödülü eklendikten sonraki kasaya göre hesaplanır; kesirler aşağı yuvarlanır.
 - Fetih bonusu 500 altın + 250 odun (sistem).
 - Kazanç ve gerçek kayıp raporda ayrı gösterilir.
 
@@ -107,7 +108,7 @@ Davranış tipleri: `melee`, `ranged`, `tank`, `raider`, `aoe` (ileride `healer`
 
 ### Yapılar
 
-- **Savunmalar:** okcu_kulesi (can 800, hasar 40, aralık 1.0, menzil 7, tek hedef), havan (can 900, hasar 90, aralık 4.0, menzil 4-10, alan 2.0, 1 sn gecikme), barikat (can 1500, engel).
+- **Savunmalar:** okcu_kulesi (can 800, hasar 40, aralık 1.0, menzil 7, tek hedef), havan (can 900, hasar 90, aralık 4.0, menzil 4-10, alan 2.0, 1 sn gecikme), barikat (can 1500; yüksek canlı oyalayıcı yapı, hareketi engellemez).
 - **Binalar:** belediye (can 2000), altin_madeni (can 1200), oduncu (can 1200).
 
 ## Mimari

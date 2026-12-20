@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), PR 8 (geçiş)
+**Son güncelleme:** 2026-12-20, Burak (C), gerçek motorla ganimetli baskın testi
 
 ## Bitenler
 
@@ -15,21 +15,24 @@
 - Yeniden bağlanma (`MatchRoom.ts`: `onDrop`, `onReconnect`, `finishIfAbandoned`): koltuk 30 sn tutulur, savaş durmaz; bağlı oyuncu kalmazsa savaş hemen sonuçlanıp kaydedilir, oda kapanır.
 - Şampiyon kilidi: `POST /champions/unlock { championId }` (Bearer token) → güncel profil. Hatalar: 409 `alreadyUnlocked`, 400 `insufficientGold` / `unknownChampion`, 401. Profil yanıtlarında (`/auth/guest`, `/me`, unlock) `unlockedChampions: string[]` var.
 - `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı).
-- Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın alanları şimdilik boş (`raid: null`, `conquestBonus: null`, `defenderLoss` 0).
+- Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın yapılmadıysa `raid: null`, `conquestBonus: null`, `defenderLoss` 0.
 - Geçiş (`MatchRoom.ts`: `transitionResult`, `handleRaidDecision`): savaş bitince sim'in `transition`'ı kazanana uygulanır, `transition` mesajı iki oyuncuya da `battleResult`'ın hemen ardından gider. `raidDecision { raid }` yalnızca geçişte ve kazanandan kabul edilir: `true` baskını hemen başlatır, `false` doğrudan `result`, karar gelmezse süre dolunca baskın. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidDecision`.
+- Baskın (`MatchRoom.ts`: `startRaid`, `handleRaidSubmit`, `settleRaid`; `src/rooms/raid.ts`): aşama başlayınca rakibin köyü `players.getVillage` ile okunur, `raidStart` (`RaidInput`) yalnızca saldırana gider. Saldıran bitince `raidSubmit { commands }` yollar; sunucu aynı girdiyle `createRaidEngine`'i yeniden çalıştırır, sonuç yalnızca bu hesaptır. Komutlar `raidDrop`, `raidOrder`, `raidRetreat`; her biri kendi tick'inde uygulanır, geri çekilme baskını o tick'te bitirir. İlk geçerli gönderim aşamayı bitirir. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidCommands` (baskın sürer, yeniden yollanabilir).
+- Baskın ekonomisi: `raidTransfers` (`src/economy.ts`, saf hesap) ve `createRaidStore(db, balance).settleRaid({ matchId, result })` (`src/db/raids.ts`): bakiyeler, `Match.raidSettledAt` ve `Match.raidResult` tek transaction'da. Rapor: saldıranın `earned`'ü meydan ödülü + `loot` + `conquestBonus`; `raid`, `defenderLoss`, `conquestBonus` iki raporda da aynı.
+- Ganimet gerçek motordan gelir (PR #36): `RaidResult.loot` tam sayıdır, %20 payı bundan hesaplanır, %5 kasa sınırı bu payı keser (`raidTransfers`). Uçtan uca test: `MatchRoom.test.ts` "goblin kadrosu…" (varsayılan köy, gerçek motor ve hesap; kasalar bellekte, Postgres yok).
+- Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
-- Baskın aşaması yalnızca süreyle ilerler. `MatchRoom.startRaid()` boş bekliyor: `RaidEngine` gelince `RaidInput` (`transitionResult` + savunmacının köyü) orada kurulup `raidStart` yollanacak.
+- (yok)
 
 ## Sıradaki 3 iş
 
 Onaylı PR sırası (2026-12-20). **[SIM]** işaretlilerde Batu'nun fonksiyonu main'de yoksa başlamadan kullanıcıya sorulur.
 
-1. **[SIM: `validateVillage`, Batu yazıyor]** Köy kaydı: savunma yerleşimi `PUT /me/village`.
-2. **[SIM: `RaidEngine`]** Baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından baskın ekonomisi (ganimet, %20 transfer, %5 sınırı, fetih), sonra baskının `Match`'e kaydı ve kopma durumları.
+1. İstemcinin baskın sahnesi (B) ile uçtan uca deneme: `raidStart` → yerel sim → `raidSubmit`.
 
-Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
+Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'i, atlas, takım maskesi) main'de (PR #23). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
 ## Bilinen buglar
 
@@ -42,19 +45,29 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kar
 - `pnpm --filter @microwars/server test` / `typecheck` / `build`
 - Prisma: `db:migrate`, `db:seed`, `db:generate` (ilk kurulum: kökte `.env.example` → `.env`, sonra `db:migrate`, `db:seed`)
 - `.env`'de `SESSION_SECRET` zorunlu, yoksa sunucu açılmaz.
-- Depo testleri gerçek Postgres ister: `TEST_DATABASE_URL=... pnpm --filter @microwars/server test`; verilmezse atlanır (CI'da da).
+- Depo testleri gerçek Postgres ister: `TEST_DATABASE_URL=... pnpm --filter @microwars/server test`; verilmezse atlanır (CI'da da). Ayrı bir veritabanı kullan (ör. `microwars_test`), önce `DATABASE_URL=<test adresi> prisma migrate deploy`.
 
 ## Verilmiş kararlar ve nedenleri
 
 - Ödül (Burak'ın kararı, 2026-12-20): kopan oyuncu, dönemese de ödül alır; savaş bitmeden `room.leave()` ile çıkan kazansa bile almaz (yalnızca `CloseCode.CONSENTED` çıkış sayılır).
-- Baskın kararları (Burak, 2026-12-20): `raidDecision` 10 sn içinde gelmezse baskın başlar, yalnızca açıkça vazgeçilirse atlanır. Henüz kodda yok: `raidSubmit` için 5 sn ağ payı, gelmezse ganimet 0, meydan ödülü korunur.
+- Baskın kararları (Burak, 2026-12-20): `raidDecision` 10 sn içinde gelmezse baskın başlar, yalnızca açıkça vazgeçilirse atlanır; `raid: true` süreyi beklemeden hemen başlatır. `raidSubmit`, süre dolduktan sonra 5 sn daha beklenir (`phaseEndsAt` payı içermez); gelmezse ödeme yapılmaz, `raid: null`, meydan ödülü korunur.
+- Baskında kopma (Burak, 2026-12-20): saldıran dönmezse süre + pay dolunca ödemesiz biter; baskın başlarken kopuksa `raidStart`'ı dönünce alır. Savunan koparsa baskın sürer, raporu dönünce gelir.
+- `RaidInput.seed` maçın tohumudur; köy baskın başında bir kez okunur, sonradan taşınan savunma baskını etkilemez.
+- Baskın veya maç kaydı yazılamazsa rapor `raid`'i gösterir ama `earned` ve `defenderLoss` ödenmeyeni içermez. Rakibin köyü okunamazsa beklemeden sonuca geçilir.
+- İstemciye not: WebSocket mesaj sınırı 4 KB (Colyseus varsayılanı), aşan bağlantı kapanır. `raidSubmit`'te yalnızca motorun kabul ettiği komutlar yollanmalı, her dokunuş değil.
+- Sunucu baskının gerçekten oynandığı süreyi denetlemez: komutların tick'i ve gönderim zamanı istemciye güvenir, sonuç yine motorun hesabıdır.
+- Baskın ekonomisi: %5 sınırı altın ve oduna ayrı ayrı, baskın anındaki kasadan uygulanır. Sınır saldıranın ganimetini azaltmaz, farkı sistem öder. Bakiyeler Int olduğu için ganimet ve kayıp aşağı yuvarlanır.
+- Bir maçın baskını bir kez ödenir: `Match.raidSettledAt` ödemeyle aynı transaction'da, boş olması koşuluyla doldurulur. İkinci çağrı hata fırlatır; ödeme yarıda kalırsa alan boş kalır, yeniden denenebilir.
+- `settleRaid` oyuncu satırlarını id sırasıyla `FOR NO KEY UPDATE` ile kilitler: sınır hep güncel kasadan hesaplanır, `saveMatch` ile kilitlenmez (`FOR UPDATE` yabancı anahtar kilidiyle çakışırdı).
 - `report` kaydı bekler ve gerçekten verilen ödülü gösterir: kayıt başarısızsa `earned` 0. Kopukken yollanan rapor dönünce bir kez gelir. Terk edilen savaşta (oda hemen kapanır) ödül yazılır, rapor yollanmaz.
 - Colyseus 0.18 + `@colyseus/schema` 5 (`schema()` + `t` builder; dekoratör yok). Neden: TS ayarında dekoratör gerekmiyor.
 - Prisma 7: `prisma.config.ts` + `prisma-client` generator, çıktı `src/generated/prisma` (git dışı). Bağlantı `@prisma/adapter-pg` ile, `src/db/client.ts`.
 - Prisma 7'de `migrate dev` client üretmez. Client `postinstall`'da, ayrıca `db:migrate` sonunda üretilir; typecheck/test/build üretmez, paralel çalışabilir.
 - Village iki JSON alanı tutar: `buildings` (sabit) ve `defenses` (taşınabilir, seviyeli). Alan ölçüsü balance'tan okunur.
+- `PUT /me/village` yalnızca taşır: sahip olunan her savunma, kayıttaki türüyle listede olmalı. Eksik savunma kabul edilseydi seviyesi kalıcı silinirdi; tür değişseydi seviye başka türe geçerdi. Seviye hep kayıttan yazılır; yollanan yalnızca denetlenir (kayıttakinden yüksekse 400).
+- Köy sıfırlama (Burak, 2026-12-20): kayıt geçersizse yalnızca konumlar varsayılana döner, savunma seviyeleri yapı id'sine göre korunur (`resetVillage`). Varsayılan köyde id'si olmayan savunma düşer; `defaultDefenses` id'leri bu yüzden değiştirilmemeli.
 - Match.seed Postgres Int olduğu için 31 bit üretilmeli.
-- Yeni oyuncu: `economy.startingGold` altın, 0 odun, yalnızca `unlockCost` 0 olan şampiyonlar seviye 1 (`newPlayerData`; seed de bunu kullanır). Seed tekrar çalıştırılabilir, var olan oyuncuya dokunmaz: kilitten önce oluşan yerel oyuncularda 5 şampiyon açık ve 0 altın kalır.
+- Yeni oyuncu: `economy.startingGold` altın, 0 odun, yalnızca `unlockCost` 0 olan şampiyonlar seviye 1 (`newPlayerData`; seed de bunu kullanır). Seed tekrar çalıştırılabilir; var olan oyuncunun yalnızca geçersiz kalmış köyünü sıfırlar: kilitten önce oluşan yerel oyuncularda 5 şampiyon açık ve 0 altın kalır.
 - Kilit açma tek transaction: önce `OwnedChampion` eklenir, sonra altın bakiye koşuluyla düşülür; eşzamanlı istekler iki kez ödemez, bakiye eksiye inmez.
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
@@ -63,7 +76,6 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kar
 - Aşama adları shared'daki gibi: ilk aşama `waiting`. Koordinatlar her zaman dünya koordinatı; takım 1 için çevirme istemcide.
 - `place` her seferinde tüm yerleşimi değiştirir; `ready` sonrası yerleşim kilitlenir. İki taraf hazırsa savaş erken başlar.
 - `opponentPlacements` yerleşmeyen askerleri de varsayılan sırada içerir.
-- `raidSubmit` mesajına şimdilik `unsupportedMessage` hatası döner.
 - Savaşı zamanlayıcı değil motor bitirir; `phaseEndsAt` yalnızca en uzun süreyi gösterir.
 - Komut tick'i = uygulanacağı `frame.tick` (son işlenen tick + 1; ilk step tick 1). Sunucu yalnızca biçimi denetler; hak sayısını ve arena sınırını motor uygular, fazla veya arena dışı komut hata dönmeden yok sayılır. İstemci onayı `meteor` `cast` olayıdır.
 - Yayın sırası: durum yaması → `battleEvents` (varsa) → savaş bittiyse `battleResult` → `transition`. Bunlar `broadcast` ile gider: Colyseus, `client.send(..., { afterNextPatch })` mesajlarını aynı yamadaki `broadcast`'lerden önce iletir, karıştırılırsa sıra bozulur. Ölen birimler `units`'te `dead` olarak kalır.

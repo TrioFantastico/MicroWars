@@ -72,7 +72,6 @@ export const DefenseStatsSchema = z.strictObject({
   hp: positive,
   size: StructureSizeSchema,
   attack: DefenseAttackSchema.optional(),
-  blocksMovement: z.boolean().default(false),
 });
 export type DefenseStats = z.infer<typeof DefenseStatsSchema>;
 

@@ -5,24 +5,28 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import {
   balance,
   ClientMessage,
+  createDefaultVillage,
   ROOM_NAME,
   ServerMessage,
   type Balance,
   type BattleEvent,
   type BattleResult,
+  type Command,
   type MatchInput,
   type MatchReport,
   type Placement,
+  type RaidInput,
   type ServerMessagePayloads,
   type TransitionResult,
 } from '@microwars/shared';
-import { runBattle, transition } from '@microwars/sim';
+import { runBattle, runRaid, transition } from '@microwars/sim';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { signToken } from '../auth/token.js';
 import { config } from '../config.js';
 import type { MatchRecord } from '../db/matches.js';
 import type { PlayerProfile } from '../db/players.js';
-import { NO_RESOURCES } from '../economy.js';
+import type { RaidSettlement } from '../db/raids.js';
+import { NO_RESOURCES, raidTransfers, sumResources, type RaidTransfers } from '../economy.js';
 import { createMatchRoom } from './MatchRoom.js';
 import type { MatchState } from './MatchState.js';
 
@@ -78,6 +82,59 @@ const decisionBalance: Balance = {
   timings: { ...testBalance.timings, transitionSeconds: 5 },
 };
 
+/** Birlikler köye hızla ulaşıp belediyeyi yıkar; savaş temas olmadan süreyle biter. */
+const RAID_ROOM = 'raid-test';
+const raidBalance: Balance = {
+  ...testBalance,
+  timings: { ...testBalance.timings, battleMaxSeconds: 0.1, raidMaxSeconds: 5 },
+  champions: Object.fromEntries(
+    Object.entries(balance.champions).map(([id, c]) => [
+      id,
+      { ...c, hp: c.hp * 50, damage: c.damage * 50, speed: c.speed * 20 },
+    ]),
+  ),
+};
+/**
+ * Oyunun kendi değerleri; yalnızca bekleme aşamaları ve savaş kısa. Savaş temas olmadan bittiği
+ * için kadro baskına eksiksiz gelir. Ödeme sahte değil: gerçek `raidTransfers`, bellekteki kasalar.
+ */
+const LOOT_ROOM = 'loot-test';
+const lootBalance: Balance = {
+  ...testBalance,
+  timings: {
+    ...testBalance.timings,
+    battleMaxSeconds: 0.1,
+    raidMaxSeconds: balance.timings.raidMaxSeconds,
+  },
+};
+/** Savunmacı kasası: altında %5 sınırı, odunda %20 payı belirleyici olsun. */
+const lootWallets = {
+  attacker: { gold: 0, wood: 0 },
+  defender: { gold: 1000, wood: 100_000 },
+};
+/** Baskın süresi hemen dolar, ağ payı uzundur. */
+const GRACE_ROOM = 'grace-test';
+const RAID_GRACE_SECONDS = 0.2;
+
+/** Her oyuncunun köyü ayırt edilebilsin diye savunma seviyeleri farklı. */
+const villageOf = (playerId: string) => {
+  const village = createDefaultVillage(balance);
+  return {
+    ...village,
+    structures: village.structures.map((s) =>
+      s.level ? { ...s, level: playerId === 'p0' ? 2 : 3 } : s,
+    ),
+  };
+};
+/** Sahte ödeme: raporda hangi kalemin nereye yazıldığı görülsün diye hepsi farklı. */
+const transfers: RaidTransfers = {
+  loot: { gold: 100, wood: 50 },
+  fromDefender: { gold: 20, wood: 10 },
+  fromSystem: { gold: 80, wood: 40 },
+  conquestBonus: { gold: 7, wood: 3 },
+  after: { attacker: NO_RESOURCES, defender: NO_RESOURCES },
+};
+
 const profiles = new Map<string, PlayerProfile>(
   ['p0', 'p1', 'p2'].map((id) => [
     id,
@@ -106,7 +163,10 @@ describe('MatchRoom', () => {
   let endpoint: string;
   const open: Room[] = [];
   const saved: MatchRecord[] = [];
+  const settled: RaidSettlement[] = [];
   let failSave = false;
+  let failVillage = false;
+  let failSettle = false;
 
   beforeAll(async () => {
     config.sessionSecret = 'test-secret';
@@ -116,21 +176,52 @@ describe('MatchRoom', () => {
       greet: false,
       gracefullyShutdown: false,
     });
-    const players = { getProfile: async (id: string) => profiles.get(id) ?? null };
+    const players = {
+      getProfile: async (id: string) => profiles.get(id) ?? null,
+      getVillage: async (id: string) => (failVillage ? null : villageOf(id)),
+    };
+    const raids = {
+      settleRaid: async (settlement: RaidSettlement) => {
+        if (failSettle) throw new Error('veritabanı yok');
+        settled.push(settlement);
+        return transfers;
+      },
+    };
     const matches = {
       saveMatch: async (record: MatchRecord) => {
         if (failSave) throw new Error('veritabanı yok');
         saved.push(record);
+        return `match-${saved.length}`;
       },
     };
-    server.define(ROOM_NAME, createMatchRoom({ players, matches, balance: testBalance }));
-    server.define(BATTLE_ROOM, createMatchRoom({ players, matches, balance: battleBalance }));
-    server.define(DECISION_ROOM, createMatchRoom({ players, matches, balance: decisionBalance }));
+    const deps = { players, matches, raids, raidGraceSeconds: RAID_GRACE_SECONDS };
+    server.define(ROOM_NAME, createMatchRoom({ ...deps, balance: testBalance }));
+    server.define(BATTLE_ROOM, createMatchRoom({ ...deps, balance: battleBalance }));
+    server.define(DECISION_ROOM, createMatchRoom({ ...deps, balance: decisionBalance }));
+    server.define(RAID_ROOM, createMatchRoom({ ...deps, balance: raidBalance }));
+    server.define(
+      LOOT_ROOM,
+      createMatchRoom({
+        ...deps,
+        balance: lootBalance,
+        players: { ...players, getVillage: async () => createDefaultVillage(balance) },
+        raids: {
+          settleRaid: async (settlement: RaidSettlement) => {
+            settled.push(settlement);
+            const { attacker, defender } = lootWallets;
+            return raidTransfers(settlement.result, attacker, defender, lootBalance);
+          },
+        },
+      }),
+    );
+    server.define(
+      GRACE_ROOM,
+      createMatchRoom({ ...deps, balance: testBalance, raidGraceSeconds: 4 }),
+    );
     server.define(
       IMPATIENT_ROOM,
       createMatchRoom({
-        players,
-        matches,
+        ...deps,
         balance: battleBalance,
         reconnectSeconds: RECONNECT_SECONDS,
       }),
@@ -145,7 +236,8 @@ describe('MatchRoom', () => {
     // Terk edilen savaşlar kapanırken kaydedilir; sonraki teste sızmasın.
     await until(() => expect(matchMaker.stats.local.roomCount).toBe(0));
     saved.length = 0;
-    failSave = false;
+    settled.length = 0;
+    failSave = failVillage = failSettle = false;
     config.isProduction = false;
     config.enforceChampionLocks = false;
     vi.restoreAllMocks();
@@ -174,6 +266,8 @@ describe('MatchRoom', () => {
     room.onMessage(ServerMessage.Transition, (m: TransitionResult) =>
       transitions.push({ transition: m, resultsBefore: results.length }),
     );
+    const raidStarts: RaidInput[] = [];
+    room.onMessage(ServerMessage.RaidStart, (input: RaidInput) => raidStarts.push(input));
     room.onMessage(ServerMessage.Report, (report: MatchReport) => reports.push(report));
     const state = () => room.state as unknown as MatchState;
     room.onMessage(ServerMessage.BattleEvents, (m: ServerMessagePayloads['battleEvents']) =>
@@ -182,7 +276,7 @@ describe('MatchRoom', () => {
     room.onMessage(ServerMessage.BattleResult, (result: BattleResult) =>
       results.push({ result, batchesBefore: batches.length }),
     );
-    return { room, errors, reveals, batches, results, transitions, reports, state };
+    return { room, errors, reveals, batches, results, transitions, raidStarts, reports, state };
   };
   const create = async (overrides?: object, roomName: string = ROOM_NAME) =>
     track(await new Client(endpoint).create(roomName, options('p0', overrides)));
@@ -197,9 +291,9 @@ describe('MatchRoom', () => {
     const { battleWin, battleLoss } = balance.economy;
     return winner === 0 ? [battleWin, battleLoss] : [battleLoss, battleWin];
   };
-  const startMatch = async (roomName?: string) => {
-    const a = await create({}, roomName);
-    const b = await join(a.room.roomId);
+  const startMatch = async (roomName?: string, overrides: object = {}) => {
+    const a = await create(overrides, roomName);
+    const b = await join(a.room.roomId, 'p1', overrides);
     await Promise.all([untilPhase(a, 'placement'), untilPhase(b, 'placement')]);
     return { a, b };
   };
@@ -503,6 +597,259 @@ describe('MatchRoom', () => {
       await untilPhase(loser, 'result');
       // Kopmadan önce aldığı mesajlar tekrarlanmaz.
       expect(back.transitions).toEqual([]);
+    });
+  });
+
+  describe('baskın', () => {
+    /** Savaşı bitmiş maç; geçiş kısa, baskın kendiliğinden başlar. */
+    const finishBattle = async (roomName = RAID_ROOM, overrides?: object) => {
+      const { a, b } = await startMatch(roomName, overrides);
+      a.room.send(ClientMessage.Ready, {});
+      b.room.send(ClientMessage.Ready, {});
+      await Promise.all([a, b].map((p) => until(() => expect(p.transitions).toHaveLength(1))));
+      const [attacker, defender] = a.results[0]!.result.winner === 0 ? [a, b] : [b, a];
+      const defenderId = defender === a ? 'p0' : 'p1';
+      return { attacker, defender, defenderId };
+    };
+    const untilStart = (p: Tracked) => until(() => expect(p.raidStarts).toHaveLength(1));
+    const untilReports = (...ps: Tracked[]) =>
+      until(() => expect(ps.map((p) => p.reports.length)).toEqual(ps.map(() => 1)));
+    const drop = (p: Tracked) => {
+      const token = p.room.reconnectionToken;
+      void p.room.leave(false);
+      return token;
+    };
+    const untilDropped = (viewer: Tracked, p: Tracked) =>
+      until(() => expect(viewer.state().players.get(p.room.sessionId)?.connected).toBe(false));
+    /** Her slotu giriş şeridinden sırayla bırakır. */
+    const commands: Command[] = squad.map((_, slot) => ({
+      type: 'raidDrop',
+      tick: slot + 1,
+      slot,
+      x: 1,
+      y: balance.village.height / 2,
+    }));
+    const { battleWin, battleLoss } = balance.economy;
+    const { loot, conquestBonus, fromDefender } = transfers;
+
+    it('raidStart yalnızca saldırana, rakibin kayıtlı köyüyle gider', async () => {
+      const { attacker, defender, defenderId } = await finishBattle();
+      await untilStart(attacker);
+      expect(attacker.raidStarts[0]).toEqual({
+        seed: saved[0]!.seed,
+        attacker: attacker.transitions[0]!.transition,
+        village: villageOf(defenderId),
+      });
+      await untilPhase(defender, 'raid');
+      attacker.room.send(ClientMessage.RaidSubmit, { commands: [] });
+      await untilReports(attacker, defender);
+      expect(defender.raidStarts).toEqual([]);
+    });
+
+    it('sonuç sunucunun simülasyonudur, bir kez ödenir ve raporlara yazılır', async () => {
+      const { attacker, defender } = await finishBattle();
+      await untilStart(attacker);
+      const endsAt = attacker.state().phaseEndsAt;
+      const claimed = { loot: { gold: 999_999, wood: 999_999 }, townHallDestroyed: true };
+      attacker.room.send(ClientMessage.RaidSubmit, { commands, result: claimed, ...claimed });
+      attacker.room.send(ClientMessage.RaidSubmit, { commands: [] });
+      await untilReports(attacker, defender);
+      expect(Date.now()).toBeLessThan(endsAt);
+      await until(() => expect(attacker.errors).toEqual(['wrongPhase']));
+
+      const { result } = runRaid(raidBalance, attacker.raidStarts[0]!, commands);
+      expect(result.townHallDestroyed).toBe(true);
+      expect(settled).toEqual([{ matchId: 'match-1', result }]);
+      const shared = { raid: result, defenderLoss: fromDefender, conquestBonus };
+      expect(attacker.reports[0]).toMatchObject({
+        ...shared,
+        earned: sumResources(battleWin, loot, conquestBonus),
+      });
+      expect(defender.reports[0]).toMatchObject({ ...shared, earned: battleLoss });
+    });
+
+    it('goblin kadrosu varsayılan köyden ganimet alır; pay ve %5 sınırı bu ganimetten hesaplanır', async () => {
+      const goblins = ['goblin', 'goblin', 'barbar', 'barbar', 'okcu'];
+      const { attacker, defender } = await finishBattle(LOOT_ROOM, { squad: goblins });
+      await untilStart(attacker);
+      const input = attacker.raidStarts[0]!;
+      expect(input.attacker.slots.map((slot) => slot.championId)).toEqual(goblins);
+      expect(input.village).toEqual(createDefaultVillage(balance));
+      attacker.room.send(ClientMessage.RaidSubmit, { commands });
+      await untilReports(attacker, defender);
+
+      const { result } = settled[0]!;
+      expect(result).toEqual(runRaid(lootBalance, input, commands).result);
+      const { gold, wood } = result.loot;
+      for (const amount of [gold, wood]) {
+        expect(amount).toBeGreaterThan(0);
+        expect(Number.isInteger(amount)).toBe(true);
+      }
+
+      const { raidRealTransferRatio, defenderMaxLossRatio } = balance.economy;
+      const share = Math.floor(gold * raidRealTransferRatio);
+      const cap = Math.floor(lootWallets.defender.gold * defenderMaxLossRatio);
+      expect(cap).toBeLessThan(share);
+      const defenderLoss = { gold: cap, wood: Math.floor(wood * raidRealTransferRatio) };
+      const bonus = result.townHallDestroyed ? balance.economy.conquestBonus : null;
+      const shared = { raid: result, defenderLoss, conquestBonus: bonus };
+      // Sınır saldıranın ganimetini azaltmaz.
+      expect(attacker.reports[0]).toMatchObject({
+        ...shared,
+        earned: sumResources(battleWin, result.loot, bonus),
+      });
+      expect(defender.reports[0]).toMatchObject({ ...shared, earned: battleLoss });
+    });
+
+    it('raidOrder kendi tick’inde motora verilir: emirdeki yapı önce yıkılır', async () => {
+      const { attacker } = await finishBattle();
+      await untilStart(attacker);
+      const input = attacker.raidStarts[0]!;
+      const drop = commands[0]!;
+      const ordered: Command[] = [
+        drop,
+        {
+          type: 'raidOrder',
+          tick: 2,
+          slot: 0,
+          target: { kind: 'structure', structureId: 'oduncu' },
+        },
+      ];
+      attacker.room.send(ClientMessage.RaidSubmit, { commands: ordered });
+      await untilReports(attacker);
+      const { result } = settled[0]!;
+      expect(result).toEqual(runRaid(raidBalance, input, ordered).result);
+      expect(result.destroyedStructureIds[0]).toBe('oduncu');
+      // Emir olmasa önce başka yapı yıkılırdı.
+      const free = runRaid(raidBalance, input, [drop]).result;
+      expect(free.destroyedStructureIds[0]).not.toBe('oduncu');
+      expect(attacker.reports[0]!.raid).toEqual(result);
+    });
+
+    it('raidRetreat baskını o tick’te bitirir; o ana kadarki sonuç ödenir', async () => {
+      const { attacker } = await finishBattle();
+      await untilStart(attacker);
+      const retreatTick = 12;
+      const sent: Command[] = [
+        commands[0]!,
+        { type: 'raidRetreat', tick: retreatTick },
+        // Geri çekildikten sonraki bırakma etkisizdir.
+        { ...commands[1]!, tick: retreatTick + 1 },
+      ];
+      attacker.room.send(ClientMessage.RaidSubmit, { commands: sent });
+      await untilReports(attacker);
+      expect(settled).toHaveLength(1);
+      const { result } = settled[0]!;
+      expect(result).toEqual(runRaid(raidBalance, attacker.raidStarts[0]!, sent).result);
+      expect(result).toMatchObject({ reason: 'retreat', endTick: retreatTick });
+      expect(Object.values(result.structureDamage).some((damage) => damage > 0)).toBe(true);
+      expect(attacker.reports[0]!.raid).toEqual(result);
+    });
+
+    it('savunanın, biçimsiz veya baskın dışı gönderim reddedilir; baskın sürer', async () => {
+      const { attacker, defender } = await finishBattle();
+      attacker.room.send(ClientMessage.RaidSubmit, { commands });
+      await until(() => expect(attacker.errors).toEqual(['wrongPhase']));
+      await untilStart(attacker);
+      defender.room.send(ClientMessage.RaidSubmit, { commands });
+      attacker.room.send(ClientMessage.RaidSubmit);
+      attacker.room.send(ClientMessage.RaidSubmit, { commands: [{ type: 'raidDrop' }] });
+      await until(() => {
+        expect(defender.errors).toEqual(['notWinner']);
+        expect(attacker.errors.slice(1)).toEqual(['invalidRaidCommands', 'invalidRaidCommands']);
+      });
+      expect(attacker.state().phase).toBe('raid');
+      expect(settled).toEqual([]);
+      attacker.room.send(ClientMessage.RaidSubmit, { commands });
+      await untilReports(attacker);
+      expect(settled).toHaveLength(1);
+    });
+
+    it('süre dolduktan sonra ağ payı içinde gelen komutlar kabul edilir', async () => {
+      const { attacker } = await finishBattle(GRACE_ROOM);
+      await untilStart(attacker);
+      await until(() => expect(Date.now()).toBeGreaterThan(attacker.state().phaseEndsAt + 50));
+      expect(attacker.state().phase).toBe('raid');
+      attacker.room.send(ClientMessage.RaidSubmit, { commands });
+      await untilReports(attacker);
+      expect(settled).toHaveLength(1);
+      expect(attacker.reports[0]!.raid).not.toBeNull();
+    });
+
+    it('komut hiç gelmezse pay dolunca ödemesiz biter, meydan ödülü kalır', async () => {
+      const { attacker, defender } = await finishBattle(ROOM_NAME);
+      await untilStart(attacker);
+      const endsAt = attacker.state().phaseEndsAt;
+      await untilReports(attacker, defender);
+      expect(Date.now()).toBeGreaterThanOrEqual(endsAt + RAID_GRACE_SECONDS * 1000 - 20);
+      expect(settled).toEqual([]);
+      const empty = { raid: null, defenderLoss: NO_RESOURCES, conquestBonus: null };
+      expect(attacker.reports[0]).toMatchObject({ ...empty, earned: battleWin });
+      expect(defender.reports[0]).toMatchObject({ ...empty, earned: battleLoss });
+    });
+
+    it('kopan saldıran dönmezse süre dolunca ödemesiz biter', async () => {
+      const { attacker, defender } = await finishBattle(ROOM_NAME);
+      const token = drop(attacker);
+      await untilReports(defender);
+      expect(defender.reports[0]).toMatchObject({ raid: null, defenderLoss: NO_RESOURCES });
+      expect(settled).toEqual([]);
+      // Baskın bittikten sonra dönen, artık işe yaramayan raidStart'ı almaz.
+      const back = track(await new Client(endpoint).reconnect(token));
+      await untilReports(back);
+      expect(back.reports[0]!.earned).toEqual(battleWin);
+      expect(back.raidStarts).toEqual([]);
+    });
+
+    it('baskın başlarken kopuk saldıran dönünce raidStart alır ve baskını yapabilir', async () => {
+      const { attacker, defender } = await finishBattle();
+      const token = drop(attacker);
+      await untilPhase(defender, 'raid');
+      const back = track(await new Client(endpoint).reconnect(token));
+      await untilStart(back);
+      back.room.send(ClientMessage.RaidSubmit, { commands });
+      await untilReports(back, defender);
+      expect(settled).toHaveLength(1);
+    });
+
+    it('savunan kopsa da baskın sürer; raporu dönünce gelir', async () => {
+      const { attacker, defender } = await finishBattle();
+      await untilStart(attacker);
+      const token = drop(defender);
+      await untilDropped(attacker, defender);
+      expect(attacker.state().phase).toBe('raid');
+      attacker.room.send(ClientMessage.RaidSubmit, { commands });
+      await untilReports(attacker);
+      expect(settled).toHaveLength(1);
+      const back = track(await new Client(endpoint).reconnect(token));
+      await untilReports(back);
+      expect(back.reports[0]).toMatchObject({ defenderLoss: fromDefender, earned: battleLoss });
+    });
+
+    it.each(['baskın', 'maç'])('%s kaydı yazılamazsa rapor ganimet göstermez', async (which) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      if (which === 'baskın') failSettle = true;
+      else failSave = true;
+      const { attacker } = await finishBattle();
+      await untilStart(attacker);
+      attacker.room.send(ClientMessage.RaidSubmit, { commands });
+      await untilReports(attacker);
+      expect(settled).toEqual([]);
+      expect(attacker.reports[0]).toMatchObject({
+        earned: which === 'baskın' ? battleWin : NO_RESOURCES,
+        defenderLoss: NO_RESOURCES,
+        conquestBonus: null,
+      });
+    });
+
+    it('rakibin köyü okunamazsa beklemeden sonuca geçilir', async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      failVillage = true;
+      const { attacker } = await finishBattle();
+      await untilReports(attacker);
+      expect(attacker.raidStarts).toEqual([]);
+      expect(attacker.reports[0]).toMatchObject({ raid: null, earned: battleWin });
+      expect(log).toHaveBeenCalledOnce();
     });
   });
 

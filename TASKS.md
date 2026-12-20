@@ -48,7 +48,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Bağlantı kopması: 30 sn yeniden bağlanma, iki oyuncu da koparsa savaşı bitirip kaydetme
 - [x] Şampiyon kilidi: başlangıç altını, `POST /champions/unlock`, `ENFORCE_CHAMPION_LOCKS`
 - [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
-- [ ] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar)
+- [x] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar, PR #23)
 
 ## Blok 2 (saat 10-20)
 
@@ -57,10 +57,10 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 ### A — sim
 
 - [x] Geçiş (iyileşme + geri dönme): `transition` (`TransitionFn`)
-- [ ] Köy doğrulama `validateVillage` + balance yapı boyutları (`size`) ve `village.maxDefenses` (PR açık, shared değişikliği: ekip onayı bekleniyor)
-- [ ] Baskın simülasyonu: slot bırakma, yapılar, savunma saldırıları, havan gecikmesi
-- [ ] Sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme
-- [ ] Ganimet ve fetih (belediye) olayları; dev ve goblin baskın davranışları
+- [x] Köy doğrulama `validateVillage` + balance yapı boyutları (`size`) ve `village.maxDefenses` (merge edildi, PR #29)
+- [x] Baskın simülasyonu: slot bırakma, yapılar, savunma saldırıları, havan gecikmesi (merge edildi, PR #33)
+- [x] Sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme (merge edildi, PR #34)
+- [x] Ganimet ve fetih (belediye) olayları; dev ve goblin baskın davranışları (PR açık)
 
 ### B — client
 
@@ -74,10 +74,12 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 - [x] Gerçek motoru bağlama (BattleEngine)
 - [x] Ekonomi: zafer/yenilgi ödülü, `report` mesajı
-- [x] Geçiş: `transition` mesajı, `raidDecision` (baskın aşaması şimdilik süreyle)
-- [ ] Baskın ekonomisi: ganimet, %20 transfer, %5 sınırı, fetih bonusu
-- [ ] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
-- [ ] Köy kaydı (savunmacı yerleşimi) — Batu'nun `validateVillage`'ını bekliyor
+- [x] Geçiş: `transition` mesajı, `raidDecision`
+- [x] Baskın ekonomisi: ganimet, %20 transfer, %5 sınırı, fetih bonusu (hesap + DB)
+- [x] Baskın ekonomisini odaya bağlama (`startRaid`, rapor)
+- [x] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
+- [x] Gerçek motorla ganimetli uçtan uca baskın testi
+- [x] Köy kaydı (savunmacı yerleşimi): `PUT /me/village`, geçersiz kayıtlı köyü sıfırlama
 
 ## Blok 3 (saat 20-30)
 

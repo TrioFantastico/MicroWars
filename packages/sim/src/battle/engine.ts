@@ -16,6 +16,7 @@ import {
   type Tick,
 } from '@microwars/shared';
 import { createRng } from '../rng.js';
+import { separate } from '../spatial.js';
 import { createUnits, type BattleUnit } from './units.js';
 
 const TICK_SECONDS = TICK_MS / 1000;
@@ -231,34 +232,6 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     });
   }
 
-  /** Görüntüde üst üste binen canlı birimleri fark vektörü boyunca eşit iter. */
-  function separate(s: BattleState, snap: readonly Snapshot[]) {
-    const minDist = 2 * radius;
-    for (let i = 0; i < s.units.length; i++) {
-      const pa = snap[i]!;
-      if (!pa.alive) continue;
-      for (let j = i + 1; j < s.units.length; j++) {
-        const pb = snap[j]!;
-        if (!pb.alive) continue;
-        const dx = pb.x - pa.x;
-        const dy = pb.y - pa.y;
-        const distSq = dx * dx + dy * dy;
-        if (distSq >= minDist * minDist) continue;
-        const dist = Math.sqrt(distSq);
-        // Sıfır mesafede sabit yön: küçük id -x, büyük id +x.
-        const nx = dist === 0 ? 1 : dx / dist;
-        const ny = dist === 0 ? 0 : dy / dist;
-        const push = (minDist - dist) / 2;
-        const a = s.units[i]!;
-        const b = s.units[j]!;
-        a.x -= nx * push;
-        a.y -= ny * push;
-        b.x += nx * push;
-        b.y += ny * push;
-      }
-    }
-  }
-
   function clampToArena(s: BattleState) {
     for (const u of s.units) {
       if (u.state === 'dead') continue;
@@ -403,7 +376,7 @@ export function createBattleEngine(balance: Balance): BattleEngine {
       const hits: Hit[] = [];
       collectImpacts(s, snap, hits, events);
       decideUnits(s, snap, hits);
-      separate(s, snap);
+      separate(s.units, snap, radius);
       clampToArena(s);
 
       applyHits(s, hits, events);

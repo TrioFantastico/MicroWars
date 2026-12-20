@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'node:net';
-import { balance, createDefaultVillage } from '@microwars/shared';
+import { balance, createDefaultVillage, type VillageLayout } from '@microwars/shared';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signToken } from './auth/token.js';
@@ -7,6 +7,7 @@ import { config } from './config.js';
 import { newPlayerData } from './db/newPlayer.js';
 import type { PlayerProfile, PlayerStore, UnlockResult } from './db/players.js';
 import { registerHttpRoutes } from './http.js';
+import { moveDefenses } from './village.js';
 
 /** Bellek içi depo; gerçek Postgres deposu db/players.test.ts'te sınanır. */
 function createMemoryStore(
@@ -31,6 +32,8 @@ function createMemoryStore(
     },
     getProfile: async (id) => byId(id),
     getVillage: async (id) => (byId(id) ? createDefaultVillage(balance) : null),
+    saveDefenses: async (id, defenses) =>
+      byId(id) ? moveDefenses(createDefaultVillage(balance), defenses, balance) : null,
     unlockChampion,
   };
 }
@@ -126,6 +129,54 @@ describe('HTTP', () => {
     const village = await get('/me/village', `Bearer ${token}`);
     expect(village.status).toBe(200);
     expect(await village.json()).toEqual(createDefaultVillage(balance));
+  });
+
+  describe('PUT /me/village', () => {
+    const put = (body: string, authorization?: string) =>
+      fetch(`${baseUrl}/me/village`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          ...(authorization ? { authorization } : {}),
+        },
+        body,
+      });
+    const { defaultDefenses } = balance.village;
+
+    it('geçerli yerleşimde güncel köyü döner', async () => {
+      const { token } = await login({ deviceId: 'd1' });
+      const defenses = defaultDefenses.map((d) => (d.type === 'barikat' ? { ...d, y: 12 } : d));
+      const res = await put(JSON.stringify({ defenses }), `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      const village = (await res.json()) as VillageLayout;
+      expect(village.structures.find((s) => s.type === 'barikat')).toMatchObject({ y: 12 });
+    });
+
+    it('geçersiz yerleşimde 400 ve nedeni döner', async () => {
+      const { token } = await login({ deviceId: 'd1' });
+      const defenses = defaultDefenses.map((d) => (d.type === 'barikat' ? { ...d, x: 1 } : d));
+      const res = await put(JSON.stringify({ defenses }), `Bearer ${token}`);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: {
+          code: 'invalidVillage',
+          message: expect.stringContaining('giriş şeridine') as string,
+        },
+      });
+    });
+
+    it.each(['{}', '{"defenses":null}', '[]', '{'])('400: gövde %s', async (body) => {
+      const { token } = await login({ deviceId: 'd1' });
+      const res = await put(body, `Bearer ${token}`);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toHaveProperty('error.code');
+    });
+
+    it('token yoksa veya oyuncu silinmişse 401', async () => {
+      const body = JSON.stringify({ defenses: defaultDefenses });
+      expect((await put(body)).status).toBe(401);
+      expect((await put(body, `Bearer ${signToken('silinmis')}`)).status).toBe(401);
+    });
   });
 
   describe('/champions/unlock', () => {

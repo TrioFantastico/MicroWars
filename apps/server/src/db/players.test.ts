@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { balance, createDefaultVillage } from '@microwars/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from './client.js';
 import { createPlayerStore, type PlayerStore } from './players.js';
 
@@ -42,9 +42,65 @@ describe.skipIf(!url)('PlayerStore (Postgres)', () => {
   it('olmayan oyuncu için null döner', async () => {
     expect(await store.getProfile(randomUUID())).toBeNull();
     expect(await store.getVillage(randomUUID())).toBeNull();
+    expect(await store.saveDefenses(randomUUID(), [])).toBeNull();
     expect(await store.unlockChampion(randomUUID(), 'dev')).toEqual({
       ok: false,
       error: 'playerNotFound',
+    });
+  });
+
+  describe('köy', () => {
+    const { defaultDefenses } = balance.village;
+    const at = (x: number, y: number, level?: number) =>
+      defaultDefenses.map((d) => ({ ...d, level, ...(d.type === 'okcu_kulesi' ? { x, y } : {}) }));
+    const stored = (playerId: string) =>
+      db.village.findUniqueOrThrow({ where: { playerId }, omit: { updatedAt: true } });
+    let id: string;
+
+    beforeEach(async () => {
+      ({ id } = await store.findOrCreateGuest({
+        deviceId: `${deviceId}-${randomUUID()}`,
+        name: 'Köy',
+      }));
+    });
+
+    it('taşınan savunmalar kayıttaki seviyeleriyle saklanır', async () => {
+      await db.village.update({ where: { playerId: id }, data: { defenses: at(17, 7, 2) } });
+      const saved = await store.saveDefenses(id, at(25, 5));
+      expect(saved).toMatchObject({ ok: true });
+      expect((await stored(id)).defenses).toEqual(at(25, 5, 2));
+      expect(await store.getVillage(id)).toEqual(saved?.ok && saved.value);
+    });
+
+    it('geçersiz yerleşim kaydı değiştirmez', async () => {
+      const before = await stored(id);
+      expect(await store.saveDefenses(id, at(22, 10))).toMatchObject({ ok: false });
+      expect(await stored(id)).toEqual(before);
+    });
+
+    it('geçersiz kalan kayıt okunurken konumlar sıfırlanır, seviyeler korunarak kaydedilir', async () => {
+      const fresh = await stored(id);
+      // Eski varsayılan kule konumu: altın madeniyle çakışıyor.
+      await db.village.update({ where: { playerId: id }, data: { defenses: at(16, 7, 2) } });
+      const village = await store.getVillage(id);
+      expect(village?.structures).toEqual([...balance.village.buildings, ...at(17, 7, 2)]);
+      expect(await stored(id)).toEqual({ ...fresh, defenses: at(17, 7, 2) });
+    });
+
+    it('geçersiz kayıt üzerine yerleşim kaydedilebilir', async () => {
+      await db.village.update({ where: { playerId: id }, data: { defenses: at(16, 7, 1) } });
+      expect(await store.saveDefenses(id, at(25, 5))).toMatchObject({ ok: true });
+      expect((await stored(id)).defenses).toEqual(at(25, 5, 1));
+    });
+
+    it('geçersiz kayıtta eşzamanlı okuma, yeni yerleşimi ezmez', async () => {
+      await db.village.update({ where: { playerId: id }, data: { defenses: at(16, 7, 1) } });
+      await Promise.all([
+        ...Array.from({ length: 4 }, () => store.getVillage(id)),
+        store.saveDefenses(id, at(25, 5)),
+        ...Array.from({ length: 4 }, () => store.getVillage(id)),
+      ]);
+      expect((await stored(id)).defenses).toEqual(at(25, 5, 1));
     });
   });
 

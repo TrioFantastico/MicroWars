@@ -12,11 +12,12 @@ src/
   rng.ts               mulberry32 tohumlu RNG (tek rastgelelik kaynağı)
   hash.ts              determinizm testleri için stableHash
   determinism.test.ts  RNG + aynı girdi = aynı hash testi
+  spatial.ts           ortak grup ızgarası ve ayrışma
   battle/              meydan motoru (birimler, tick, zafer, runBattle)
+  raid/                baskın motoru (bırakma, yapılar, savunmalar, sancak, geri çekilme, ganimet, trait'ler, runRaid)
   transition.ts        geçiş (TransitionFn)
+  validate.ts          kadro, yerleşim ve köy doğrulama
 ```
-
-Planlanan: `raid/` (bırakma, sancak, yapılar, ganimet), `behaviors/` (melee, ranged, tank, raider, aoe).
 
 ## Komutlar
 

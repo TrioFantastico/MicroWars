@@ -13,6 +13,8 @@ import {
   type MatchReport,
   type Placement,
   type PlayerSetup,
+  type RaidInput,
+  type RaidResult,
   type Resources,
   type ServerMessagePayloads,
   type SimFrame,
@@ -25,22 +27,29 @@ import { verifyToken } from '../auth/token.js';
 import { config } from '../config.js';
 import { MAX_SEED, type MatchStore } from '../db/matches.js';
 import type { PlayerStore } from '../db/players.js';
-import { battleRewards, NO_RESOURCES } from '../economy.js';
-import { createEngine } from '../engine.js';
+import type { RaidStore } from '../db/raids.js';
+import { battleRewards, NO_RESOURCES, sumResources, type RaidTransfers } from '../economy.js';
+import { createEngine, createRaid } from '../engine.js';
 import { BattleRunner } from './BattleRunner.js';
 import { createInitialState, PlayerState, UnitState, type MatchState } from './MatchState.js';
 import { nextPhase, phaseDurationMs } from './phases.js';
+import { readRaidCommands, simulateRaid } from './raid.js';
 
 const MAX_PLAYERS = 2;
 /** Kopan oyuncunun koltuğu bu kadar saniye tutulur. */
 const RECONNECT_SECONDS = 30;
+/** Baskın süresi dolunca raidSubmit'in ulaşması için beklenen ağ payı (saniye). */
+const RAID_SUBMIT_GRACE_SECONDS = 5;
 
 export interface MatchRoomDeps {
-  players: Pick<PlayerStore, 'getProfile'>;
+  players: Pick<PlayerStore, 'getProfile' | 'getVillage'>;
   matches: MatchStore;
+  raids: RaidStore;
   balance: Balance;
   /** Testler için; varsayılan RECONNECT_SECONDS. */
   reconnectSeconds?: number;
+  /** Testler için; varsayılan RAID_SUBMIT_GRACE_SECONDS. */
+  raidGraceSeconds?: number;
 }
 
 /** onAuth sonucu: doğrulanmış oyuncu ve seviyeleri kayıttan doldurulmuş kadro. */
@@ -50,9 +59,16 @@ interface PlayerAuth {
 }
 
 /** Maçta bir kez yollanan mesajlar; kopuk oyuncu için dönene kadar saklanır. */
+type OneTimeType = 'battleResult' | 'transition' | 'raidStart' | 'report';
 type OneTimeMessage = {
-  [T in 'battleResult' | 'transition' | 'report']: { type: T; payload: ServerMessagePayloads[T] };
-}['battleResult' | 'transition' | 'report'];
+  [T in OneTimeType]: { type: T; payload: ServerMessagePayloads[T] };
+}[OneTimeType];
+
+/** Maç kaydının sonucu: id (yazılamadıysa null) ve takım sırasına göre gerçekten verilen ödüller. */
+interface SavedMatch {
+  id: string | null;
+  rewards: readonly [Resources, Resources];
+}
 
 /** Oyuncunun istemcilere açılmayan verisi. */
 interface Combatant extends PlayerAuth {
@@ -80,8 +96,10 @@ async function generateRoomCode(): Promise<string> {
 export function createMatchRoom({
   players,
   matches,
+  raids,
   balance,
   reconnectSeconds = RECONNECT_SECONDS,
+  raidGraceSeconds = RAID_SUBMIT_GRACE_SECONDS,
 }: MatchRoomDeps): typeof Room<{ state: MatchState }> {
   // MVP'de tek arena var.
   const arenaId = Object.keys(balance.arenas)[0]!;
@@ -97,11 +115,18 @@ export function createMatchRoom({
     battle: { runner: BattleRunner; seed: number } | undefined;
     /** Son olaylardan sonra yollanacak savaş sonucu. */
     pendingResult: BattleResult | undefined;
-    /** Maç kaydı; takım sırasına göre gerçekten dağıtılan ödüllerle çözülür. */
-    saving: Promise<readonly [Resources, Resources]> | undefined;
+    /** Maç kaydı; yazılamazsa da çözülür (hata fırlatmaz). */
+    saving: Promise<SavedMatch> | undefined;
     battleResult: BattleResult | undefined;
+    battleSeed = 0;
     /** Kazananın geçişten çıkan birlikleri: baskının kadrosu. */
     transitionResult: TransitionResult | undefined;
+    /** Saldırana yollanan baskın girdisi; raidSubmit aynı girdiyle yeniden simüle edilir. */
+    raidInput: RaidInput | undefined;
+    /** Sunucunun hesapladığı sonuç; komut gelmediyse boş kalır. */
+    raidResult: RaidResult | undefined;
+    /** Baskın ödemesi; yapılamazsa null ile çözülür (hata fırlatmaz). */
+    settling: Promise<RaidTransfers | null> | undefined;
 
     /** Oda açılmadan ve koltuk ayrılmadan önce çalışır; hem create hem joinById için. */
     static override async onAuth(_token: string, options: unknown): Promise<PlayerAuth> {
@@ -150,6 +175,9 @@ export function createMatchRoom({
       );
       this.onMessage(ClientMessage.RaidDecision, (client, message: unknown) =>
         this.handleRaidDecision(client, message),
+      );
+      this.onMessage(ClientMessage.RaidSubmit, (client, message: unknown) =>
+        this.handleRaidSubmit(client, message),
       );
       this.onMessage('*', (client, type) =>
         this.sendError(client, 'unsupportedMessage', `Desteklenmeyen mesaj: ${String(type)}`),
@@ -221,6 +249,7 @@ export function createMatchRoom({
 
     override async onDispose(): Promise<void> {
       await this.saving;
+      await this.settling;
     }
 
     /** Her yayından önce: olaylar ve sonuç, ait oldukları durum yamasının hemen ardından gider. */
@@ -269,9 +298,11 @@ export function createMatchRoom({
         // Savaşı zamanlayıcı değil motor bitirir.
         this.startBattle();
       } else if (duration !== null) {
-        this.phaseTimer = this.clock.setTimeout(() => this.advancePhase(), duration);
+        // Baskın komutları süre dolunca yollanır; pay dolunca hâlâ yoksa baskın ödemesiz kapanır.
+        const grace = phase === 'raid' ? raidGraceSeconds * 1000 : 0;
+        this.phaseTimer = this.clock.setTimeout(() => this.advancePhase(), duration + grace);
       }
-      if (phase === 'raid') this.startRaid();
+      if (phase === 'raid') void this.startRaid();
       if (phase === 'result') void this.sendReports();
     }
 
@@ -293,11 +324,71 @@ export function createMatchRoom({
       this.finishIfAbandoned();
     }
 
+    /** Savunmacının köyünü okuyup baskını yalnızca saldırana yollar; savunan aşamayı izler. */
+    async startRaid(): Promise<void> {
+      const attacker = this.transitionResult;
+      if (!attacker) return;
+      const defender = this.byTeam()[attacker.team === 0 ? 1 : 0];
+      try {
+        const village = await players.getVillage(defender.playerId);
+        if (!village) throw new Error(`köy bulunamadı: ${defender.playerId}`);
+        if (this.state.phase !== 'raid') return;
+        this.raidInput = { seed: this.battleSeed, attacker, village };
+      } catch (error) {
+        console.error(`Baskın başlatılamadı (oda ${this.roomId}):`, error);
+        if (this.state.phase === 'raid') this.advancePhase();
+        return;
+      }
+      for (const [sessionId, combatant] of this.combatants) {
+        if (combatant.team !== attacker.team) continue;
+        this.sendOnce(sessionId, combatant, {
+          type: ServerMessage.RaidStart,
+          payload: this.raidInput,
+        });
+      }
+    }
+
     /**
-     * RaidEngine gelince burada RaidInput (transitionResult + savunmacının köyü) kurulup
-     * raidStart yollanacak. Şimdilik baskın aşaması yalnızca süreyle ilerler.
+     * Saldıranın komutlarını aynı girdiyle yeniden simüle eder. Sonuç yalnızca bu hesaptır;
+     * istemcinin kendi sonucu protokolde yoktur.
      */
-    startRaid(): void {}
+    handleRaidSubmit(client: Client, message: unknown): void {
+      // İlk geçerli gönderim aşamayı bitirir; ikincisi burada reddedilir.
+      if (this.state.phase !== 'raid' || !this.raidInput) {
+        this.sendError(client, 'wrongPhase', 'Baskın komutları yalnızca baskında yollanabilir');
+        return;
+      }
+      if (this.combatants.get(client.sessionId)?.team !== this.raidInput.attacker.team) {
+        this.sendError(client, 'notWinner', 'Baskın komutlarını yalnızca saldıran yollar');
+        return;
+      }
+      const commands = readRaidCommands(
+        (message as { commands?: unknown } | null | undefined)?.commands,
+      );
+      if (!commands) {
+        this.sendError(client, 'invalidRaidCommands', 'Geçersiz baskın komutları');
+        return;
+      }
+      try {
+        this.raidResult = simulateRaid(createRaid(balance), this.raidInput, commands);
+        this.settling = this.settleRaid(this.raidResult);
+      } catch (error) {
+        console.error(`Baskın simülasyon hatası (oda ${this.roomId}):`, error);
+      }
+      this.advancePhase();
+    }
+
+    /** %5 sınırı meydan ödülü eklenmiş kasadan hesaplanır: önce maç kaydı beklenir. */
+    async settleRaid(result: RaidResult): Promise<RaidTransfers | null> {
+      const matchId = (await this.saving)?.id;
+      if (!matchId) return null;
+      try {
+        return await raids.settleRaid({ matchId, result });
+      } catch (error) {
+        console.error(`Baskın kaydedilemedi (oda ${this.roomId}):`, error);
+        return null;
+      }
+    }
 
     byTeam(): [Combatant, Combatant] {
       const [first, second] = [...this.combatants.values()];
@@ -367,6 +458,7 @@ export function createMatchRoom({
     }
 
     finishBattle(result: BattleResult, seed: number): void {
+      this.battleSeed = seed;
       this.state.winner = result.winner;
       this.pendingResult = result;
       this.battleResult = result;
@@ -376,35 +468,46 @@ export function createMatchRoom({
       this.saving = matches
         .saveMatch({ seed, playerIds: [team0.playerId, team1.playerId], result, rewards })
         .then(
-          () => rewards,
-          (error: unknown) => {
+          (id): SavedMatch => ({ id, rewards }),
+          (error: unknown): SavedMatch => {
             console.error(`Maç kaydedilemedi (oda ${this.roomId}):`, error);
-            return [NO_RESOURCES, NO_RESOURCES] as const;
+            return { id: null, rewards: [NO_RESOURCES, NO_RESOURCES] };
           },
         );
       this.advancePhase();
     }
 
-    /** Herkese kendi raporunu yollar. Kaydı bekler: rapor yalnızca gerçekten verilen ödülü gösterir. */
+    /** Herkese kendi raporunu yollar. Kayıtları bekler: rapor yalnızca gerçekten ödeneni gösterir. */
     async sendReports(): Promise<void> {
       const battle = this.battleResult;
-      const earned = await this.saving;
-      if (!battle || !earned) return;
+      const match = await this.saving;
+      const transfers = await this.settling;
+      if (!battle || !match) return;
       for (const [sessionId, combatant] of this.combatants) {
+        // Baskın bitti: kopukken başlayan baskının girdisi artık işe yaramaz.
+        combatant.missed = combatant.missed.filter((m) => m.type !== ServerMessage.RaidStart);
+        const { team } = combatant;
+        const raidEarnings =
+          transfers && team === battle.winner ? [transfers.loot, transfers.conquestBonus] : [];
         const report: MatchReport = {
           winner: battle.winner,
           battle,
-          raid: null,
-          earned: earned[combatant.team],
-          defenderLoss: NO_RESOURCES,
-          conquestBonus: null,
+          raid: this.raidResult ?? null,
+          earned: sumResources(match.rewards[team], ...raidEarnings),
+          defenderLoss: transfers?.fromDefender ?? NO_RESOURCES,
+          conquestBonus: transfers?.conquestBonus ?? null,
         };
-        const client = this.clients.find((c) => c.sessionId === sessionId);
-        if (client && this.state.players.get(sessionId)?.connected) {
-          client.send(ServerMessage.Report, report, { afterNextPatch: true });
-        } else {
-          combatant.missed.push({ type: ServerMessage.Report, payload: report });
-        }
+        this.sendOnce(sessionId, combatant, { type: ServerMessage.Report, payload: report });
+      }
+    }
+
+    /** Tek oyuncuya yollar; kopuksa dönüşüne saklar. */
+    sendOnce(sessionId: string, combatant: Combatant, message: OneTimeMessage): void {
+      const client = this.clients.find((c) => c.sessionId === sessionId);
+      if (client && this.state.players.get(sessionId)?.connected) {
+        client.send(message.type, message.payload, { afterNextPatch: true });
+      } else {
+        combatant.missed.push(message);
       }
     }
 
