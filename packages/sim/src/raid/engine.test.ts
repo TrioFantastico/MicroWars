@@ -1,83 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyLevel,
-  balance,
   createDefaultVillage,
   secondsToTicks,
-  type Balance,
-  type Command,
-  type RaidInput,
-  type SimEvent,
-  type SimFrame,
   type VillageStructure,
 } from '@microwars/shared';
 import { stableHash } from '../hash.js';
 import { createRaidEngine } from './engine.js';
 import { runRaid } from './run.js';
-
-/** Hız ~0: hareket sonucu etkilemesin diye (0 şemada geçersiz). */
-const STILL = 1e-6;
-
-function testBalance(edit?: (b: Balance) => void): Balance {
-  const b = JSON.parse(JSON.stringify(balance)) as Balance;
-  edit?.(b);
-  return b;
-}
-
-interface SlotSpec {
-  championId: string;
-  /** Birimlerin mevcut canları. */
-  hps: number[];
-  level?: number;
-}
-
-function input(b: Balance, slots: SlotSpec[], structures: VillageStructure[]): RaidInput {
-  return {
-    seed: 1,
-    attacker: {
-      team: 0,
-      slots: slots.map((s, slot) => {
-        const level = s.level ?? 1;
-        const maxHp = applyLevel(b.champions[s.championId]!, level, b).hp;
-        return {
-          slot,
-          championId: s.championId,
-          level,
-          units: s.hps.map((hp) => ({ hp, maxHp })),
-          revived: 0,
-        };
-      }),
-    },
-    village: { width: b.village.width, height: b.village.height, structures },
-  };
-}
-
-const drop = (tick: number, slot: number, x: number, y: number): Command => ({
-  type: 'raidDrop',
-  tick,
-  slot,
-  x,
-  y,
-});
-
-const full = (b: Balance, championId: string, count: number) =>
-  Array.from({ length: count }, () => b.champions[championId]!.hp);
-
-/** Motoru en fazla ticks adım çalıştırır (bitince durur). */
-function stepRaid(b: Balance, raid: RaidInput, commands: Command[], ticks: number) {
-  const engine = createRaidEngine(b);
-  engine.init(raid);
-  const frames: SimFrame[] = [];
-  while (!engine.isFinished() && frames.length < ticks) {
-    const tick = frames.length + 1;
-    frames.push(engine.step(commands.filter((c) => c.tick === tick)));
-  }
-  return { engine, frames };
-}
-
-type DamageEvent = Extract<SimEvent, { type: 'damage' }>;
-const damages = (frames: SimFrame[]): DamageEvent[] =>
-  frames.flatMap((f) => f.events).filter((e): e is DamageEvent => e.type === 'damage');
+import { damages, drop, full, input, STILL, stepRaid, testBalance } from './testing.js';
 
 describe('baskın: bırakma', () => {
   const b = testBalance();
