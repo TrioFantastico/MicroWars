@@ -504,9 +504,23 @@ describe('MatchRoom', () => {
       { type: 'ability', tick: cast.tick, team: 0, ...target },
     ]);
     expect(replay.result).toEqual(result);
+    // Hasardan yalnız okçu ve büyücünün vuruşları iletilir.
+    const ranged = new Set<number | string>(
+      replay.frames[0]!.units.filter((u) => ['okcu', 'buyucu'].includes(u.championId)).map(
+        (u) => u.id,
+      ),
+    );
+    const damage = replay.frames.flatMap((f) => f.events).filter((e) => e.type === 'damage');
+    expect(damage.some((e) => ranged.has(e.sourceId))).toBe(true);
+    expect(damage.some((e) => !ranged.has(e.sourceId))).toBe(true);
     const relayed = replay.frames
       .flatMap((frame) => frame.events)
-      .filter((e) => e.type === 'meteor' || e.type === 'death');
+      .filter(
+        (e) =>
+          e.type === 'meteor' ||
+          e.type === 'death' ||
+          (e.type === 'damage' && ranged.has(e.sourceId)),
+      );
     expect(events).toEqual(relayed);
     expect(events.filter((e) => e.type === 'meteor')).toHaveLength(2);
     expect(events.some((e) => e.type === 'death')).toBe(true);
