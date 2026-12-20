@@ -7,6 +7,7 @@ import {
   focusView,
   isDoubleTap,
   ownHalfBounds,
+  panView,
   pinchView,
   PLACEMENT_ZOOM,
   screenToCamera,
@@ -124,6 +125,31 @@ describe('yerleşimde elle yakınlaştırma', () => {
     // Aynı noktaya inen parmaklar (uzaklık 0) bozuk görünüm üretmez.
     const p = { x: 640, y: 320 };
     expect(Number.isFinite(pinchView(mid, [p, p], [p, p], vp).centerX)).toBe(true);
+  });
+
+  it('kaydırma: tutulan nokta imleçte kalır, zoom aynı, harita sınırında durur', () => {
+    const from = { x: 600, y: 300 };
+    const to = { x: 540, y: 330 };
+    const view = panView(mid, from, to, vp);
+    expect(view.zoom).toBe(mid.zoom);
+    const held = cameraToScreen(screenToCamera(from, mid, vp), view, vp);
+    expect(held.x).toBeCloseTo(to.x, 6);
+    expect(held.y).toBeCloseTo(to.y, 6);
+    expectInside(panView(mid, from, { x: 9000, y: -9000 }, vp));
+  });
+
+  it('sağ panel: görünen alan panelin solunda kalır, zoom 1 yine tam görünüm', () => {
+    const panel = { ...vp, rightBar: 260 };
+    for (const centerX of [-5000, 5000]) {
+      const view = clampView({ zoom: 2, centerX, centerY: 360 }, panel);
+      const left = screenToCamera({ x: 0, y: 360 }, view, panel).x;
+      const right = screenToCamera({ x: vp.width - 260, y: 360 }, view, panel).x;
+      expect(left).toBeGreaterThanOrEqual(-1e-6);
+      expect(right).toBeLessThanOrEqual(vp.width - 260 + 1e-6);
+    }
+    const out = clampView({ zoom: 1, centerX: 99, centerY: 99 }, panel);
+    expect(out.centerX).toBeCloseTo(full.centerX, 9);
+    expect(out.centerY).toBeCloseTo(full.centerY, 9);
   });
 
   it('tekerlek: imlecin altındaki nokta kalır, geri çevirince aynı zoom', () => {

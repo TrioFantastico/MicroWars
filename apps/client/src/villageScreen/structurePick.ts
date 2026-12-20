@@ -106,6 +106,20 @@ export function pickBadge<T extends BadgeCandidate>(badges: readonly T[], p: Vec
   return best;
 }
 
+/**
+ * Basılan noktadaki yapının id'si (saf): önce rozet (her kenarı en az minBadge), yoksa yapı.
+ * Nokta ve sınırlar köyün çizildiği düzlemde (kamera dönüşümünden önce).
+ */
+export function pickAt(
+  p: Vec2,
+  badges: readonly (BadgeCandidate & { readonly id: string })[],
+  structures: readonly (PickCandidate & { readonly id: string })[],
+  minBadge: number,
+): string | undefined {
+  const areas = badges.map((b) => ({ ...b, bounds: expandToMin(b.bounds, minBadge) }));
+  return (pickBadge(areas, p) ?? pickStructure(structures, p))?.id;
+}
+
 /** Dikdörtgeni merkezi sabit kalarak her kenarda en az `minSize` olacak biçimde büyütür (saf). */
 export function expandToMin(r: ScreenRect, minSize: number): ScreenRect {
   const grow = (start: number, end: number): [number, number] => {

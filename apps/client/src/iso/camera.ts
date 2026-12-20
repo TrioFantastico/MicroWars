@@ -19,6 +19,8 @@ export interface Viewport {
   /** Üst ve alt UI şeritlerinin yüksekliği (px); görünür alan aradaki bant. */
   topBar: number;
   bottomBar: number;
+  /** Sağdaki panelin genişliği (px); yoksa görünür alan sağ kenara kadar. */
+  rightBar?: number;
 }
 
 export interface Bounds {
@@ -89,7 +91,7 @@ export function cameraToScreen(w: Vec2, view: CameraView, vp: Viewport): Vec2 {
   };
 }
 
-/** Yerleşimde elle yakınlaştırma sınırları (görsel); 1 = tam görünüm. */
+/** Elle yakınlaştırma sınırları (görsel); 1 = tam görünüm. */
 export const ZOOM_RANGE = { min: 1, max: 2.5 } as const;
 /** Fare tekerleğinde piksel başına yakınlaşma (üstel: ileri + geri aynı yere döner). */
 const WHEEL_ZOOM_PER_PX = 0.0015;
@@ -110,19 +112,15 @@ function clampCenter(center: number, visible: number, min: number, max: number):
  */
 export function clampView(view: CameraView, vp: Viewport): CameraView {
   const zoom = clamp(view.zoom, ZOOM_RANGE.min, ZOOM_RANGE.max);
-  const bottom = vp.height - vp.bottomBar;
-  // Bandın ortası ekran ortasında değil: şeritlerin yükseklik farkı kadar kayık.
-  const bandOffset = ((vp.topBar + bottom) / 2 - vp.height / 2) / zoom;
-  const bandY = clampCenter(
-    view.centerY + bandOffset,
-    (bottom - vp.topBar) / zoom,
-    vp.topBar,
-    bottom,
-  );
+  // Görünen parçanın ortası ekran ortasında değil: şeritlerin ve panelin farkı kadar kayık.
+  const axis = (center: number, size: number, start: number, end: number) => {
+    const offset = ((start + end) / 2 - size / 2) / zoom;
+    return clampCenter(center + offset, (end - start) / zoom, start, end) - offset;
+  };
   return {
     zoom,
-    centerX: clampCenter(view.centerX, vp.width / zoom, 0, vp.width),
-    centerY: bandY - bandOffset,
+    centerX: axis(view.centerX, vp.width, 0, vp.width - (vp.rightBar ?? 0)),
+    centerY: axis(view.centerY, vp.height, vp.topBar, vp.height - vp.bottomBar),
   };
 }
 
@@ -159,10 +157,23 @@ export function pinchView(
   return anchoredView(screenToCamera(middle(from), start, vp), middle(to), start.zoom * ratio, vp);
 }
 
+/** Kaydırma: hareketin başında tutulan nokta imlecin altında kalır, zoom değişmez. */
+export function panView(start: CameraView, from: Vec2, to: Vec2, vp: Viewport): CameraView {
+  return anchoredView(screenToCamera(from, start, vp), to, start.zoom, vp);
+}
+
 /** Fare tekerleği: imlecin altındaki nokta yerinde kalır. deltaY > 0 uzaklaştırır. */
 export function wheelView(view: CameraView, at: Vec2, deltaY: number, vp: Viewport): CameraView {
   const zoom = view.zoom * Math.exp(-deltaY * WHEEL_ZOOM_PER_PX);
   return anchoredView(screenToCamera(at, view, vp), at, zoom, vp);
+}
+
+/**
+ * Ekranda css piksel kaplayan uzunluğun kamera düzlemindeki karşılığı.
+ * displayScale: oyun pikseli / CSS pikseli (FIT ölçekleme).
+ */
+export function cssToCamera(css: number, zoom: number, displayScale: number): number {
+  return (css * displayScale) / zoom;
 }
 
 /** Dokunuş: oyun pikselinde yer ve zaman (ms). */
