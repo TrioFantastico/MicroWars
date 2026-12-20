@@ -3,6 +3,7 @@ import { balance, defaultPlacements, type SlotIndex, type Vec2 } from '@microwar
 import { currentArena, getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
+import { screenToCamera, type CameraView } from '../iso/camera';
 import { screenToWorld } from '../iso/projection';
 import {
   addGroup,
@@ -18,8 +19,9 @@ import {
   withdrawGroup,
   type PlacementDraft,
 } from '../placement/draft';
+import { previewFormation } from '../placement/formation';
 import { groupScreenRadii, groupWorldRadius } from '../placement/groupShape';
-import { addChampionThumb } from '../sprites/championSprites';
+import { addChampionFigure, addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
 import { SIDE_COLORS } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TextColors } from '../ui/theme';
@@ -64,7 +66,8 @@ const OPPONENT = { left: 16, y: 32, width: 68, height: 48, gap: 6 } as const;
 const DEFAULT_ALPHA = 0.35;
 const GHOST_ALPHA = 0.55;
 const DRAGGED_ALPHA = 0.25;
-const GROUP_STROKE_ALPHA = 0.9;
+/** Grup adının en üstteki askerin tabanından yüksekliği (px, asker boyu kadar). */
+const LABEL_ABOVE_FEET = 44;
 const CARD_EMPTY_ALPHA = 0.5;
 const LABEL_GAP = 4;
 
@@ -96,7 +99,10 @@ export class PlacementScene extends PhaseScene {
   private split: { slot: SlotIndex; count: number } | null = null;
   private press: Press | null = null;
   private drag: Drag | null = null;
-  private ghost!: Phaser.GameObjects.Graphics;
+  /** Sürüklenen grubun askerleri (sürükleme başında kurulur, harekette yer değiştirir). */
+  private ghost: Figure[] = [];
+  /** Kendi yarıya yakın kamera; girdi bu görünüme göre dünyaya çevrilir. */
+  private view!: CameraView;
   /** İlk başarılı yerleştirmeden sonra gizlenir. */
   private hint!: Phaser.GameObjects.Text;
   /** Her yenilemede yeniden kurulan arena nesneleri (gruplar ve varsayılan önizleme). */
@@ -136,9 +142,11 @@ export class PlacementScene extends PhaseScene {
     // Açılıştaki taslak gönderilmez: boş yerleşim sunucudakini ezmesin.
     this.lastSent = JSON.stringify(toPlacements(this.draft));
     super.create();
+    this.view = this.placementView();
+    this.applyView(this.view);
 
-    this.ghost = this.add.graphics().setDepth(depthFromScreenY(0, DepthLayer.effect));
-    this.arenaView.add(this.ghost);
+    this.ghost = [];
+    this.arenaView.setGrid('faint');
     this.buildOpponentSlots();
     this.buildSplitPanel();
     this.hint = this.addText(
@@ -260,7 +268,7 @@ export class PlacementScene extends PhaseScene {
       this.press = { kind: 'card', slot, start: p, timer };
       return;
     }
-    const id = this.groupAt(p);
+    const id = this.groupAt(this.toArena(p));
     if (id !== null) this.press = { kind: 'group', id, start: p };
   }
 
@@ -317,12 +325,14 @@ export class PlacementScene extends PhaseScene {
       this.drag = { kind: 'move', id: press.id };
       this.refresh();
     }
+    if (this.drag) this.arenaView.setGrid('strong');
   }
 
   private drop(p: Vec2): void {
     const drag = this.drag;
     this.drag = null;
-    this.ghost.clear();
+    this.clearGhost();
+    this.arenaView.setGrid('faint');
     if (!drag) return;
     const overBar = p.y >= this.scale.height - BOTTOM_BAR_HEIGHT;
     if (drag.kind === 'move') {
@@ -425,6 +435,7 @@ export class PlacementScene extends PhaseScene {
     this.locked = true;
     this.clearPress();
     this.drag = null;
+    this.clearGhost();
     this.closeSplit();
     this.readyButton.setEnabled(false);
     updateSession({ placements: toPlacements(this.draft) });
@@ -499,55 +510,88 @@ export class PlacementScene extends PhaseScene {
     this.arenaView.sort('depth');
   }
 
+  /**
+   * Grup, sim'in dizilişiyle (previewFormation: groupFormation + arena kırpması) küçük askerler
+   * olarak çizilir: yerleşim savaşın ilk karesiyle aynı görünür. Ad ve sayı en üstteki askerin üstünde.
+   */
   private addGroupView(pos: Vec2, slot: SlotIndex, count: number, alpha: number): void {
     const session = getSession();
-    const s = this.arenaView.toScreen(pos);
-    const { rx, ry } = groupScreenRadii(
-      groupWorldRadius(count, balance.battle.unitRadius),
-      this.arenaView.iso,
-    );
-    const shape = this.add.graphics();
-    shape.fillStyle(SIDE_COLORS.own.unit, alpha);
-    shape.fillEllipse(s.x, s.y, rx * 2, ry * 2);
-    shape.lineStyle(2, Colors.accent, alpha * GROUP_STROKE_ALPHA);
-    shape.strokeEllipse(s.x, s.y, rx * 2, ry * 2);
+    const championId = session.squad[slot] ?? '';
+    let top = Infinity;
+    for (const p of previewFormation(pos, count, session.team, currentArena(), balance)) {
+      const s = this.arenaView.toScreen(p);
+      const figure = this.makeFigure(championId, s).setAlpha(alpha);
+      figure.setDepth(depthFromScreenY(s.y, DepthLayer.unit));
+      this.arenaView.add(figure);
+      this.groupObjects.push(figure);
+      top = Math.min(top, s.y);
+    }
+    const center = this.arenaView.toScreen(pos);
     const label = this.addText(
-      s.x,
-      s.y - ry - LABEL_GAP,
-      `${session.squad[slot] ?? ''} ${count}`,
+      center.x,
+      top - LABEL_ABOVE_FEET - LABEL_GAP,
+      `${championId} ${count}`,
       FontSize.tiny,
     )
       .setOrigin(0.5, 1)
-      .setAlpha(alpha);
-    const depth = depthFromScreenY(s.y, DepthLayer.unit);
-    shape.setDepth(depth);
-    label.setDepth(depth);
-    this.arenaView.add([shape, label]);
-    this.groupObjects.push(shape, label);
+      .setAlpha(Math.max(alpha, DEFAULT_ALPHA));
+    label.setDepth(depthFromScreenY(top, DepthLayer.effect));
+    this.arenaView.add(label);
+    this.groupObjects.push(label);
   }
 
+  /** Duran asker; sprite yoksa takım renginde küçük daire. */
+  private makeFigure(championId: string, s: Vec2): Figure {
+    const color = SIDE_COLORS.own.unit;
+    const figure = addChampionFigure(this, championId, s.x, s.y, color);
+    if (figure) return figure;
+    const { rx } = groupScreenRadii(balance.battle.unitRadius, this.arenaView.iso);
+    return this.add.circle(s.x, s.y, rx, color);
+  }
+
+  private clearGhost(): void {
+    for (const f of this.ghost) f.destroy();
+    this.ghost = [];
+  }
+
+  /** Sürüklenen grup, bırakılacağı yerde sim dizilişiyle; geçersizse kırmızı. */
   private drawGhost(p: Vec2): void {
     const drag = this.drag;
     if (!drag) return;
-    const count =
-      drag.kind === 'new'
-        ? drag.count
-        : (this.draft.groups.find((g) => g.id === drag.id)?.count ?? 1);
+    const group = drag.kind === 'move' ? this.draft.groups.find((g) => g.id === drag.id) : null;
+    const count = drag.kind === 'new' ? drag.count : (group?.count ?? 1);
+    const slot = drag.kind === 'new' ? drag.slot : (group?.slot ?? 0);
+    const championId = getSession().squad[slot] ?? '';
     const world = this.toWorld(p);
     const valid = canDropAt(this.draft, world);
-    const { rx, ry } = groupScreenRadii(
-      groupWorldRadius(count, balance.battle.unitRadius),
-      this.arenaView.iso,
-    );
-    this.ghost.clear();
-    this.ghost.fillStyle(valid ? Colors.dropValid : Colors.dropInvalid, GHOST_ALPHA);
-    this.ghost.fillEllipse(p.x, p.y, rx * 2, ry * 2);
+    const points = previewFormation(world, count, getSession().team, currentArena(), balance);
+    if (this.ghost.length !== points.length) {
+      this.clearGhost();
+      this.ghost = points.map(() => {
+        const f = this.makeFigure(championId, { x: 0, y: 0 }).setAlpha(GHOST_ALPHA);
+        this.arenaView.add(f);
+        return f;
+      });
+    }
+    points.forEach((w, i) => {
+      const s = this.arenaView.toScreen(w);
+      const f = this.ghost[i]!;
+      f.setPosition(s.x, s.y).setDepth(depthFromScreenY(s.y, DepthLayer.effect));
+      tintFigure(f, valid);
+    });
+    this.arenaView.sort('depth');
   }
 
   // ---- Yardımcılar ----
 
+  /** Ekran pikseli → ana kameranın gördüğü arena (ekran düzlemi) noktası. */
+  private toArena(p: Vec2): Vec2 {
+    return screenToCamera(p, this.view, this.viewport);
+  }
+
+  /** Ekran pikseli → dünya koordinatı (kamera yakınlaşması hesaba katılır). */
   private toWorld(p: Vec2): Vec2 {
-    return screenToWorld(p, getSession().team, currentArena(), this.arenaView.iso);
+    return screenToWorld(this.toArena(p), getSession().team, currentArena(), this.arenaView.iso);
   }
 
   private cardCenterX(slot: SlotIndex): number {
@@ -606,6 +650,20 @@ export class PlacementScene extends PhaseScene {
     this.locked = true;
     this.clearPress();
     this.drag = null;
+    this.clearGhost();
     updateSession({ placements: toPlacements(this.draft) });
   }
+}
+
+type Figure = Phaser.GameObjects.Container | Phaser.GameObjects.Arc;
+
+/** Geçersiz bırakmada asker kırmızıya boyanır. */
+function tintFigure(f: Figure, valid: boolean): void {
+  if (f instanceof Phaser.GameObjects.Arc) {
+    f.setFillStyle(valid ? Colors.dropValid : Colors.dropInvalid);
+    return;
+  }
+  const body = f.list[0] as Phaser.GameObjects.Sprite | undefined;
+  if (valid) body?.clearTint();
+  else body?.setTint(Colors.dropInvalid);
 }

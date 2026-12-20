@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { currentArena, getSession, isOnline, type SceneKey } from '../flow/session';
 import { ArenaView } from '../iso/ArenaView';
+import { focusView, ownHalfBounds, type CameraView, type Viewport } from '../iso/camera';
 import { Button } from '../ui/Button';
 import { Countdown } from '../ui/Countdown';
 import { MS_PER_SECOND } from '../flow/time';
@@ -44,7 +45,7 @@ export abstract class PhaseScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const session = getSession();
 
-    this.arenaView = new ArenaView(this, currentArena(), session.team);
+    this.arenaView = new ArenaView(this, currentArena(), session.team, session.arenaId);
 
     this.ui = this.add.container(0, 0);
     // Şeritler önce eklenir: container çocukları ekleme sırasıyla çizilir, yazılar üstte kalır.
@@ -96,6 +97,22 @@ export abstract class PhaseScene extends Phaser.Scene {
     if (!isOnline(session)) {
       this.ui.add(new Button(this, width / 2, BUTTON_Y, 'İleri', () => this.leave()));
     }
+  }
+
+  protected get viewport(): Viewport {
+    const { width, height } = this.scale;
+    return { width, height, topBar: TOP_BAR_HEIGHT, bottomBar: BOTTOM_BAR_HEIGHT };
+  }
+
+  /** Yerleşim görünümü: kendi yarıya yakın (şeritlerle çakışmadan). */
+  protected placementView(): CameraView {
+    const { arena, team, iso } = this.arenaView;
+    return focusView(ownHalfBounds(arena, team, iso), this.viewport);
+  }
+
+  /** Ana kamerayı görünüme kurar (UI kamerası etkilenmez). */
+  protected applyView(view: CameraView): void {
+    this.cameras.main.setZoom(view.zoom).centerOn(view.centerX, view.centerY);
   }
 
   /** Online'da sayaç bitti; sahneyi sunucu değiştirir. */
