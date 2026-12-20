@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { Client, CloseCode, type Room } from '@colyseus/sdk';
 import {
   ClientMessage,
@@ -198,6 +198,8 @@ export class OnlineMatch {
     null;
   /** Sonraki durum aşama değişimini canlı göstermez (dönüşten sonra); saat farkı ölçülmez. */
   private holdClock: boolean;
+  /** Son istenen sahne; henüz açılmamış olabilir (startScene). */
+  private requested: SceneKey | null = null;
   private ownReady = false;
   private memory: MatchMemory;
   /**
@@ -482,9 +484,19 @@ export class OnlineMatch {
     return this.currentScene()?.scene.key;
   }
 
+  /**
+   * Phaser sahne değişimini sonraki karede işler. Aynı karede ikinci istek gelirse (aşama 'raid',
+   * hemen ardından raidStart) ilk istenen sahne de kapatılır; yoksa ikisi birlikte açık kalır.
+   */
   private startScene({ key, data }: SceneTarget | { key: SceneKey; data?: object }): void {
     const current = this.currentScene();
-    if (current) current.scene.start(key, data);
-    else this.game.scene.start(key, data);
+    const previous = this.requested;
+    this.requested = key;
+    if (!current) {
+      this.game.scene.start(key, data);
+      return;
+    }
+    if (previous && previous !== key) current.scene.stop(previous);
+    current.scene.start(key, data);
   }
 }
