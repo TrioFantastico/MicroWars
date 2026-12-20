@@ -47,6 +47,12 @@ Okçu, dev, goblin ve büyücü aynı komutla üretilir. Son argüman olarak `ok
 
 Zeminler için `blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_terrain.py -- grass` komutunu sırasıyla `grass`, `dry`, `dirt` ve son olarak `decor` ile çalıştırın. Çıktılar `apps/client/public/assets/terrain/` altında. Üç opak 512×512 doku 1:1 döşenir. Saydam `decor.png` ve `decor.json` atlasında `dirt_patch_00–03`, `tuft_00–05`, `stone_00–03`, `flower_00–02` kareleri (0.5, 0.75) taban noktasını kullanır. Her zeminin 3×3 kontrolü `assets/renders/<id>/preview.png`, süslerin karşılaştırması [ortak önizlemede](terrain-preview.png).
 
+Arayüz için Blender 5.3.1 ile kökte `blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_ui.py` çalıştırın. `apps/client/public/assets/ui/` altında `logo.png` (1024×320), `logo_512.png` (512×160) ve 128×128 ikonlar (`gold`, `wood`, `banner`, `meteor`, `sound_on`, `sound_off`) üretilir. `avatars/avatar_0.png` ile `avatar_5.png` arasındaki 96×96 portreler sırasıyla `barbar`, `okcu`, `dev`, `goblin`, `buyucu` ve ek karakter şövalyedir. [Önizlemedeki](ui-preview.png) dairelerin zemini PNG’lerde saydamdır.
+
+Aynı komut `ui_effects.py` ile `apps/client/public/assets/effects/effects.png` ve `effects.json` üretir. Tüm karelerin merkezi (0.5, 0.5). `arrow` (24×8) sağa bakar. `arrow_trail` (48×8) ve `magic_orb` (16×16) döngülüdür. `hit_spark` (16×16) bir kez oynar. Üç animasyonun kareleri `_00`–`_03` eklerini kullanır ve 20 kare/sn hızında oynatılır.
+
+Android görsellerini de `render_ui.py` üretir. [Capacitor Assets](https://github.com/ionic-team/capacitor-assets#custom-mode) için kaynak dizini `--assetPath assets/app-icon`. `icon-only.png` ve `icon-1024.png` aynı opak ikondur. `icon-foreground.png` ve `icon-background.png` 1024×1024 katmanlardır. Betik, ön planı [Android güvenli alanına](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive) göre denetler. `splash.png` 2732×2732 boyutundadır. Önizlemenin son satırı kare ikonu, iki maske örneğini ve açılış ekranını gösterir.
+
 ## Bilinen buglar
 
 - (yok)
