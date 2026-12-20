@@ -44,6 +44,8 @@ export const ChampionStatsSchema = z.strictObject({
   buildingDamageMultiplier: positive.default(1),
   /** Yalnızca aoe davranışı için. */
   splashRadius: positive.optional(),
+  /** Yalnızca aoe: alandaki yan hedeflerin aldığı hasar oranı (ana hedef tam hasar). Yoksa 1. */
+  splashDamageRatio: ratio.optional(),
   traits: z.array(TraitSchema).default([]),
 });
 export type UnitStats = z.infer<typeof ChampionStatsSchema>;

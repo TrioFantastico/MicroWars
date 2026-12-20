@@ -39,4 +39,15 @@ describe('denge raporu', () => {
     expect(report.meteor.cast).toBeLessThanOrEqual(options.matches);
     expect(report.raid.avgSeconds).toBeGreaterThan(0);
   });
+
+  it('şampiyon ganimet payları toplamı baskın ganimetine eşittir', () => {
+    const total = { gold: 0, wood: 0 };
+    for (const c of report.raid.champions) {
+      total.gold += c.loot.gold * c.slots;
+      total.wood += c.loot.wood * c.slots;
+    }
+    expect(total.gold).toBeCloseTo(report.raid.avgLoot.gold * options.matches, 6);
+    expect(total.wood).toBeCloseTo(report.raid.avgLoot.wood * options.matches, 6);
+    expect(report.raid.avgLoot.gold + report.raid.avgLoot.wood).toBeGreaterThan(0);
+  });
 });

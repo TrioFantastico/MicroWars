@@ -329,3 +329,44 @@ describe('barbar pasifi', () => {
     expect(gaps(ticks)).toEqual(Array(ticks.length - 1).fill(normalGap));
   });
 });
+
+describe('aoe yan hedef hasar oranı', () => {
+  const buyucu = balance.champions['buyucu']!;
+
+  // Büyücü iki deve menzil içinden vurur; ana hedef yakın olan, öteki alan içinde.
+  function firstVolley(patch?: BalancePatch): DamageEvent[] {
+    const b = testBalance((d) => {
+      frozen(d);
+      d.champions['dev']!.damage = 0;
+      patch?.(d);
+    });
+    const near = { championId: 'dev', x: CX, y: CY - 1 };
+    const side = { championId: 'dev', x: CX + buyucu.splashRadius! / 2, y: CY - 1 };
+    const frames = play(
+      b,
+      match([{ championId: 'buyucu', x: CX, y: CY + 1 }], [near, side]),
+      [],
+      5,
+    );
+    const events = damageEvents(frames).filter((e) => e.sourceId === 1);
+    return events.filter((e) => e.tick === events[0]!.tick);
+  }
+
+  it('oran 0.5 iken ana hedef tam, yan hedef yarı hasar alır', () => {
+    const volley = firstVolley((d) => {
+      d.champions['buyucu']!.splashDamageRatio = 0.5;
+    });
+    expect(volley.map((e) => [e.targetId, e.amount])).toEqual([
+      [2, buyucu.damage],
+      [3, buyucu.damage * 0.5],
+    ]);
+  });
+
+  it('oran verilmezse yan hedef de tam hasar alır', () => {
+    expect(buyucu.splashDamageRatio).toBeUndefined();
+    expect(firstVolley().map((e) => [e.targetId, e.amount])).toEqual([
+      [2, buyucu.damage],
+      [3, buyucu.damage],
+    ]);
+  });
+});

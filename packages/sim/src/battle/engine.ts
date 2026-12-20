@@ -155,11 +155,11 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     targetIndex: number,
   ): Hit[] {
     const target = s.units[targetIndex]!;
-    const hit = (victim: BattleUnit): Hit => ({
+    const hit = (victim: BattleUnit, amount = unit.stats.damage): Hit => ({
       sourceTeam: unit.team,
       sourceId: unit.id,
       target: victim,
-      amount: unit.stats.damage,
+      amount,
     });
     const behavior = unit.stats.behavior;
     switch (behavior) {
@@ -171,7 +171,10 @@ export function createBattleEngine(balance: Balance): BattleEngine {
       case 'aoe': {
         const center = snap[targetIndex]!;
         const splash = unit.stats.splashRadius ?? 0;
-        return enemiesWithin(s, snap, unit.team, center.x, center.y, splash).map(hit);
+        const sideDamage = unit.stats.damage * (unit.stats.splashDamageRatio ?? 1);
+        return enemiesWithin(s, snap, unit.team, center.x, center.y, splash).map((victim) =>
+          hit(victim, victim === target ? unit.stats.damage : sideDamage),
+        );
       }
       default: {
         const unknown: never = behavior;

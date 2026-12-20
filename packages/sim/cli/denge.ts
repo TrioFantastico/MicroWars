@@ -93,4 +93,10 @@ function print(r: DengeReport) {
   console.log(
     `  savunma hasarı (baskın başına): ${defenses || 'yok'} | en çok: ${d.topDefense ?? '-'}`,
   );
+  console.log('  şampiyon   slot  yapı hasarı  ganimet altın/odun (slot başına)');
+  for (const c of d.champions) {
+    console.log(
+      `  ${c.championId.padEnd(9)} ${String(c.slots).padStart(5)} ${String(Math.round(c.structureDamage)).padStart(12)}  ${Math.round(c.loot.gold)}/${Math.round(c.loot.wood)}`,
+    );
+  }
 }
