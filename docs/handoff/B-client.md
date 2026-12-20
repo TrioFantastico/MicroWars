@@ -2,7 +2,7 @@
 
 > Her görev sonunda güncellenir. Devralan kişi önce bunu, sonra `apps/client/CLAUDE.md` ve PROJECT.md'yi okur.
 
-**Son güncelleme:** 2026-12-20, ses ve vuruş efektleri, sonuç animasyonu (feat/client-ses-efekt); köy ekranı savunma yükseltme (feat/client-koy-yukseltme, Badu + Claude); savunma taşıma (feat/client-koy-tasima); sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online); doğal zemin, ızgara, yerleşim kamerası, gerçek diziliş (feat/client-zemin), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, baskını tekrar izleme (feat/client-replay); ses ve vuruş efektleri, sonuç animasyonu (feat/client-ses-efekt); köy ekranı savunma yükseltme (feat/client-koy-yukseltme, Badu + Claude); savunma taşıma (feat/client-koy-tasima); sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online); doğal zemin, ızgara, yerleşim kamerası, gerçek diziliş (feat/client-zemin), KutaySerhat + Claude
 
 ## 5 dakikada durum
 
@@ -28,6 +28,7 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - **Ses** (`audio/`): tek yönetici `SoundManager` (`sound.play(id)`), sesler WebAudio ile kodda üretilir (`recipes.ts`, dosya yok). İlk dokunuş/tuşta açılır; WebAudio yoksa veya hata verirse sessiz devam. `SoundLimiter` (saf, testli): ses başına pencere sınırı + en fazla 12 eşzamanlı ses, ±cent perde farkı. Vuruş sesi kare canının düşüşünden (`HpDropWatcher`; online'da hasar olayı yok). Tercih localStorage `microwars.soundMuted` (erişilemezse varsayılan açık). Phaser sesi kapalı (`audio.noAudio`). Ses butonu `ui/SoundToggle`, StatusScene'de sağ üstte (sayacın sağında; Köy ekranında kaynak yazısı yüzünden üst şeridin altında).
 - **Vuruş efektleri** (`effects/`): `HitEffects` havuzlu ve üst sınırlı (`Pool`, testli): kıvılcım (can düşüşü), toz (ölüm), toz bulutu + hafif sarsıntı (yapı yıkılınca), büyücü halkası ve okçu izi. Halka/iz yalnız kaynağı belli `damage` olayından (`attackCues`): antrenman savaşı ve baskında var, online savaşta yok (sunucu yollamıyor; uydurulmaz). `CombatFeedback` savaş ve baskın sahnesinde ortak.
 - **Sonuç animasyonu** (`ui/resultFx.ts`, `ui/countUp.ts` testli): "Zafer!"/"Yenilgi" büyüyerek gelir, altın/odun sayıları sıfırdan sayar. Zafer/yenilgi sesi sonuç başına bir kez.
+- **Tekrar izleme** (feat/client-replay, ses-efekt PR'ına dayanır): `RaidSource(..., { replay: commands })` komutları kendi tick'inde motora verir (sunucunun yeniden simülasyonu gibi), drop/order/retreat kapalı, `setSpeed(1|2)`; test: 1x ve 2x tekrar canlı `RaidResult` ile birebir aynı. `RaidScene` sahne verisi `{ replay: ReplayView }` (`raid/replay.ts`) ile salt izler: başlık "Tekrar", ganimet sayacı, sancak bayrakları `onCommands`'tan, alt çubukta Hız 1x/2x, Baştan (`scene.restart`), Kapat (`back` sahnesine). Hiçbir şey gönderilmez, oturum değişmez. Savunan bakışında yapılar kendi renginde tonlu, saldıranlar rakip renginde (`replayViewer`: meydanı kazanan saldırandır). Rapor ekranında "Tekrar İzle" yalnız `report.replay` varsa (önce `leaveMatch`, oda kapanınca hata ekranı açılmasın diye); antrenman Baskın Sonucunda yerel girdi + komutlarla.
 - **Baskın Sonucu** (`RaidResultScene`): neden, yıkılan yapılar, toplam hasar, ham ganimet; Tekrar Oyna, Menü.
 - **Doğal zemin** (`terrain/`): `plan.ts` (saf, testli) arena (kendi yarı grass, rakip dry, orta dirt; bakış açısına göre) ve köy (grass, şerit dirt) planı; sınırlar yumuşatılmış düzensiz çizgi, üstleri dirt_patch + tuft. Süsler `arenaId`'den tohumlu, dünya koordinatında (iki oyuncuda aynı yer), seyrek ve soluk; köyde yapı tabanlarının altına gelmez. `TerrainLayer.ts` sahne açılışında bir kez canvas dokuya çizer (2x çözünürlük, iso desen dönüşümü, süsler alana kırpılır). Dokular `public/assets/terrain/` (Boot'ta doğrulanıp yüklenir); biri eksikse eski karo zemin.
 - **Izgara**: `ArenaView.setGrid('off' | 'faint' | 'strong')` yalnız kendi yarı; Yerleşimde soluk, sürüklerken belirgin, savaşta kapalı. `VillageView.showGrid(bool)` varsayılan kapalı (Köy ekranı için).
@@ -56,6 +57,7 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 
 ## Bilinen sınırlar
 
+- Tekrar izleme tarayıcıda denenmedi (birim testleri + build). Online'da tekrar açılınca odadan çıkılır; Kapat rapora döner ama maça geri bağlanılmaz (maç zaten bitti).
 - Ses ve efektler tarayıcıda kısa denenmeli (yalnız birim testleri + build). Online savaşta okçu izi ve büyücü halkası yok (sunucu `damage` olayı yollamıyor; eklemek shared `BattleEvent` değişikliği ister).
 - Online baskın tarayıcıda uçtan uca denenmedi (yalnız birim testleri). Baskında yenileyen saldıran baskına kalan sürede baştan başlar; süre yetmezse son anda kalan adımlar boş komutla işletilir.
 - `RAID_SUBMIT_GRACE_MS` (5 sn) sunucudaki `RAID_SUBMIT_GRACE_SECONDS`'ın kopyası; sunucuda değişirse burası da değişmeli.
