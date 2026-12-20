@@ -29,7 +29,7 @@ import {
   isDirty,
   moveDefense,
   reset,
-  structureAt,
+  inFootprint,
   toPutBody,
   undo,
   validateDraft,
@@ -37,6 +37,7 @@ import {
 } from './draft';
 import { championUnlockRows, unlockErrorText } from './champions';
 import { screenToTile, screenToVillagePoint } from './tilePick';
+import { boundsOf, pickStructure } from './structurePick';
 import { isRateLimited, NET_ERROR_TEXT } from '../net/errors';
 import { markUnlocked, setUnlockedChampions } from './unlockStore';
 import { defenseUpgradeInfo, formatStatChange, resourceLabel, upgradeErrorText } from './upgrade';
@@ -470,7 +471,18 @@ export class VillageScene extends Phaser.Scene {
     const p = { x: pointer.x, y: pointer.y };
     if (!this.inVillageArea(p)) return;
     const at = screenToVillagePoint(p, view.village, view.iso);
-    const hit = structureAt(draft, at);
+    const hit = pickStructure(
+      draft.structures.map((s) => {
+        const sv = view.structure(s.id);
+        return {
+          ...s,
+          inFootprint: inFootprint(s, at),
+          bounds: sv ? boundsOf(sv.outline) : null,
+          depth: sv?.depth ?? 0,
+        };
+      }),
+      p,
+    );
     this.selectedId = hit?.id ?? null;
     // Yapıya basınca bilgisi görünsün diye Yapılar sekmesine geçilir.
     if (hit) this.tab = 'structures';

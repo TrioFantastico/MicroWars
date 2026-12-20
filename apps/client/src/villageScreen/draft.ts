@@ -101,8 +101,11 @@ export function toPutBody(draft: VillageDraft): PutVillageBody {
 
 /** Köy noktasındaki yapı (taban dikdörtgeni, kenar dahil); yoksa undefined. */
 export function structureAt(draft: VillageDraft, p: Vec2): VillageStructure | undefined {
-  return draft.structures.find((s) => {
-    const { w, h } = sizeOf(s.type);
-    return Math.abs(p.x - s.x) <= w / 2 && Math.abs(p.y - s.y) <= h / 2;
-  });
+  return draft.structures.find((s) => inFootprint(s, p));
+}
+
+/** Köy noktası yapının taban karesinde mi (kenarlar dahil). */
+export function inFootprint(s: VillageStructure, p: Vec2): boolean {
+  const { w, h } = sizeOf(s.type);
+  return Math.abs(p.x - s.x) <= w / 2 && Math.abs(p.y - s.y) <= h / 2;
 }

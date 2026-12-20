@@ -55,6 +55,8 @@ export class StructureView {
   private readonly hpWidth: number;
   private readonly height: number;
   private readonly corners: Vec2[];
+  /** Görselin tabana göre köşeleri (sprite karesi ya da kutu); tutma alanı için. */
+  private readonly outlinePoints: Vec2[];
   private lastHp: number | null = null;
   private flashUntil = 0;
   private destroyed = false;
@@ -87,11 +89,18 @@ export class StructureView {
       this.body = make();
       this.flash = make().setTint(Colors.flash).setTintMode(Phaser.TintModes.FILL).setAlpha(0);
       children.push(this.body, this.flash);
-      this.height = this.sprite.atlas.frameSize * STRUCTURE_ORIGIN.y * scale;
+      const side = this.sprite.atlas.frameSize * scale;
+      this.height = side * STRUCTURE_ORIGIN.y;
+      const left = -side * STRUCTURE_ORIGIN.x;
+      this.outlinePoints = [
+        { x: left, y: -this.height },
+        { x: left + side, y: side - this.height },
+      ];
     } else {
       this.box = scene.add.graphics();
       children.push(this.box);
       this.height = footWidth * BOX_HEIGHT_RATIO;
+      this.outlinePoints = this.corners.flatMap((c) => [c, { x: c.x, y: c.y - this.height }]);
     }
     this.hpWidth = footWidth * HP_BAR.widthRatio;
     const barY = -this.height - HP_BAR.gap;
@@ -112,6 +121,16 @@ export class StructureView {
   /** Atış izinin çıkış noktası (ekran). */
   get muzzle(): Vec2 {
     return { x: this.base.x, y: this.base.y - this.height * MUZZLE_RATIO };
+  }
+
+  /** Görselin ekrandaki köşe noktaları (sprite karesi ya da kutu). */
+  get outline(): Vec2[] {
+    return this.outlinePoints.map((p) => ({ x: this.base.x + p.x, y: this.base.y + p.y }));
+  }
+
+  /** Görselin çizim derinliği (öndeki yapı yüksek). */
+  get depth(): number {
+    return this.container.depth;
   }
 
   /** Karedeki durum: can çubuğu, yıkılma görseli, hasarda parlama. */
