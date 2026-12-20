@@ -24,3 +24,13 @@ export function meteorEffect(e: MeteorEvent, viewerTeam: Team): MeteorEffect {
     ownCast: e.phase === 'cast' && side === 'own',
   };
 }
+
+/** Çarpmaya leadTicks veya daha az kaldı mı (patlamadan önce diğer sesler kısılsın). */
+export function impactSoon(
+  renderTick: number,
+  castTick: number,
+  delayTicks: number,
+  leadTicks: number,
+): boolean {
+  return renderTick >= castTick + delayTicks - leadTicks;
+}
