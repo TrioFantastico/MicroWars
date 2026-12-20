@@ -2,11 +2,11 @@
 
 > Her görev sonunda güncellenir. Devralan kişi önce bunu, sonra `apps/client/CLAUDE.md` ve PROJECT.md'yi okur.
 
-**Son güncelleme:** 2026-12-20, sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online); doğal zemin, ızgara, yerleşim kamerası, gerçek diziliş (feat/client-zemin), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, köy ekranı savunma taşıma (feat/client-koy-tasima, Badu + Claude); sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online); doğal zemin, ızgara, yerleşim kamerası, gerçek diziliş (feat/client-zemin), KutaySerhat + Claude
 
 ## 5 dakikada durum
 
-Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı: iskelet var (salt okunur); taşıma, yükseltme, kilit sırada.
+Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı: savunmalar sürüklenip kaydediliyor (`PUT /me/village`); yükseltme ve şampiyon kilidi sırada.
 
 ## Bitenler
 
@@ -34,7 +34,12 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 ## Köy ekranı
 
 - **1. PR, iskelet (salt okunur)** (Badu, feat/client-koy-iskelet): Menü → Köyüm → `villageScreen/VillageScene`. Misafir girişi + `GET /me` ve `GET /me/village` (`villageScreen/api.ts`, testli); ortada `VillageView`, üst şeritte altın/odun, sağda boş yapı paneli. Sunucuya ulaşılamazsa "Sunucuya bağlanılamadı" + Menü.
-- Sırada: savunma taşıma (`PUT /me/village`), yükseltme, şampiyon kilidi açma. Tarayıcıda sunucuyla henüz denenmedi.
+- **2. PR, savunma taşıma** (Badu, feat/client-koy-tasima): yapıya basınca seçilir (zeminde çerçeve, sağ panelde ad; sabit binada "Taşınamaz"). Yalnız savunmalar sürüklenir; taban tam sayı karolara oturur ve köy içine kırpılır, sürüklerken `VillageView.showGrid` açık. Taslak `villageScreen/draft.ts` (saf, testli): taşı, geri al, sıfırla, değişti mi, istemcide `validateVillage` (sahip olunan seviyeler kayıttan), PUT gövdesi. Geçersizken seçili (yoksa son taşınan) savunma kırmızı, alt çubukta sim'in nedeni. Ters izdüşüm `villageScreen/tilePick.ts` (`screenToVillage` + tutma kayması + karoya oturtma, testli).
+- Alt çubuk: Geri Al, Sıfırla, Kaydet. Kaydet yalnız değişiklik varsa ve taslak geçerliyse açık, istek sürerken kapalı. `api.ts`: `requestJson` (GET/PUT/POST, hata gövdesi `{ code, message }`), `putVillage`, `saveVillage` (401'de misafir girişini yenileyip bir kez tekrar). 200 → taslak yeni kayıt; 400 → sunucu mesajı, taslak kalır.
+- Değişiklik varken Menü'ye ilk basış "Kaydetmeden çık?", ikinci basış çıkar. Sol üst Menü köy yüklenince görünür (hata ekranında yalnız ortadaki).
+- Yerleşim: köy kendi kutusunda (üst çubuk, alt çubuk ve panel arasındaki 2:1 alan); `VillageView` isteğe bağlı `box` alır (verilmezse ARENA_BOX, Baskın aynı), kamera dönüşümsüz. `StructureView.moveTo` / `setTint`, `VillageView.moveStructure` köy ekranı için eklendi.
+- Sınırlar: zemin süsleri ilk yerleşime göre çizilir (taşınan yapının altında süs kalabilir). Tarayıcıda sunucuyla henüz denenmedi.
+- Sırada: savunma yükseltme (`POST /me/village/upgrade`), şampiyon kilidi açma.
 
 ## Sıradaki 3 iş
 
