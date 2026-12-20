@@ -14,12 +14,10 @@ src/
   determinism.test.ts  RNG + aynı girdi = aynı hash testi
   spatial.ts           ortak grup ızgarası ve ayrışma
   battle/              meydan motoru (birimler, tick, zafer, runBattle)
-  raid/                baskın motoru (bırakma, yapılar, savunmalar, sancak, geri çekilme, bitiş, runRaid)
+  raid/                baskın motoru (bırakma, yapılar, savunmalar, sancak, geri çekilme, ganimet, trait'ler, runRaid)
   transition.ts        geçiş (TransitionFn)
   validate.ts          kadro, yerleşim ve köy doğrulama
 ```
-
-Planlanan: `raid/` içinde ganimet ve baskın trait'leri.
 
 ## Komutlar
 
