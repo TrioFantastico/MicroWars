@@ -19,6 +19,7 @@ import {
   isValidTarget,
   onOwnCast,
   onRejected,
+  restoreUsed,
   remainingCharges,
   startAim,
   type AbilityTargeting,
@@ -30,7 +31,7 @@ import { LocalSimSource } from '../battle/LocalSimSource';
 import { meteorEffect, type MeteorEvent } from '../battle/meteorEvent';
 import { MeteorView } from '../battle/MeteorView';
 import { buildLocalMatchInput } from '../battle/matchInput';
-import { slotStartHp, teamSummary } from '../battle/summary';
+import { squadStartHp, teamSummary } from '../battle/summary';
 import { UnitView } from '../battle/UnitView';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
@@ -66,8 +67,8 @@ const CANCEL_HINT_ALPHA = 0.92;
 
 interface SideBar {
   counts: Phaser.GameObjects.Text[];
-  /** Slot başına başlangıç toplam canı; ilk kareden bir kez alınır. */
-  startHp: number[] | null;
+  /** Slot başına başlangıç toplam canı: kapasite x balance canı (dönüşte ilk kare başlangıç değil). */
+  startHp: number[];
   hpFill: Phaser.GameObjects.Rectangle;
 }
 
@@ -111,16 +112,18 @@ export class BattleScene extends PhaseScene {
     this.views = new Map();
     this.ended = false;
     this.meteor = balance.abilities[METEOR_ID];
-    this.targeting = createTargeting(this.meteor?.charges ?? 0);
+    // Maça dönülünce bu odada kullanılmış hak geri gelmez.
+    const online = isOnline(getSession()) ? currentMatch() : null;
+    this.targeting = restoreUsed(
+      createTargeting(this.meteor?.charges ?? 0),
+      online?.abilityUsed ?? 0,
+    );
     super.create();
     this.forward = { 0: this.forwardOf(0), 1: this.forwardOf(1) };
 
     this.source = this.createSource();
     this.buffer = new FrameBuffer(this.source.frameIntervalMs);
-    this.source.onFrame((f) => {
-      this.captureStartHp(f.units);
-      this.buffer.pushFrame(f);
-    });
+    this.source.onFrame((f) => this.buffer.pushFrame(f));
     this.source.onEvents((e) => this.buffer.pushEvents(e));
     this.source.onEnd((r) => this.finish(r));
     this.source.onAbilityRejected(() => (this.targeting = onRejected(this.targeting)));
@@ -203,7 +206,10 @@ export class BattleScene extends PhaseScene {
     const effect = meteorEffect(e, getSession().team);
     const color = SIDE_COLORS[effect.side].unit;
     const screen = this.arenaView.toScreen(e);
-    if (effect.ownCast) this.targeting = onOwnCast(this.targeting);
+    if (effect.ownCast) {
+      this.targeting = onOwnCast(this.targeting);
+      if (isOnline(getSession())) currentMatch()?.recordAbilityUsed(this.targeting.used);
+    }
     if (effect.kind === 'cast') {
       this.meteorView.cast(effect.key, e.tick, screen, this.meteorRadii(), color);
     } else {
@@ -370,19 +376,10 @@ export class BattleScene extends PhaseScene {
     return view;
   }
 
-  private captureStartHp(units: readonly FrameUnit[]): void {
-    const team = getSession().team;
-    for (const t of [team, otherTeam(team)]) {
-      const bar = this.bars[sideOf(t, team)];
-      bar.startHp ??= slotStartHp(units, t, bar.counts.length);
-    }
-  }
-
   private updateBars(units: readonly FrameUnit[]): void {
     const team = getSession().team;
     for (const t of [team, otherTeam(team)]) {
       const bar = this.bars[sideOf(t, team)];
-      if (!bar.startHp) continue;
       const summary = teamSummary(units, t, bar.startHp);
       bar.counts.forEach((text, slot) => text.setText(String(summary.alive[slot] ?? 0)));
       bar.hpFill.setScale(summary.hpRatio, 1);
@@ -424,7 +421,7 @@ export class BattleScene extends PhaseScene {
         0.5,
       ),
     ]);
-    return { counts, startHp: null, hpFill };
+    return { counts, startHp: squadStartHp(squad, balance.champions), hpFill };
   }
 
   /** Takımın rakip tarafa doğru ekran yönü (ileri atılma için). */
