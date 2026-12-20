@@ -39,6 +39,7 @@ const squad = ['barbar', 'barbar', 'okcu', 'dev', 'buyucu'];
 const testBalance: Balance = {
   ...balance,
   timings: {
+    squadSeconds: 0.3,
     introSeconds: 0.3,
     placementSeconds: 2,
     battleMaxSeconds: 0.3,

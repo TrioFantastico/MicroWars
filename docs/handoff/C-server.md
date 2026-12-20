@@ -24,7 +24,7 @@
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
-- (yok)
+- Kadro aşaması: sözleşme hazır (`MatchPhase` `squad`, `squad` mesajı, `invalidSquad`, `timings.squadSeconds`); oda henüz bu aşamaya girmiyor (`MatchRoom.ts` `onJoin` doğrudan `intro`).
 
 ## Sıradaki 3 iş
 
@@ -71,7 +71,7 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'
 - Kilit açma tek transaction: önce `OwnedChampion` eklenir, sonra altın bakiye koşuluyla düşülür; eşzamanlı istekler iki kez ödemez, bakiye eksiye inmez.
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
-- CORS başlıklarını Colyseus ekler, ayrıca middleware yok.
+- CORS başlıklarını Colyseus ekler (gelen `Origin` aynen izinlenir, OPTIONS 204), ayrıca middleware yok; WebSocket origin denetlemez. Geliştirmede ve production'da aynı.
 - Oda kimliği = oda kodu. Oda private: `join` / `joinOrCreate` ile bulunmaz, yalnızca `joinById`. Maç başlayınca kilitlenir, ayrılanın yerine girilemez.
 - Aşama adları shared'daki gibi: ilk aşama `waiting`. Koordinatlar her zaman dünya koordinatı; takım 1 için çevirme istemcide.
 - `place` her seferinde tüm yerleşimi değiştirir; `ready` sonrası yerleşim kilitlenir. İki taraf hazırsa savaş erken başlar.

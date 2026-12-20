@@ -29,11 +29,11 @@
 
 ### Kadro
 
-- Aynı şampiyon en fazla 2 slot. Kadro eşleşmeden önce kilitlenir.
+- Aynı şampiyon en fazla 2 slot. Kadro, iki oyuncu odaya girdikten sonra 20 sn'de aynı anda seçilir ve aşama sonunda kilitlenir.
 
 ### Süreler
 
-- Tanıtım 10 sn, yerleşim 30 sn, savaş en fazla 90 sn, geçiş 10 sn, baskın en fazla 60 sn.
+- Kadro 20 sn, tanıtım 10 sn, yerleşim 30 sn, savaş en fazla 90 sn, geçiş 10 sn, baskın en fazla 60 sn.
 
 ### Yerleşim
 
