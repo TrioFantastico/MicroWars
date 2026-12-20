@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile): aoe `splashDamageRatio` (shared değişikliği, PR açık, ekip onayı bekliyor); denge aracı merge edildi (PR #38)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile): denge aracına `--akilli` bırakma (PR açık); `splashDamageRatio` merge edildi (PR #42)
 
 ## Bitenler
 
@@ -45,8 +45,9 @@
   - Meteor: aynı maç takım 0 meteorlu tekrar oynanır. Hedef: ilk temas (ilk `damage` olayı) frame'inde meteor yarıçapında en çok takım 1 birimi toplayan birimin komşularının merkezi; komut temas tick'i + 1. Rapor: takım 0 zafer oranı meteorsuz/meteorlu ve dönen maç sayıları.
   - Baskın: meteorsuz maçın kazananı `transition` sonrası kadroyla varsayılan köye; birimi olan tüm slotlar şerit ortasından (x şerit ortası, y köy yarısı) tick 1'de bırakılır ("tick 0" ilk adım demek; `runRaid` komutu frame.tick'e göre uygular). Rapor: ortalama ganimet, belediye düşme oranı, ortalama süre, neden dağılımı, savunma türü başına baskın başına ortalama hasar ve en çok hasar veren savunma.
   - Baskın şampiyon katkısı (splash PR'ına eklendi, PR #42): şampiyon başına baskına inen slot sayısı, slot başına ortalama yapı hasarı ve ganimet payı (her kaynak tesisinin ganimeti o tesise verilen hasar oranında şampiyonlara bölünür; paylar toplamı = baskın ganimeti, testli). 200 maç, tohum 1, slot başına: okçu 1209 hasar / 393 altın + 335 odun, büyücü 1046 / 486 + 340, barbar 300 / 17 + 42, dev 279 / 5 + 0, goblin 13 / 3 + 14 (goblin ve yakın dövüşçüler tesise ulaşamadan ölüyor).
+  - Akıllı bırakma (`--akilli`, PR açık; varsayılan değil): `dropCommands` (`cli/denge-report.ts`). Tank tick 1, melee/ranged/aoe 2 sn, raider 4 sn sonra (`SMART_DROP_DELAY_SECONDS`, araç ayarı, balance değil). Hepsi şerit ortası x; raider y = şerit ortasına en yakın kaynak tesisinin y değeri (varsayılan köyde eşit uzaklık, köy sırasıyla altın madeni), diğerleri köy yarısı. Rapor `smartDrop` alanını taşır. Testli (bırakma komutları, determinizm).
   - 200 maç, tohum 1 (~4 sn): büyücü %61.8, okçu %51.0, dev %50.0, barbar %49.3, goblin %37.9; ort. savaş 27.1 sn, süre dolan %0, neden %99.5 yok etme. Meteor takım 0 zaferini %50.0 → %54.0 (+4 puan; 14 maç lehine, 6 aleyhine döndü). Baskın: ort. 980 altın + 787 odun, belediye %0.5 düştü, ort. 29.7 sn, %95 saldıranlar öldü; havan baskın başına 1159 hasar (okçu kulesi 303).
-- aoe yan hedef hasar oranı (PR açık; shared değişikliği, ekip onayı bekliyor): şampiyona isteğe bağlı `splashDamageRatio` (0-1, yoksa 1). Meydanda ana hedef tam hasar, alandaki diğer düşmanlar `hasar × oran` alır (seviye uygulanmış hasar üzerinden). balance.json değişmedi (büyücüde alan yok, oran 1). Baskında birimler tek hedefe vurduğu için etkisiz.
+- aoe yan hedef hasar oranı (merge edildi, PR #42): şampiyona isteğe bağlı `splashDamageRatio` (0-1, yoksa 1). Meydanda ana hedef tam hasar, alandaki diğer düşmanlar `hasar × oran` alır (seviye uygulanmış hasar üzerinden). balance.json değişmedi (büyücüde alan yok, oran 1). Baskında birimler tek hedefe vurduğu için etkisiz.
   - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit: ayna c6a27d02 / 399f3d5e, ayna-meteor a3eb5616 / 25f542d4, dev-büyücü 163028b7 / 97454d57). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
@@ -70,7 +71,7 @@
 - Lint: kökte `pnpm lint`
 - Örnek maç: `pnpm --filter @microwars/sim run sim fixtures/ayna.json`
 - Denge denemesi: `pnpm --filter @microwars/sim run sim fixtures/ayna.json --balance <dosya>.json` (zod ile doğrulanır, balance.json değişmez).
-- Toplu denge raporu: `pnpm --filter @microwars/sim run denge -- --matches 200 --seed 1 [--balance <dosya>.json] [--json rapor.json]` (göreli yollar `packages/sim`'e göre).
+- Toplu denge raporu: `pnpm --filter @microwars/sim run denge -- --matches 200 --seed 1 [--balance <dosya>.json] [--json rapor.json] [--akilli]` (göreli yollar `packages/sim`'e göre).
 
 ## Verilmiş kararlar ve nedenleri
 
