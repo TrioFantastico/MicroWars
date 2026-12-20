@@ -4,18 +4,8 @@ import { balance, defaultPlacements, type SlotIndex, type Vec2 } from '@microwar
 import { currentArena, getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
-import {
-  clampView,
-  FULL_VIEW,
-  isDoubleTap,
-  pinchView,
-  screenToCamera,
-  wheelView,
-  type Bounds,
-  type CameraView,
-  type FingerPair,
-  type Tap,
-} from '../iso/camera';
+import { CameraControls } from '../iso/CameraControls';
+import { clampView, screenToCamera, type Bounds, type CameraView } from '../iso/camera';
 import { screenToWorld } from '../iso/projection';
 import {
   addGroup,
@@ -51,8 +41,6 @@ import { BOTTOM_BAR_HEIGHT, PhaseScene, TOP_BAR_HEIGHT } from './PhaseScene';
 const LONG_PRESS_MS = 350;
 /** Ekran (CSS) pikseli; oyun pikseline displayScale ile çevrilir. */
 const DRAG_THRESHOLD_PX = 10;
-/** Bundan uzun basış dokunuş (tap) sayılmaz. */
-const TAP_MAX_MS = 250;
 /** Bölmek için slotta kalması gereken en az asker. */
 const MIN_SPLIT = 2;
 
@@ -109,7 +97,7 @@ interface CardView {
 /**
  * Yerleşim: alt çubuktaki slot kartlarından arenaya sürükle-bırak, basılı tutarak böl,
  * yerleşmiş grubu taşı veya alt çubuğa bırakıp geri çek, Geri Al, Hazır. İki parmakla veya
- * fare tekerleğiyle yakınlaştır, iki parmakla kaydır, çift dokunuşla tam görünüm.
+ * fare tekerleğiyle yakınlaştır, iki parmakla veya sağ tıkla kaydır, çift dokunuşla tam görünüm.
  * Kurallar saf taslakta (placement/draft); bu sahne yalnızca girdi ve çizim yapar.
  */
 export class PlacementScene extends PhaseScene {
@@ -126,11 +114,8 @@ export class PlacementScene extends PhaseScene {
   private drag: Drag | null = null;
   /** Sürüklenen grubun askerleri (sürükleme başında kurulur, harekette yer değiştirir). */
   private ghost: Figure[] = [];
-  /** Kendi yarıya yakın kamera; girdi bu görünüme göre dünyaya çevrilir. */
-  private view!: CameraView;
-  /** İki parmak hareketi; bütün parmaklar kalkana kadar tek parmak girdisi başlamaz. */
-  private pinch: { view: CameraView; from: FingerPair } | null = null;
-  private lastTap: Tap | null = null;
+  /** Kendi yarıya yakın açılan kamera; girdi bu görünüme göre dünyaya çevrilir. */
+  private controls!: CameraControls;
   /** İlk başarılı yerleştirmeden sonra gizlenir. */
   private hint!: Phaser.GameObjects.Text;
   /** Her yenilemede yeniden kurulan arena nesneleri (gruplar ve varsayılan önizleme). */
@@ -157,8 +142,6 @@ export class PlacementScene extends PhaseScene {
     this.split = null;
     this.press = null;
     this.drag = null;
-    this.pinch = null;
-    this.lastTap = null;
     this.cards = [];
     this.groupObjects = [];
     const match = isOnline(session) ? currentMatch() : null;
@@ -172,7 +155,11 @@ export class PlacementScene extends PhaseScene {
     // Açılıştaki taslak gönderilmez: boş yerleşim sunucudakini ezmesin.
     this.lastSent = JSON.stringify(toPlacements(this.draft));
     super.create();
-    this.setView(clampView(this.placementView(), this.viewport));
+    this.controls = new CameraControls(this, this.viewport, {
+      inMap: (p) => this.inArena(p),
+      cancelGesture: () => this.cancelGesture(),
+    });
+    this.controls.setView(clampView(this.placementView(), this.viewport));
 
     this.ghost = [];
     this.arenaView.setGrid('faint');
@@ -202,6 +189,7 @@ export class PlacementScene extends PhaseScene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.updateTouchAreas, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       match?.onNotice(undefined);
+      this.controls.destroy();
       this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
       this.input.off(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
       this.input.off(Phaser.Input.Events.POINTER_UP, this.onUp, this);
@@ -294,12 +282,7 @@ export class PlacementScene extends PhaseScene {
   // ---- Girdi ----
 
   private onDown(pointer: Phaser.Input.Pointer): void {
-    const fingers = this.fingersDown();
-    if (fingers.length === 2) {
-      this.startPinch([fingers[0]!, fingers[1]!]);
-      return;
-    }
-    this.pinch = null;
+    if (this.controls.down(pointer)) return;
     if (this.locked || this.press || this.drag) return;
     const p = { x: pointer.x, y: pointer.y };
     // Böl tıklamayı kendisi alır; basılı tutma paneli açmaz ama çekince kart sürüklenir
@@ -327,11 +310,7 @@ export class PlacementScene extends PhaseScene {
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
-    if (this.pinch) {
-      const [a, b] = this.fingersDown();
-      if (a && b) this.setView(pinchView(this.pinch.view, this.pinch.from, [a, b], this.viewport));
-      return;
-    }
+    if (this.controls.move(pointer)) return;
     if (this.locked) return;
     const p = { x: pointer.x, y: pointer.y };
     if (this.press && !this.drag) {
@@ -350,11 +329,7 @@ export class PlacementScene extends PhaseScene {
   }
 
   private onUp(pointer: Phaser.Input.Pointer): void {
-    if (this.pinch) {
-      if (this.fingersDown().length === 0) this.pinch = null;
-      return;
-    }
-    if (!this.drag) this.onTap(pointer);
+    if (this.controls.up(pointer, this.drag !== null)) return;
     if (this.locked) return;
     if (this.drag) {
       this.drop({ x: pointer.x, y: pointer.y }, this.dragPoint(pointer));
@@ -370,51 +345,29 @@ export class PlacementScene extends PhaseScene {
     return dragPoint(p, pointer.wasTouch, this.scale.displayScale.x);
   }
 
-  /** Ekrana basan parmaklar (fare sayılmaz). */
-  private fingersDown(): Vec2[] {
-    return [this.input.pointer1, this.input.pointer2]
-      .filter((p) => p?.isDown)
-      .map((p) => ({ x: p.x, y: p.y }));
-  }
-
   /** İkinci parmak indi: süren basış veya sürükleme iptal, grup eski yerinde kalır. */
-  private startPinch(from: FingerPair): void {
+  private cancelGesture(): void {
     this.clearPress();
-    this.lastTap = null;
-    if (this.drag) {
-      this.drag = null;
-      this.clearGhost();
-      this.arenaView.setGrid('faint');
-      this.refresh();
-    }
-    this.pinch = { view: this.view, from };
+    if (!this.drag) return;
+    this.drag = null;
+    this.clearGhost();
+    this.arenaView.setGrid('faint');
+    this.refresh();
   }
 
-  /** Arenada kısa dokunuş; ikincisi tam görünüme döner. */
-  private onTap(pointer: Phaser.Input.Pointer): void {
-    const tap = { x: pointer.x, y: pointer.y, at: pointer.upTime };
-    const scale = this.scale.displayScale.x;
-    const moved = Math.hypot(tap.x - pointer.downX, tap.y - pointer.downY) / scale;
-    const inArena = tap.y >= TOP_BAR_HEIGHT && tap.y < this.scale.height - BOTTOM_BAR_HEIGHT;
-    const isTap = pointer.upTime - pointer.downTime <= TAP_MAX_MS && moved <= DRAG_THRESHOLD_PX;
-    if (!isTap || !inArena || this.inSplitPanel(tap)) {
-      this.lastTap = null;
-      return;
-    }
-    const double = isDoubleTap(this.lastTap, tap, scale);
-    this.lastTap = double ? null : tap;
-    if (double) this.setView(FULL_VIEW(this.viewport));
+  /** Ekran noktası arenada mı (şeritler ve bölme paneli dışında). */
+  private inArena(p: Vec2): boolean {
+    const inBand = p.y >= TOP_BAR_HEIGHT && p.y < this.scale.height - BOTTOM_BAR_HEIGHT;
+    return inBand && !this.inSplitPanel(p);
   }
 
   private onWheel(pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number): void {
-    const p = { x: pointer.x, y: pointer.y };
-    this.setView(wheelView(this.view, p, dy, this.viewport));
+    this.controls.wheel(pointer, dy);
     if (this.drag) this.drawGhost(this.dragPoint(pointer));
   }
 
-  private setView(view: CameraView): void {
-    this.view = view;
-    this.applyView(view);
+  private get view(): CameraView {
+    return this.controls.view;
   }
 
   private onLongPress(slot: SlotIndex): void {

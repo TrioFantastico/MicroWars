@@ -4,9 +4,9 @@ import { screenToVillage } from '../village/projection';
 import { snapToTile } from './draft';
 
 /**
- * Ekran noktası → köy noktası (saf). Köy ekranında ana kamera dönüşümsüz (zoom 1, kayma yok);
- * oyun pikseli doğrudan izdüşümün tersine girer. `grab`: yapıyı tutan noktanın merkezden
- * kayması (köy birimi), sürüklerken yapı parmağın altında kaymasın diye.
+ * Köyün çizildiği düzlemdeki nokta → köy noktası (saf). Ekran noktası önce `screenToCamera` ile
+ * bu düzleme çevrilir (zoom ve kaydırma); tam görünümde ikisi aynıdır. `grab`: yapıyı tutan
+ * noktanın merkezden kayması (köy birimi), sürüklerken yapı parmağın altında kaymasın diye.
  */
 export function screenToVillagePoint(
   s: Vec2,
@@ -18,7 +18,7 @@ export function screenToVillagePoint(
   return { x: v.x + grab.x, y: v.y + grab.y };
 }
 
-/** Ekran noktasından, verilen türdeki yapının karoya oturmuş merkezi. */
+/** Çizim düzlemindeki noktadan, verilen türdeki yapının karoya oturmuş merkezi. */
 export function screenToTile(
   s: Vec2,
   type: string,

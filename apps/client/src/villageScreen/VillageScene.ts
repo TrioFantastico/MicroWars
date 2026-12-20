@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { balance, type Vec2, type VillageStructure } from '@microwars/shared';
 import { SceneKey } from '../flow/session';
+import { CameraControls } from '../iso/CameraControls';
+import { cssToCamera, screenToCamera, type Viewport } from '../iso/camera';
 import type { ScreenBox } from '../iso/projection';
 import { getDeviceId } from '../net/device';
 import { SERVER_URL, serverEndpoints } from '../net/serverUrl';
@@ -37,14 +39,7 @@ import {
 } from './draft';
 import { championUnlockRows, unlockErrorText } from './champions';
 import { screenToTile, screenToVillagePoint } from './tilePick';
-import {
-  boundsOf,
-  expandToMin,
-  pickBadge,
-  pickStructure,
-  rectContains,
-  spriteHit,
-} from './structurePick';
+import { boundsOf, pickAt, rectContains, spriteHit } from './structurePick';
 import { isRateLimited, NET_ERROR_TEXT } from '../net/errors';
 import { markUnlocked, setUnlockedChampions } from './unlockStore';
 import { defenseUpgradeInfo, formatStatChange, resourceLabel, upgradeErrorText } from './upgrade';
@@ -67,9 +62,9 @@ const PANEL = {
   buttonDy: 345,
   reasonDy: 405,
 } as const;
-/** Savunma seviye rozeti: yarı saydam koyu zeminli küçük yazı. */
 /** Rozetin dokunma alanı: ekranda en az bu kadar piksel kare (görsel boyutu değişmez). */
 const BADGE_TOUCH_SCREEN_PX = 44;
+/** Savunma seviye rozeti: yarı saydam koyu zeminli küçük yazı. */
 const BADGE = { background: 'rgba(27, 31, 42, 0.85)', padding: { x: 5, y: 1 } } as const;
 /** Panelin üstündeki sekmeler: Yapılar, Şampiyonlar (px). */
 const TABS = { dy: 40, gap: 8, underlineDy: 34, underlineHeight: 4 } as const;
@@ -136,7 +131,8 @@ interface Press {
 /**
  * Köy ekranı: oyuncunun köyü, üst şeritte altın/odun, sağda yapı paneli, altta Geri Al / Sıfırla /
  * Kaydet. Savunmalar sürüklenerek taşınır (taslak `draft.ts`), Kaydet `PUT /me/village`.
- * Köy ana kamerada (dönüşümsüz, kendi kutusunda); UI ayrı kamerada (PhaseScene kalıbı).
+ * Köy ana kamerada (zoom ve kaydırma: CameraControls); UI ayrı kamerada (PhaseScene kalıbı).
+ * Girdi ekran noktasını `toPlane` ile köyün çizildiği düzleme çevirir.
  */
 export class VillageScene extends Phaser.Scene {
   private ui!: Phaser.GameObjects.Container;
@@ -146,6 +142,7 @@ export class VillageScene extends Phaser.Scene {
   private alive = false;
 
   private view?: VillageView;
+  private controls?: CameraControls;
   private draft?: VillageDraft;
   private token = '';
   private selection?: Phaser.GameObjects.Graphics;
@@ -194,6 +191,7 @@ export class VillageScene extends Phaser.Scene {
   create(): void {
     this.alive = true;
     this.view = undefined;
+    this.controls = undefined;
     this.draft = undefined;
     this.selectedId = null;
     this.press = null;
@@ -208,6 +206,7 @@ export class VillageScene extends Phaser.Scene {
     this.badges = new Map();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.alive = false;
+      this.controls?.destroy();
     });
     const { width, height } = this.scale;
 
@@ -372,6 +371,11 @@ export class VillageScene extends Phaser.Scene {
       this.saveButton,
     ]);
 
+    this.controls = new CameraControls(this, this.viewport, {
+      inMap: (p) => this.inVillageArea(p),
+      cancelGesture: () => this.cancelDrag(),
+    });
+    this.input.on(Phaser.Input.Events.POINTER_WHEEL, this.onWheel, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
     this.input.on(Phaser.Input.Events.POINTER_UP, this.onUp, this);
@@ -476,37 +480,51 @@ export class VillageScene extends Phaser.Scene {
     return p.x < width - PANEL.width && p.y > TOP_BAR_HEIGHT && p.y < height - BOTTOM_BAR.height;
   }
 
+  /** Köyün görünür alanı: çubukların arası, panelin solu. */
+  private get viewport(): Viewport {
+    const { width, height } = this.scale;
+    return {
+      width,
+      height,
+      topBar: TOP_BAR_HEIGHT,
+      bottomBar: BOTTOM_BAR.height,
+      rightBar: PANEL.width,
+    };
+  }
+
+  /** Ekran noktası → köyün çizildiği düzlem (zoom ve kaydırma çözülmüş). */
+  private toPlane(p: Vec2): Vec2 {
+    return this.controls ? screenToCamera(p, this.controls.view, this.viewport) : p;
+  }
+
   private onDown(pointer: Phaser.Input.Pointer): void {
+    if (this.controls?.down(pointer)) return;
     const { view, draft } = this;
     if (!view || !draft || this.busy) return;
     const p = { x: pointer.x, y: pointer.y };
     if (!this.inVillageArea(p)) return;
-    const at = screenToVillagePoint(p, view.village, view.iso);
+    const onPlane = this.toPlane(p);
+    const at = screenToVillagePoint(onPlane, view.village, view.iso);
     // Rozet her zaman en üstte: örtülmüş savunmaya ulaşmak için önce rozete bakılır.
-    const badgeId = pickBadge(
+    const hitId = pickAt(
+      onPlane,
       [...this.badges].map(([id, badge]) => ({
         id,
-        // Ekran pikseli → oyun pikseli: displayScale = oyun boyutu / ekran boyutu.
-        bounds: expandToMin(badge.getBounds(), BADGE_TOUCH_SCREEN_PX * this.scale.displayScale.x),
+        bounds: badge.getBounds(),
         depth: view.structure(id)?.depth ?? 0,
       })),
-      p,
-    )?.id;
-    const badgeHit = draft.structures.find((s) => s.id === badgeId);
-    const hit =
-      badgeHit ??
-      pickStructure(
-        draft.structures.map((s) => {
-          const sv = view.structure(s.id);
-          return {
-            ...s,
-            inFootprint: inFootprint(s, at),
-            visualHit: sv ? this.visualHit(sv) : () => false,
-            depth: sv?.depth ?? 0,
-          };
-        }),
-        p,
-      );
+      draft.structures.map((s) => {
+        const sv = view.structure(s.id);
+        return {
+          id: s.id,
+          inFootprint: inFootprint(s, at),
+          visualHit: sv ? this.visualHit(sv) : () => false,
+          depth: sv?.depth ?? 0,
+        };
+      }),
+      cssToCamera(BADGE_TOUCH_SCREEN_PX, this.controls?.view.zoom ?? 1, this.scale.displayScale.x),
+    );
+    const hit = draft.structures.find((s) => s.id === hitId);
     this.selectedId = hit?.id ?? null;
     // Yapıya basınca bilgisi görünsün diye Yapılar sekmesine geçilir.
     if (hit) this.tab = 'structures';
@@ -539,6 +557,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
+    if (this.controls?.move(pointer)) return;
     const { view, press } = this;
     if (!view || !press || !this.draft) return;
     const p = { x: pointer.x, y: pointer.y };
@@ -551,11 +570,37 @@ export class VillageScene extends Phaser.Scene {
       view.showGrid(true);
       this.fadeOthers(press.id);
     }
-    const target = screenToTile(p, press.type, view.village, view.iso, press.grab);
-    this.apply(moveDefense(this.dragBase!, press.id, target));
+    this.dragTo(p);
   }
 
-  private onUp(): void {
+  /** Sürüklenen savunma ekran noktasının altındaki karoya oturur. */
+  private dragTo(p: Vec2): void {
+    const { view, press, dragBase } = this;
+    if (!view || !press || !dragBase) return;
+    const at = this.toPlane(p);
+    const target = screenToTile(at, press.type, view.village, view.iso, press.grab);
+    this.apply(moveDefense(dragBase, press.id, target));
+  }
+
+  private onWheel(pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number): void {
+    const p = { x: pointer.x, y: pointer.y };
+    if (!this.controls || !this.inVillageArea(p)) return;
+    this.controls.wheel(pointer, dy);
+    if (this.dragging) this.dragTo(p);
+  }
+
+  private onUp(pointer: Phaser.Input.Pointer): void {
+    if (this.controls?.up(pointer, this.dragging)) return;
+    this.endDrag();
+  }
+
+  /** İkinci parmak indi: yapı sürükleme başındaki yerine döner (geri alma adımı da kalmaz). */
+  private cancelDrag(): void {
+    if (this.dragging && this.dragBase) this.draft = this.dragBase;
+    this.endDrag();
+  }
+
+  private endDrag(): void {
     const wasDragging = this.dragging;
     if (wasDragging) {
       this.view?.showGrid(false);
