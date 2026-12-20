@@ -32,7 +32,8 @@ export type SoundId =
   | 'giantHit'
   | 'barbarianCharge'
   | 'goblinCharge'
-  | 'goblinStep';
+  | 'goblinStep'
+  | 'giantRoar';
 
 /** Notalar (Hz). */
 const C5 = 523;
