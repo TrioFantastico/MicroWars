@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), sunum görselleri
+**Son güncelleme:** 2026-12-20, Burak (C), yayında şampiyon kilidi
 
 ## Bitenler
 
@@ -15,7 +15,7 @@
 - Menzilli vuruşlar (PR #80): `damage` olayı artık `battleEvents`'te, yalnız vuranın `behavior`'ı `ranged` veya `aoe` ise (`BattleRunner.ts`); yakın dövüş ve meteor hasarı gitmez. Ölçüm (rastgele kadrolu 200 maç, oyuncu başına): ortalama akış 75 → 483 B/sn, en büyük mesaj 251 → 1095 B.
 - Yeniden bağlanma (`MatchRoom.ts`: `onDrop`, `onReconnect`, `finishIfAbandoned`): koltuk 30 sn tutulur, savaş durmaz; bağlı oyuncu kalmazsa savaş hemen sonuçlanıp kaydedilir, oda kapanır.
 - Şampiyon kilidi: `POST /champions/unlock { championId }` (Bearer token) → güncel profil. Hatalar: 409 `alreadyUnlocked`, 400 `insufficientGold` / `unknownChampion`, 401. Profil yanıtlarında (`/auth/guest`, `/me`, unlock) `unlockedChampions: string[]` var.
-- `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı).
+- `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı). Yayında açık (2026-12-20); `pnpm smoke` kadrosu bedelsiz şampiyonlardan oluştuğu için etkilenmez, canlıda geçti. Kilitli kadronun reddi canlıda denenmedi.
 - Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın yapılmadıysa `raid: null`, `conquestBonus: null`, `defenderLoss` 0.
 - Geçiş (`MatchRoom.ts`: `transitionResult`, `handleRaidDecision`): savaş bitince sim'in `transition`'ı kazanana uygulanır, `transition` mesajı iki oyuncuya da `battleResult`'ın hemen ardından gider. `raidDecision { raid }` yalnızca geçişte ve kazanandan kabul edilir: `true` baskını hemen başlatır, `false` doğrudan `result`, karar gelmezse süre dolunca baskın. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidDecision`.
 - Baskın (`MatchRoom.ts`: `startRaid`, `handleRaidSubmit`, `settleRaid`; `src/rooms/raid.ts`): aşama başlayınca rakibin köyü `players.getVillage` ile okunur, `raidStart` (`RaidInput`) yalnızca saldırana gider. Saldıran bitince `raidSubmit { commands }` yollar; sunucu aynı girdiyle `createRaidEngine`'i yeniden çalıştırır, sonuç yalnızca bu hesaptır. Komutlar `raidDrop`, `raidOrder`, `raidRetreat`; her biri kendi tick'inde uygulanır, geri çekilme baskını o tick'te bitirir. İlk geçerli gönderim aşamayı bitirir. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidCommands` (baskın sürer, yeniden yollanabilir).
@@ -41,7 +41,7 @@ Onaylı sıra (Burak, 2026-12-20). Kadro aşaması iptal edildi (ekip, 2026-12-2
 
 1. İstemcinin baskın sahnesi (B) ile uçtan uca deneme: `raidStart` → yerel sim → `raidSubmit`.
 
-`ENFORCE_CHAMPION_LOCKS`, B'nin kilit açma ekranı main'e girince açılacak. MVP 5 şampiyonla kalır, yeni şampiyon yok.
+MVP 5 şampiyonla kalır, yeni şampiyon yok.
 
 Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'i, atlas, takım maskesi) main'de (PR #23). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
