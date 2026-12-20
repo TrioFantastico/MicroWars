@@ -141,4 +141,5 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
 - [x] Sunum görselleri (Codex): açılış, döngü, mimari, kapanış (`docs/sunum/`)
 - [x] Yerleşimde yakınlaştırma: iki parmak, fare tekerleği, çift dokunuş — Burak (Kutay'a bildirildi), feat/client-yerlesim-zoom
+- [x] Yerleşimde dokunma: daire alan, en yakın grup, parmağın üstünde sürükleme, 44 px butonlar — Burak, feat/client-yerlesim-dokunma
 - [x] Capacitor APK — Badu, feat/client-apk (PR açık; debug APK; sunucu CORS `https://localhost` Burak'ta)

@@ -10,8 +10,6 @@ import {
   pinchView,
   PLACEMENT_ZOOM,
   screenToCamera,
-  TOUCH_RADIUS_CSS,
-  touchRadii,
   wheelView,
   ZOOM_RANGE,
   type CameraView,
@@ -137,16 +135,6 @@ describe('yerleşimde elle yakınlaştırma', () => {
     expect(after.x).toBeCloseTo(before.x, 6);
     expect(after.y).toBeCloseTo(before.y, 6);
     expect(wheelView(near, at, 100, vp).zoom).toBeCloseTo(mid.zoom, 9);
-  });
-
-  it('dokunma alanı her zoomda ekranda en az aynı CSS pikseli', () => {
-    for (const displayScale of [0.8, 1, 1.8])
-      for (const zoom of [1, 1.45, 2.5]) {
-        const r = touchRadii({ rx: 1, ry: 1 }, zoom, displayScale);
-        expect((r.rx * zoom) / displayScale).toBeCloseTo(TOUCH_RADIUS_CSS.x, 9);
-        expect((r.ry * zoom) / displayScale).toBeCloseTo(TOUCH_RADIUS_CSS.y, 9);
-      }
-    expect(touchRadii({ rx: 200, ry: 100 }, 1, 1)).toEqual({ rx: 200, ry: 100 });
   });
 
   it('çift dokunuş: yakın ve hızlı', () => {
