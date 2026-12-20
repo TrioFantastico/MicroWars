@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), savunma yükseltme
+**Son güncelleme:** 2026-12-20, Burak (C), yayın hazırlığı
 
 ## Bitenler
 
@@ -22,18 +22,20 @@
 - Ganimet gerçek motordan gelir (PR #36): `RaidResult.loot` tam sayıdır, %20 payı bundan hesaplanır, %5 kasa sınırı bu payı keser (`raidTransfers`). Uçtan uca test: `MatchRoom.test.ts` "goblin kadrosu…" (varsayılan köy, gerçek motor ve hesap; kasalar bellekte, Postgres yok).
 - Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
 - Savunma yükseltme: `POST /me/village/upgrade { structureId }` (Bearer token) → `{ player, village }` (güncel profil ve köy). Seviye bir artar, bedel `upgradeCost`'tan. Hatalar: 400 `unknownDefense` (sabit binalar dahil) / `insufficientWood`, 409 `maxLevel`, 401.
+- Yayın hazırlığı (Railway; adımlar `docs/deploy.md`): `apps/server/Dockerfile`, `apps/server/railway.json`, kökte `.dockerignore`. Konteyner sırası: `checkEnv` → `prisma migrate deploy` → sunucu. Henüz Railway'e kurulmadı.
+- Ortam denetimi (`src/env.ts`, `src/checkEnv.ts`): production'da `DATABASE_URL`, `SESSION_SECRET` (örnek değer de olmaz) ve `CLIENT_ORIGIN` yoksa hepsini listeleyip durur.
+- Adres kısıtı (`src/cors.ts`): production'da yalnız `CLIENT_ORIGIN`.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
 - (yok)
 
-## Sıradaki 3 iş
+## Sıradaki işler
 
 Onaylı sıra (Burak, 2026-12-20). Kadro aşaması iptal edildi (ekip, 2026-12-20): kadro eşleşmeden önce kilitlenir.
 
-1. Yayın hazırlığı: Railway için Dockerfile / `railway.json`, açılışta migration, ortam değişkeni denetimi.
-2. Railway yayını: Postgres eklentisi + sunucu servisi, istemci statik.
-3. İstemcinin baskın sahnesi (B) ile uçtan uca deneme: `raidStart` → yerel sim → `raidSubmit`.
+1. Railway yayını (`docs/deploy.md`): Postgres eklentisi + sunucu servisi, istemci statik.
+2. İstemcinin baskın sahnesi (B) ile uçtan uca deneme: `raidStart` → yerel sim → `raidSubmit`.
 
 `ENFORCE_CHAMPION_LOCKS`, B'nin kilit açma ekranı main'e girince açılacak. MVP 5 şampiyonla kalır, yeni şampiyon yok.
 
@@ -77,7 +79,9 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'
 - Kilit açma tek transaction: önce `OwnedChampion` eklenir, sonra altın bakiye koşuluyla düşülür; eşzamanlı istekler iki kez ödemez, bakiye eksiye inmez.
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
-- CORS başlıklarını Colyseus ekler, ayrıca middleware yok. Gelen her `Origin` kabul edilir (WebSocket dahil), production'da da; kısıtlanacaksa `matchMaker.controller.getCorsHeaders` ezilir.
+- CORS başlıklarını Colyseus ekler, ayrıca middleware yok. Geliştirmede her `Origin` kabul edilir. Production'da `restrictOrigins`, `matchMaker.controller.getCorsHeaders`'ı ezer (HTTP + matchmake) ve WebSocket el sıkışmasında izinsiz adrese 403 döner. `Origin` yollamayan istemci (sağlık denetimi, curl) engellenmez; asıl koruma token'dır.
+- `prisma` paketi `dependencies`'te: migration yayında da çalışır. `importFileExtension = "js"` şemada sabit; yoksa Docker'da `.ts` import'lu client üretilir ve sunucu açılmaz.
+- `railway.json` kökte değil `apps/server`'da: aynı repodan kurulacak istemci servisi sunucu ayarlarını almasın.
 - Oda kimliği = oda kodu. Oda private: `join` / `joinOrCreate` ile bulunmaz, yalnızca `joinById`. Maç başlayınca kilitlenir, ayrılanın yerine girilemez.
 - Aşama adları shared'daki gibi: ilk aşama `waiting`. Koordinatlar her zaman dünya koordinatı; takım 1 için çevirme istemcide.
 - `place` her seferinde tüm yerleşimi değiştirir; `ready` sonrası yerleşim kilitlenir. İki taraf hazırsa savaş erken başlar.
