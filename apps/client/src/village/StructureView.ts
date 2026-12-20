@@ -30,7 +30,6 @@ const BOX_TINT = 0.6;
 const HP_BAR = { widthRatio: 0.5, height: 4, gap: 4, backAlpha: 0.6 } as const;
 /** Atış izinin çıktığı nokta: görsel yüksekliğinin bu oranı kadar yukarıda. */
 const MUZZLE_RATIO = 0.6;
-/** Köy ekranı seviye rozeti: görselin üstünde, yarı saydam koyu zeminli küçük yazı. */
 
 /** Yapının balance'taki taban boyutu (bina veya savunma); bilinmeyen tür 1x1. */
 export function structureSizeOf(type: StructureTypeId): StructureSize {
