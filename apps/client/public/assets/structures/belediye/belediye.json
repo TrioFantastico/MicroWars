@@ -1,0 +1,73 @@
+{
+  "frames": {
+    "intact_00": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 176,
+        "h": 176
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 176,
+        "h": 176
+      },
+      "sourceSize": {
+        "w": 176,
+        "h": 176
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.75
+      }
+    },
+    "destroyed_00": {
+      "frame": {
+        "x": 176,
+        "y": 0,
+        "w": 176,
+        "h": 176
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 176,
+        "h": 176
+      },
+      "sourceSize": {
+        "w": 176,
+        "h": 176
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.75
+      }
+    }
+  },
+  "meta": {
+    "image": "belediye.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 352,
+      "h": 176
+    },
+    "scale": "1",
+    "animations": {
+      "intact": {
+        "frames": 1,
+        "fps": 1,
+        "loop": false
+      },
+      "destroyed": {
+        "frames": 1,
+        "fps": 1,
+        "loop": false
+      }
+    }
+  }
+}

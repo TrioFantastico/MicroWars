@@ -35,13 +35,18 @@ def quantize(pixels, mask):
     return result
 
 
-def validate(atlas, sheets, files):
-    expected = [f"{anim}_{direction}_{i:02d}"
-                for direction in ("G", "GD", "D", "KD", "K")
-                for anim, count in (("idle", 4), ("walk", 6), ("attack", 6), ("death", 6))
-                for i in range(count)]
+def validate(atlas, sheets, files, structure):
+    if structure:
+        expected = ["intact_00", "destroyed_00"]
+        if "attack" in atlas["meta"]["animations"]:
+            expected.extend(f"attack_{i:02d}" for i in range(4))
+    else:
+        expected = [f"{anim}_{direction}_{i:02d}"
+                    for direction in ("G", "GD", "D", "KD", "K")
+                    for anim, count in (("idle", 4), ("walk", 6), ("attack", 6), ("death", 6))
+                    for i in range(count)]
     if list(atlas["frames"]) != expected:
-        raise ValueError("Atlas 110 karelik sözleşmeye uymuyor")
+        raise ValueError("Atlas kare adları veya sırası hatalı")
     size = atlas["meta"]["size"]
     for data in files:
         if struct.unpack(">II", data[16:24]) != (size["w"], size["h"]):
@@ -56,14 +61,16 @@ def validate(atlas, sheets, files):
         a, m = alpha[:, y:y+n, x:x+n]
         if not a.any() or a[[0, -1]].any() or a[:, [0, -1]].any():
             raise ValueError(f"{name} boş veya kenara taşıyor")
-        if name.startswith("idle_") and not m.any():
+        if (structure or name.startswith("idle_")) and not m.any():
             raise ValueError(f"{name} takım maskesi boş")
 
 
-def save(character, frames, output, cache):
+def save(asset, frames, output, cache, *, structure_animations=None):
+    structure = structure_animations is not None
+    animations = structure_animations if structure else ANIMATIONS
     n = frames[0][0].shape[0]
-    w = n * sum(anim["frames"] for anim in ANIMATIONS.values())
-    h = n * len(DIRECTIONS)
+    w = n * sum(anim["frames"] for anim in animations.values())
+    h = n if structure else n * len(DIRECTIONS)
     sheets = np.zeros((2, h, w, 4), dtype=np.uint8)
     entries = {}
     for index, (color, mask, name) in enumerate(frames):
@@ -76,14 +83,14 @@ def save(character, frames, output, cache):
             "sourceSize": dict(w=n, h=n), "pivot": dict(x=PIVOT[0], y=PIVOT[1]),
         }
     atlas = {"frames": entries, "meta": {
-        "image": character + ".png", "format": "RGBA8888",
-        "size": dict(w=w, h=h), "scale": "1", "animations": ANIMATIONS}}
+        "image": asset + ".png", "format": "RGBA8888",
+        "size": dict(w=w, h=h), "scale": "1", "animations": animations}}
     files = [png(pixels) for pixels in sheets]
-    validate(atlas, sheets, files)
+    validate(atlas, sheets, files, structure)
     output.mkdir(parents=True, exist_ok=True)
     for suffix, data in zip((".png", "_mask.png"), files):
-        (output / (character + suffix)).write_bytes(data)
-    (output / (character + ".json")).write_text(json.dumps(atlas, indent=2) + "\n")
+        (output / (asset + suffix)).write_bytes(data)
+    (output / (asset + ".json")).write_text(json.dumps(atlas, indent=2) + "\n")
 
     color, mask = sheets
     teams = []
