@@ -1,5 +1,6 @@
 import {
   createDefaultVillage,
+  upgradeCost,
   type Balance,
   type Level,
   type VillageLayout,
@@ -85,6 +86,32 @@ export function moveDefenses(
       structures: structures.map((s) =>
         Object.hasOwn(ownedLevels, s.id) ? { ...s, level: ownedLevels[s.id] } : s,
       ),
+    },
+  };
+}
+
+export type DefenseUpgrade =
+  | { ok: true; village: VillageLayout; cost: ReturnType<typeof upgradeCost> }
+  | { ok: false; error: 'unknownDefense' | 'maxLevel' };
+
+/** Savunmayı bir seviye yükseltilmiş köy ve bedeli. Bakiyeyi denetlemez; sabit binalar yükselmez. */
+export function upgradeDefense(
+  current: VillageLayout,
+  structureId: string,
+  balance: Balance,
+): DefenseUpgrade {
+  const target = splitVillage(current.structures, balance).defenses.find(
+    (d) => d.id === structureId,
+  );
+  if (!target) return { ok: false, error: 'unknownDefense' };
+  const level = (target.level ?? 1) + 1;
+  if (level > balance.upgrades.maxLevel) return { ok: false, error: 'maxLevel' };
+  return {
+    ok: true,
+    cost: upgradeCost('defense', level, balance),
+    village: {
+      ...current,
+      structures: current.structures.map((s) => (s.id === structureId ? { ...s, level } : s)),
     },
   };
 }

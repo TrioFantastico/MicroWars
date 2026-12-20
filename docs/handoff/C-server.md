@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), gerçek motorla ganimetli baskın testi
+**Son güncelleme:** 2026-12-20, Burak (C), savunma yükseltme
 
 ## Bitenler
 
@@ -21,6 +21,7 @@
 - Baskın ekonomisi: `raidTransfers` (`src/economy.ts`, saf hesap) ve `createRaidStore(db, balance).settleRaid({ matchId, result })` (`src/db/raids.ts`): bakiyeler, `Match.raidSettledAt` ve `Match.raidResult` tek transaction'da. Rapor: saldıranın `earned`'ü meydan ödülü + `loot` + `conquestBonus`; `raid`, `defenderLoss`, `conquestBonus` iki raporda da aynı.
 - Ganimet gerçek motordan gelir (PR #36): `RaidResult.loot` tam sayıdır, %20 payı bundan hesaplanır, %5 kasa sınırı bu payı keser (`raidTransfers`). Uçtan uca test: `MatchRoom.test.ts` "goblin kadrosu…" (varsayılan köy, gerçek motor ve hesap; kasalar bellekte, Postgres yok).
 - Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
+- Savunma yükseltme: `POST /me/village/upgrade { structureId }` (Bearer token) → `{ player, village }` (güncel profil ve köy). Seviye bir artar, bedel `upgradeCost`'tan. Hatalar: 400 `unknownDefense` (sabit binalar dahil) / `insufficientWood`, 409 `maxLevel`, 401.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -28,9 +29,13 @@
 
 ## Sıradaki 3 iş
 
-Onaylı PR sırası (2026-12-20). **[SIM]** işaretlilerde Batu'nun fonksiyonu main'de yoksa başlamadan kullanıcıya sorulur.
+Onaylı sıra (Burak, 2026-12-20). Kadro aşaması iptal edildi (ekip, 2026-12-20): kadro eşleşmeden önce kilitlenir.
 
-1. İstemcinin baskın sahnesi (B) ile uçtan uca deneme: `raidStart` → yerel sim → `raidSubmit`.
+1. Yayın hazırlığı: Railway için Dockerfile / `railway.json`, açılışta migration, ortam değişkeni denetimi.
+2. Railway yayını: Postgres eklentisi + sunucu servisi, istemci statik.
+3. İstemcinin baskın sahnesi (B) ile uçtan uca deneme: `raidStart` → yerel sim → `raidSubmit`.
+
+`ENFORCE_CHAMPION_LOCKS`, B'nin kilit açma ekranı main'e girince açılacak. MVP 5 şampiyonla kalır, yeni şampiyon yok.
 
 Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'i, atlas, takım maskesi) main'de (PR #23). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
@@ -65,13 +70,14 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'
 - Prisma 7'de `migrate dev` client üretmez. Client `postinstall`'da, ayrıca `db:migrate` sonunda üretilir; typecheck/test/build üretmez, paralel çalışabilir.
 - Village iki JSON alanı tutar: `buildings` (sabit) ve `defenses` (taşınabilir, seviyeli). Alan ölçüsü balance'tan okunur.
 - `PUT /me/village` yalnızca taşır: sahip olunan her savunma, kayıttaki türüyle listede olmalı. Eksik savunma kabul edilseydi seviyesi kalıcı silinirdi; tür değişseydi seviye başka türe geçerdi. Seviye hep kayıttan yazılır; yollanan yalnızca denetlenir (kayıttakinden yüksekse 400).
+- Savunma yükseltme tek transaction: önce köy satırı kilitlenir (eşzamanlı istekler sıraya girer), odun bakiye koşuluyla düşülür, sonra seviye yazılır. Aynı istek iki kez gelirse iki seviye yükseltir; istemci düğmeyi yanıt gelene kadar kapatmalı.
 - Köy sıfırlama (Burak, 2026-12-20): kayıt geçersizse yalnızca konumlar varsayılana döner, savunma seviyeleri yapı id'sine göre korunur (`resetVillage`). Varsayılan köyde id'si olmayan savunma düşer; `defaultDefenses` id'leri bu yüzden değiştirilmemeli.
 - Match.seed Postgres Int olduğu için 31 bit üretilmeli.
 - Yeni oyuncu: `economy.startingGold` altın, 0 odun, yalnızca `unlockCost` 0 olan şampiyonlar seviye 1 (`newPlayerData`; seed de bunu kullanır). Seed tekrar çalıştırılabilir; var olan oyuncunun yalnızca geçersiz kalmış köyünü sıfırlar: kilitten önce oluşan yerel oyuncularda 5 şampiyon açık ve 0 altın kalır.
 - Kilit açma tek transaction: önce `OwnedChampion` eklenir, sonra altın bakiye koşuluyla düşülür; eşzamanlı istekler iki kez ödemez, bakiye eksiye inmez.
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
-- CORS başlıklarını Colyseus ekler, ayrıca middleware yok.
+- CORS başlıklarını Colyseus ekler, ayrıca middleware yok. Gelen her `Origin` kabul edilir (WebSocket dahil), production'da da; kısıtlanacaksa `matchMaker.controller.getCorsHeaders` ezilir.
 - Oda kimliği = oda kodu. Oda private: `join` / `joinOrCreate` ile bulunmaz, yalnızca `joinById`. Maç başlayınca kilitlenir, ayrılanın yerine girilemez.
 - Aşama adları shared'daki gibi: ilk aşama `waiting`. Koordinatlar her zaman dünya koordinatı; takım 1 için çevirme istemcide.
 - `place` her seferinde tüm yerleşimi değiştirir; `ready` sonrası yerleşim kilitlenir. İki taraf hazırsa savaş erken başlar.

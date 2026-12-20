@@ -43,6 +43,10 @@ describe.skipIf(!url)('PlayerStore (Postgres)', () => {
     expect(await store.getProfile(randomUUID())).toBeNull();
     expect(await store.getVillage(randomUUID())).toBeNull();
     expect(await store.saveDefenses(randomUUID(), [])).toBeNull();
+    expect(await store.upgradeDefense(randomUUID(), 'havan')).toEqual({
+      ok: false,
+      error: 'playerNotFound',
+    });
     expect(await store.unlockChampion(randomUUID(), 'dev')).toEqual({
       ok: false,
       error: 'playerNotFound',
@@ -101,6 +105,79 @@ describe.skipIf(!url)('PlayerStore (Postgres)', () => {
         ...Array.from({ length: 4 }, () => store.getVillage(id)),
       ]);
       expect((await stored(id)).defenses).toEqual(at(25, 5, 1));
+    });
+  });
+
+  describe('upgradeDefense', () => {
+    const { maxLevel, defense } = balance.upgrades;
+    const [first, second] = balance.village.defaultDefenses;
+    const cost = (level: number) => defense.costByLevel[String(level)]!;
+    const allLevels = cost(2) + cost(3);
+    const playerWithWood = async (wood: number) => {
+      const { id } = await store.findOrCreateGuest({
+        deviceId: `${deviceId}-${randomUUID()}`,
+        name: 'Yükseltme',
+      });
+      await db.player.update({ where: { id }, data: { wood } });
+      return id;
+    };
+    const levelOf = async (id: string, structureId: string) =>
+      (await store.getVillage(id))!.structures.find((s) => s.id === structureId)!.level ?? 1;
+    const woodOf = async (id: string) => (await store.getProfile(id))!.wood;
+
+    it('tam yeten odunla yükseltir, bedeli düşer, konumlar değişmez', async () => {
+      const id = await playerWithWood(cost(2));
+      const before = (await store.getVillage(id))!;
+      const result = await store.upgradeDefense(id, first!.id);
+      expect(result).toMatchObject({ ok: true, player: { id, wood: 0 } });
+      const village = await store.getVillage(id);
+      expect(village).toEqual(result.ok && result.village);
+      expect(village!.structures).toEqual(
+        before.structures.map((s) => (s.id === first!.id ? { ...s, level: 2 } : s)),
+      );
+    });
+
+    it('odun yetmezse hiçbir şey değişmez', async () => {
+      const id = await playerWithWood(cost(2) - 1);
+      expect(await store.upgradeDefense(id, first!.id)).toEqual({
+        ok: false,
+        error: 'insufficientWood',
+      });
+      expect(await woodOf(id)).toBe(cost(2) - 1);
+      expect(await levelOf(id, first!.id)).toBe(1);
+    });
+
+    it('bina veya bilinmeyen yapı odun düşürmez', async () => {
+      const id = await playerWithWood(allLevels);
+      for (const structureId of [balance.village.buildings[0]!.id, 'yok']) {
+        expect(await store.upgradeDefense(id, structureId)).toEqual({
+          ok: false,
+          error: 'unknownDefense',
+        });
+      }
+      expect(await woodOf(id)).toBe(allLevels);
+    });
+
+    it('eşzamanlı istekler azami seviyede durur, her seviye bir kez ödenir', async () => {
+      const id = await playerWithWood(allLevels * 2);
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () => store.upgradeDefense(id, first!.id)),
+      );
+      expect(results.filter((r) => r.ok)).toHaveLength(maxLevel - 1);
+      expect(results.filter((r) => !r.ok && r.error === 'maxLevel')).toHaveLength(6 - maxLevel);
+      expect(await levelOf(id, first!.id)).toBe(maxLevel);
+      expect(await woodOf(id)).toBe(allLevels);
+    });
+
+    it('eşzamanlı farklı savunmalar bakiyeyi aşamaz', async () => {
+      const id = await playerWithWood(cost(2));
+      const results = await Promise.all([
+        store.upgradeDefense(id, first!.id),
+        store.upgradeDefense(id, second!.id),
+      ]);
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(await woodOf(id)).toBe(0);
+      expect((await levelOf(id, first!.id)) + (await levelOf(id, second!.id))).toBe(3);
     });
   });
 

@@ -1,7 +1,13 @@
 import type { Balance, VillageLayout } from '@microwars/shared';
 import type { ValidationResult } from '@microwars/sim';
 import { Prisma } from '../generated/prisma/client.js';
-import { moveDefenses, readStoredVillage, resetVillage, splitVillage } from '../village.js';
+import {
+  moveDefenses,
+  readStoredVillage,
+  resetVillage,
+  splitVillage,
+  upgradeDefense,
+} from '../village.js';
 import type { Db } from './client.js';
 import { newPlayerData, type NewPlayerInput } from './newPlayer.js';
 
@@ -20,6 +26,12 @@ export type UnlockFailure =
 export type UnlockResult =
   { ok: true; player: PlayerProfile } | { ok: false; error: UnlockFailure };
 
+export type UpgradeFailure = 'unknownDefense' | 'maxLevel' | 'insufficientWood' | 'playerNotFound';
+
+export type UpgradeResult =
+  | { ok: true; player: PlayerProfile; village: VillageLayout }
+  | { ok: false; error: UpgradeFailure };
+
 export interface PlayerStore {
   /** Cihazın oyuncusunu döner, yoksa oluşturur. Var olan oyuncunun adı değişmez. */
   findOrCreateGuest(input: NewPlayerInput): Promise<PlayerProfile>;
@@ -34,6 +46,8 @@ export interface PlayerStore {
     playerId: string,
     defenses: unknown,
   ): Promise<ValidationResult<VillageLayout> | null>;
+  /** Savunmayı bir seviye yükseltir ve bedeli (balance upgrades.defense) düşer; ikisi tek transaction'da. */
+  upgradeDefense(playerId: string, structureId: string): Promise<UpgradeResult>;
   /** Bedeli (balance unlockCost) düşer ve şampiyonu ekler; ikisi birden olur ya da hiçbiri olmaz. */
   unlockChampion(playerId: string, championId: string): Promise<UnlockResult>;
 }
@@ -109,6 +123,28 @@ export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
         const moved = moveDefenses(current, defenses, balance);
         if (moved.ok) await writeVillage(tx, playerId, moved.value);
         return moved;
+      }),
+
+    upgradeDefense: (playerId, structureId) =>
+      db.$transaction(async (tx): Promise<UpgradeResult> => {
+        // Köy kilidi eşzamanlı yükseltmeleri sıraya sokar: her istek bir öncekinin seviyesini görür.
+        const current = await lockVillage(tx, playerId);
+        if (!current) return { ok: false, error: 'playerNotFound' };
+        const upgrade = upgradeDefense(current, structureId, balance);
+        if (!upgrade.ok) return upgrade;
+        const { resource, amount } = upgrade.cost;
+        // Bakiye koşulu güncellemenin içinde: eşzamanlı bir harcama bakiyeyi eksiye düşüremez.
+        const paid = await tx.player.updateMany({
+          where: { id: playerId, [resource]: { gte: amount } },
+          data: { [resource]: { decrement: amount } },
+        });
+        if (paid.count === 0) return { ok: false, error: 'insufficientWood' };
+        await writeVillage(tx, playerId, upgrade.village);
+        const player = await tx.player.findUniqueOrThrow({
+          where: { id: playerId },
+          select: profileSelect,
+        });
+        return { ok: true, player, village: upgrade.village };
       }),
 
     async unlockChampion(playerId, championId) {
