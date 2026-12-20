@@ -50,11 +50,8 @@ import {
   type MatchMemory,
 } from './resumeStore';
 import { buildRaidSubmit, canRetrySubmit } from './raidSubmit';
-import { serverEndpoints, type ServerEndpoints } from './serverUrl';
+import { SERVER_URL, serverEndpoints, type ServerEndpoints } from './serverUrl';
 import { stateToFrame } from './stateFrame';
-
-/** Kök .env VITE_SERVER_URL (ws/wss, ör. tünel); yoksa yerel geliştirme sunucusu. */
-const SERVER_URL: string = import.meta.env.VITE_SERVER_URL ?? 'ws://localhost:2567';
 
 /** Şemadan çözülen oda durumu (salt okunur); MapSchema/ArraySchema yinelenebilir. */
 interface RoomState {

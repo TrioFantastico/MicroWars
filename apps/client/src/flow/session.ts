@@ -131,6 +131,8 @@ export const SceneKey = {
   /** Online bekleme ekranı (rakip karar veriyor, rakip saldırıyor, rapor bekleniyor). */
   Waiting: 'Waiting',
   Lobby: 'Lobby',
+  /** Köy ekranı (Menü → Köyüm). */
+  Village: 'Village',
   Error: 'Error',
   /** Her sahnenin üstünde duran bağlantı bandı. */
   Status: 'Status',

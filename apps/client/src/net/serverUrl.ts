@@ -1,3 +1,6 @@
+/** Kök .env VITE_SERVER_URL (ws/wss, ör. tünel); yoksa yerel geliştirme sunucusu. */
+export const SERVER_URL: string = import.meta.env.VITE_SERVER_URL ?? 'ws://localhost:2567';
+
 /** Sunucunun iki adresi: HTTP uçları (/auth/guest) ve Colyseus oda bağlantısı. */
 export interface ServerEndpoints {
   http: string;

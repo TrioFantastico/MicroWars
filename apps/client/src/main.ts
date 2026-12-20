@@ -13,6 +13,7 @@ import { SquadScene } from './scenes/SquadScene';
 import { TransitionScene } from './scenes/TransitionScene';
 import { StatusScene } from './scenes/StatusScene';
 import { WaitingScene } from './scenes/WaitingScene';
+import { VillageScene } from './villageScreen/VillageScene';
 
 // Yatay ekran, mantıksal çözünürlük 1280x720; FIT ile web ve Android'e ölçeklenir.
 new Phaser.Game({
@@ -41,6 +42,7 @@ new Phaser.Game({
     RaidResultScene,
     ResultScene,
     WaitingScene,
+    VillageScene,
     ErrorScene,
     // En sonda: diğer sahnelerin üstünde çizilir.
     StatusScene,

@@ -6,7 +6,7 @@
 
 ## 5 dakikada durum
 
-Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı yok.
+Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı: iskelet var (salt okunur); taşıma, yükseltme, kilit sırada.
 
 ## Bitenler
 
@@ -30,6 +30,11 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - **Yerleşim kamerası** (`iso/camera.ts`, testli): kendi yarıya ~1.45x, şeritlerle çakışmayacak kadar; girdi `screenToCamera` ile dünyaya çevrilir. Savaş açılışta aynı görünümden 600 ms'de tam görünüme açılır (`BattleScene.openView`).
 - **Gerçek diziliş** (`placement/formation.ts`): `previewFormation` = sim `groupFormation` + sim'in `clampToArena` kırpması. Yerleşmiş gruplar, sürüklenen gölge (geçersizse kırmızı) ve soluk varsayılan önizleme küçük askerlerle (`addChampionFigure`, savaştaki ölçek); ad + sayı üstte. Test, savaşın ilk karesiyle sıra/slot/konumu karşılaştırır (fark ≤ bir tick'lik yürüme: sim birimleri kırpmadan oluşturur, kırpma her tick sonunda; kullanıcı kararıyla istemcide aynalandı, sim değişmedi).
 - **Okunurluk** (`battle/unitLook.ts`): ölçek 0.8, ayak gölgesi + own/enemy halkası, yüklemede üretilen 1 px kontur, id'ye göre parlaklık ve animasyon kayması, derinlik gölgesi.
+
+## Köy ekranı
+
+- **1. PR, iskelet (salt okunur)** (Badu, feat/client-koy-iskelet): Menü → Köyüm → `villageScreen/VillageScene`. Misafir girişi + `GET /me` ve `GET /me/village` (`villageScreen/api.ts`, testli); ortada `VillageView`, üst şeritte altın/odun, sağda boş yapı paneli. Sunucuya ulaşılamazsa "Sunucuya bağlanılamadı" + Menü.
+- Sırada: savunma taşıma (`PUT /me/village`), yükseltme, şampiyon kilidi açma. Tarayıcıda sunucuyla henüz denenmedi.
 
 ## Sıradaki 3 iş
 

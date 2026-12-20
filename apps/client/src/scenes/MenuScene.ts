@@ -20,7 +20,7 @@ const SQUAD = {
   thumbDx: -32,
   thumbLabelDx: 18,
 } as const;
-const BUTTON_Y = { change: 310, create: 420, join: 500, training: 580 } as const;
+const BUTTON_Y = { change: 310, create: 420, join: 500, training: 580, village: 660 } as const;
 
 /** Antrenman yalnızca geliştirmede veya `?antrenman=1` ile görünür. */
 function trainingVisible(): boolean {
@@ -62,6 +62,7 @@ export class MenuScene extends Phaser.Scene {
     if (trainingVisible()) {
       new Button(this, cx, BUTTON_Y.training, 'Antrenman', () => this.start({ kind: 'training' }));
     }
+    new Button(this, cx, BUTTON_Y.village, 'Köyüm', () => this.scene.start(SceneKey.Village));
 
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => this.onKey(event));
   }
