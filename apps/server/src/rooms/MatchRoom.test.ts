@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
 import { matchMaker, Server } from '@colyseus/core';
 import { Client, type Room } from '@colyseus/sdk';
@@ -23,9 +24,10 @@ import { runBattle, runRaid, transition } from '@microwars/sim';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { signToken } from '../auth/token.js';
 import { config } from '../config.js';
-import type { MatchRecord } from '../db/matches.js';
-import type { PlayerProfile } from '../db/players.js';
-import type { RaidSettlement } from '../db/raids.js';
+import { createDb, type Db } from '../db/client.js';
+import { createMatchStore, type MatchRecord } from '../db/matches.js';
+import { createPlayerStore, type PlayerProfile } from '../db/players.js';
+import { createRaidStore, type RaidSettlement } from '../db/raids.js';
 import { NO_RESOURCES, raidTransfers, sumResources, type RaidTransfers } from '../economy.js';
 import { createMatchRoom } from './MatchRoom.js';
 import type { MatchState } from './MatchState.js';
@@ -116,6 +118,12 @@ const lootWallets = {
 const GRACE_ROOM = 'grace-test';
 const RAID_GRACE_SECONDS = 0.2;
 
+/** Baskın odası, yeniden bağlanma süresi kısa. */
+const RAID_IMPATIENT_ROOM = 'raid-impatient-test';
+/** Aynı oda gerçek Postgres depolarıyla; yalnızca TEST_DATABASE_URL verilince tanımlanır. */
+const RAID_DB_ROOM = 'raid-db-test';
+const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+
 /** Her oyuncunun köyü ayırt edilebilsin diye savunma seviyeleri farklı. */
 const villageOf = (playerId: string) => {
   const village = createDefaultVillage(balance);
@@ -167,6 +175,7 @@ describe('MatchRoom', () => {
   let failSave = false;
   let failVillage = false;
   let failSettle = false;
+  let db: Db | undefined;
 
   beforeAll(async () => {
     config.sessionSecret = 'test-secret';
@@ -226,6 +235,20 @@ describe('MatchRoom', () => {
         reconnectSeconds: RECONNECT_SECONDS,
       }),
     );
+    const raidImpatient = { balance: raidBalance, reconnectSeconds: RECONNECT_SECONDS };
+    server.define(RAID_IMPATIENT_ROOM, createMatchRoom({ ...deps, ...raidImpatient }));
+    if (testDatabaseUrl) {
+      db = createDb(testDatabaseUrl);
+      server.define(
+        RAID_DB_ROOM,
+        createMatchRoom({
+          ...raidImpatient,
+          players: createPlayerStore(db, balance),
+          matches: createMatchStore(db),
+          raids: createRaidStore(db, balance),
+        }),
+      );
+    }
     const port = await freePort();
     await server.listen(port);
     endpoint = `ws://localhost:${port}`;
@@ -243,7 +266,10 @@ describe('MatchRoom', () => {
     vi.restoreAllMocks();
   });
 
-  afterAll(() => server.gracefullyShutdown(false));
+  afterAll(async () => {
+    await server.gracefullyShutdown(false);
+    await db?.$disconnect();
+  });
 
   const options = (playerId: string, overrides: object = {}) => ({
     token: signToken(playerId),
@@ -842,6 +868,97 @@ describe('MatchRoom', () => {
       expect(back.reports[0]).toMatchObject({ defenderLoss: fromDefender, earned: battleLoss });
       expect(back.raidStarts).toEqual([]);
     });
+
+    /** Baskın sürerken savunanın odadan kalıcı çıkışı. */
+    const exits = {
+      'çıkıp yeni oda açar': async (attacker: Tracked, defender: Tracked, token: string) => {
+        await defender.room.leave();
+        await untilDropped(attacker, defender);
+        await untilPhase(await create({ token }), 'waiting');
+      },
+      'sayfayı kapatır, dönüş süresi dolar': async (attacker: Tracked, defender: Tracked) => {
+        const token = drop(defender);
+        await untilDropped(attacker, defender);
+        const room = matchMaker.getLocalRoomById(attacker.room.roomId);
+        // SDK anahtarı "oda:anahtar" biçimindedir.
+        const seatToken = token.split(':')[1]!;
+        await until(() =>
+          expect(room.hasReservedSeat(defender.room.sessionId, seatToken)).toBe(false),
+        );
+        await expect(new Client(endpoint).reconnect(token)).rejects.toThrow();
+      },
+    };
+    type Exit = keyof typeof exits;
+    const exitNames = Object.keys(exits) as Exit[];
+
+    it.each(exitNames)('savunan %s: baskın sürer, ödenir, saldıran raporunu alır', async (exit) => {
+      const { attacker, defender, defenderId } = await finishBattle(RAID_IMPATIENT_ROOM);
+      await untilStart(attacker);
+      await exits[exit](attacker, defender, signToken(defenderId));
+      expect(attacker.state().phase).toBe('raid');
+      attacker.room.send(ClientMessage.RaidSubmit, { commands });
+      await untilReports(attacker);
+      const { result } = runRaid(raidBalance, attacker.raidStarts[0]!, commands);
+      expect(settled).toEqual([{ matchId: 'match-1', result }]);
+      expect(saved[0]!.rewards).toEqual(expectedRewards(attacker.results[0]!.result));
+      expect(attacker.reports[0]).toMatchObject({
+        raid: result,
+        earned: sumResources(battleWin, loot, conquestBonus),
+        defenderLoss: fromDefender,
+      });
+    });
+
+    it.skipIf(!testDatabaseUrl).each(['bağlı kalır', ...exitNames] as const)(
+      'Postgres: savunan %s; ödül, ganimet ve kayıp bakiyelere yazılır',
+      async (exit) => {
+        const store = createPlayerStore(db!, balance);
+        const guest = async () =>
+          (await store.findOrCreateGuest({ deviceId: `test-${randomUUID()}`, name: 'Baskın' })).id;
+        const ids = [await guest(), await guest()] as const;
+        const start = { gold: 5000, wood: 3000 };
+        try {
+          await db!.player.updateMany({ where: { id: { in: [...ids] } }, data: start });
+          const a = await create({ token: signToken(ids[0]) }, RAID_DB_ROOM);
+          const b = await join(a.room.roomId, ids[1]);
+          await Promise.all([untilPhase(a, 'placement'), untilPhase(b, 'placement')]);
+          for (const p of [a, b]) p.room.send(ClientMessage.Ready, {});
+          await until(() => expect(a.results).toHaveLength(1));
+          const { winner } = a.results[0]!.result;
+          const [attacker, defender] = winner === 0 ? [a, b] : [b, a];
+          const [attackerId, defenderId] = winner === 0 ? ids : [ids[1], ids[0]];
+          await untilStart(attacker);
+          // Yeni oda sahte depolu ROOM_NAME'dir; oradaki oyuncu kimliği önemsizdir.
+          if (exit !== 'bağlı kalır') await exits[exit](attacker, defender, signToken('p1'));
+          attacker.room.send(ClientMessage.RaidSubmit, { commands });
+          await untilReports(attacker);
+
+          const { result } = runRaid(raidBalance, attacker.raidStarts[0]!, commands);
+          const paid = raidTransfers(
+            result,
+            sumResources(start, battleWin),
+            sumResources(start, battleLoss),
+            balance,
+          );
+          expect(paid.fromDefender.gold + paid.fromDefender.wood).toBeGreaterThan(0);
+          expect(await store.getProfile(attackerId)).toMatchObject(paid.after.attacker);
+          expect(await store.getProfile(defenderId)).toMatchObject(paid.after.defender);
+          const match = await db!.match.findFirstOrThrow({ where: { player0Id: ids[0] } });
+          expect(match.raidSettledAt).not.toBeNull();
+          expect(match.raidResult).toEqual(result);
+          if (exit === 'bağlı kalır') {
+            await untilReports(defender);
+            expect(defender.reports[0]).toMatchObject({
+              raid: result,
+              earned: battleLoss,
+              defenderLoss: paid.fromDefender,
+            });
+          }
+        } finally {
+          await db!.match.deleteMany({ where: { player0Id: ids[0] } });
+          await db!.player.deleteMany({ where: { id: { in: [...ids] } } });
+        }
+      },
+    );
 
     it.each(['baskın', 'maç'])('%s kaydı yazılamazsa rapor ganimet göstermez', async (which) => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
