@@ -198,3 +198,18 @@ blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_struc
 - `render_common.py` karakterlerle aynı kamera, ışık, palet ve Holdout maskesini kullanır. Kare boyutu tabana göre değişir. Ölçek sabit kalır ve taban merkezi her karede `(0.5, 0.75)` olur.
 - Atlas tek satır ve tek açıdır. İlk iki kare `intact_00` ve `destroyed_00` olur. `attack` alanı olan yapılarda (okcu_kulesi ve havan) ardından `attack_00` … `attack_03` gelir. Saldırı 10 fps hızında bir kez oynatılır.
 - `apps/client/public/assets/structures/<id>/` altındaki `<id>.png` ve `<id>_mask.png` aynı Phaser atlasını (`<id>.json`) kullanır. İki takımın önizlemesi `assets/renders/<id>/preview.png` dosyasındadır.
+
+### Taban noktası ve elmas genişliği
+
+Karede sol üstten ölçülen `(0.5, 0.75)`, **zemindeki yapı dikdörtgeninin merkezidir**. `balance.json` konumu bu noktaya karşılık gelir. `structures/parts.py` içindeki `Model.foundation` tabanı zeminde `(0, 0, 0)` çevresinde simetrik kurar. `render_common.py` içindeki `setup`, bu orijinin `render_config.py` içindeki `PIVOT` noktasına izdüştüğünü denetler. Ön köşe merkezden `(w + h) * 4` piksel aşağıdadır.
+
+32 × 16 px izdüşümde her iki zemin ekseninde de bir birimin yatay karşılığı 16 pikseldir. Taban elmasının sol uçtan sağ uca genişliği tüm karelerde `(w + h) * 16` ile eşleşir. PNG'lerde pivotun hemen üstündeki satırda ilk ve son opak piksel dahil ölçülmüştür.
+
+| Yapı           | w × h | Taban genişliği |
+| -------------- | ----- | --------------: |
+| `belediye`     | 4 × 4 |          128 px |
+| `altin_madeni` | 3 × 3 |           96 px |
+| `oduncu`       | 3 × 3 |           96 px |
+| `okcu_kulesi`  | 2 × 2 |           64 px |
+| `havan`        | 2 × 2 |           64 px |
+| `barikat`      | 2 × 2 |           64 px |
