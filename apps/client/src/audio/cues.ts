@@ -1,0 +1,67 @@
+import type { Behavior, SimEvent } from '@microwars/shared';
+import type { SoundId } from './recipes';
+
+/**
+ * Can düşüşü izleyici (saf). Her çağrıda verilen varlıkların canını bir öncekiyle karşılaştırır;
+ * düşenlerin kimliğini döner. İlk görülen varlık vuruş sayılmaz. Hasar olayı online'da
+ * gelmediği için vuruş buradan tetiklenir (kare canından; istemci hasar hesaplamaz).
+ */
+export class HpDropWatcher<K> {
+  private readonly last = new Map<K, number>();
+
+  update(entries: Iterable<{ id: K; hp: number }>): K[] {
+    const dropped: K[] = [];
+    for (const { id, hp } of entries) {
+      const prev = this.last.get(id);
+      if (prev !== undefined && hp < prev) dropped.push(id);
+      this.last.set(id, hp);
+    }
+    return dropped;
+  }
+}
+
+export interface AttackCue {
+  kind: 'arrow' | 'spell';
+  sourceId: number;
+  targetId: number | string;
+}
+
+/**
+ * Güvenilir atış verisi: yalnızca kaynağı ve hedefi belli 'damage' olayları (yerel sim; sunucu
+ * bu olayı yollamaz, o zaman boş döner). Okçu (ranged) ok, büyücü (aoe) büyü; bir kaynak bir
+ * tick'te bir kez (alan hasarı her hedef için olay üretir).
+ */
+export function attackCues(
+  events: readonly SimEvent[],
+  behaviorOf: (unitId: number) => Behavior | undefined,
+): AttackCue[] {
+  const cues: AttackCue[] = [];
+  const seen = new Set<string>();
+  for (const e of events) {
+    if (e.type !== 'damage' || typeof e.sourceId !== 'number') continue;
+    const behavior = behaviorOf(e.sourceId);
+    const kind = behavior === 'ranged' ? 'arrow' : behavior === 'aoe' ? 'spell' : null;
+    if (!kind) continue;
+    const key = `${e.tick}:${e.sourceId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cues.push({ kind, sourceId: e.sourceId, targetId: e.targetId });
+  }
+  return cues;
+}
+
+/** Olay → ses (vuruş ve atış hariç; onlar yukarıdaki izleyicilerden). */
+export function eventSound(e: SimEvent): SoundId | null {
+  switch (e.type) {
+    case 'death':
+      return 'death';
+    case 'meteor':
+      return e.phase === 'cast' ? 'meteorFall' : 'meteorImpact';
+    case 'buildingDestroyed':
+      return 'buildingCollapse';
+    case 'loot':
+      return 'loot';
+    default:
+      return null;
+  }
+}
