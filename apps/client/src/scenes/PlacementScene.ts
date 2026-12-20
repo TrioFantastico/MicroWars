@@ -139,6 +139,7 @@ export class PlacementScene extends PhaseScene {
 
     this.ghost = this.add.graphics().setDepth(depthFromScreenY(0, DepthLayer.effect));
     this.arenaView.add(this.ghost);
+    this.arenaView.setGrid('faint');
     this.buildOpponentSlots();
     this.buildSplitPanel();
     this.hint = this.addText(
@@ -317,12 +318,14 @@ export class PlacementScene extends PhaseScene {
       this.drag = { kind: 'move', id: press.id };
       this.refresh();
     }
+    if (this.drag) this.arenaView.setGrid('strong');
   }
 
   private drop(p: Vec2): void {
     const drag = this.drag;
     this.drag = null;
     this.ghost.clear();
+    this.arenaView.setGrid('faint');
     if (!drag) return;
     const overBar = p.y >= this.scale.height - BOTTOM_BAR_HEIGHT;
     if (drag.kind === 'move') {

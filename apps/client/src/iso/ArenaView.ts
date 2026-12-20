@@ -14,6 +14,9 @@ const ENEMY_TINT = 0.4;
 const NEUTRAL_TINT = 0.6;
 const ENEMY_DARKEN = 0.35;
 const TILE_LINE_ALPHA = 0.25;
+/** Kendi yarı ızgarası: kapalı, çok soluk (yerleşim), sürüklerken biraz belirgin. */
+const GRID_ALPHA = { off: 0, faint: 0.16, strong: 0.35 } as const;
+export type GridMode = keyof typeof GRID_ALPHA;
 
 const TERRAIN_KEY = 'terrain:arena-ground';
 
@@ -24,6 +27,7 @@ const TERRAIN_KEY = 'terrain:arena-ground';
  */
 export class ArenaView extends Phaser.GameObjects.Container {
   private readonly ground: Phaser.GameObjects.Graphics;
+  private readonly grid: Phaser.GameObjects.Graphics;
   /** Arena ölçüsünden hesaplanan izdüşüm; birim ve grup boyutları da bunu kullanır. */
   readonly iso: IsoConfig;
 
@@ -46,6 +50,10 @@ export class ArenaView extends Phaser.GameObjects.Container {
     this.add(terrain ?? this.ground);
     if (terrain) this.ground.destroy();
     else this.draw();
+    // Zeminin hemen üstünde (konteyner sort('depth') ile birimlerin altında kalır).
+    this.grid = scene.add.graphics().setDepth(1).setVisible(false);
+    this.add(this.grid);
+    this.drawGrid();
     this.setDepth(depthFromScreenY(0, DepthLayer.ground));
     scene.add.existing(this);
   }
@@ -65,6 +73,27 @@ export class ArenaView extends Phaser.GameObjects.Container {
     const enemyY = this.team === 0 ? topY : bottomY;
     const y = zone === 'own' ? ownY : zone === 'enemy' ? enemyY : height / 2;
     return this.toScreen({ x: width / 2, y });
+  }
+
+  /** Izgara yalnızca kendi yarıda; varsayılan kapalı (savaşta yok). */
+  setGrid(mode: GridMode): void {
+    this.grid.setVisible(mode !== 'off').setAlpha(GRID_ALPHA[mode]);
+  }
+
+  /** Kendi yarının karo çizgileri, bir kez çizilir; görünürlük setGrid ile. */
+  private drawGrid(): void {
+    const { width, height, neutralDepth } = this.arena;
+    const [y0, y1] =
+      this.team === 0 ? [(height + neutralDepth) / 2, height] : [0, (height - neutralDepth) / 2];
+    const g = this.grid;
+    g.lineStyle(1, Colors.accent, 1);
+    const line = (a: Vec2, b: Vec2) => {
+      const s = this.toScreen(a);
+      const e = this.toScreen(b);
+      g.lineBetween(s.x, s.y, e.x, e.y);
+    };
+    for (let x = 0; x <= width; x++) line({ x, y: y0 }, { x, y: y1 });
+    for (let y = Math.ceil(y0); y <= Math.floor(y1); y++) line({ x: 0, y }, { x: width, y });
   }
 
   private draw(): void {

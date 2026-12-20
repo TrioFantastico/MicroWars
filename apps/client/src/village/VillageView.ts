@@ -12,6 +12,7 @@ import { structureSizeOf, StructureView } from './StructureView';
 const LANE_TINT = 0.35;
 const LANE_HIGHLIGHT_ALPHA = 0.35;
 const TILE_LINE_ALPHA = 0.25;
+const GRID_ALPHA = 0.15;
 const TERRAIN_KEY = 'terrain:village-ground';
 /** Köy süslerinin tohum anahtarı (köyün kimliği yok; herkeste aynı). */
 const TERRAIN_SEED_KEY = 'village';
@@ -31,6 +32,7 @@ export class VillageView {
   readonly iso: IsoConfig;
   readonly ground: Phaser.GameObjects.Container;
   private readonly laneHighlight: Phaser.GameObjects.Graphics;
+  private readonly grid: Phaser.GameObjects.Graphics;
   private readonly structures = new Map<string, StructureView>();
 
   constructor(
@@ -60,8 +62,10 @@ export class VillageView {
     );
     const tiles = terrain ?? scene.add.graphics();
     this.laneHighlight = scene.add.graphics().setVisible(false);
+    this.grid = scene.add.graphics().setVisible(false).setAlpha(GRID_ALPHA);
+    this.drawGrid();
     this.ground = scene.add
-      .container(0, 0, [tiles, this.laneHighlight])
+      .container(0, 0, [tiles, this.grid, this.laneHighlight])
       .setDepth(depthFromScreenY(0, DepthLayer.ground));
     if (!terrain) this.drawTiles(tiles as Phaser.GameObjects.Graphics);
     this.drawLane(this.laneHighlight, Colors.entryLane, LANE_HIGHLIGHT_ALPHA);
@@ -82,6 +86,11 @@ export class VillageView {
     return this.structures.get(id);
   }
 
+  /** Karo ızgarası (Köy ekranında yerleştirirken); varsayılan kapalı. */
+  showGrid(on: boolean): void {
+    this.grid.setVisible(on);
+  }
+
   /** Sürükleme sırasında şerit parlar. */
   setLaneHighlight(on: boolean): void {
     this.laneHighlight.setVisible(on);
@@ -95,6 +104,19 @@ export class VillageView {
   /** Kamera yok sayma listesi gibi işler için tüm nesneler. */
   get objects(): Phaser.GameObjects.GameObject[] {
     return [this.ground, ...[...this.structures.values()].map((v) => v.container)];
+  }
+
+  private drawGrid(): void {
+    const { width, height } = this.village;
+    const g = this.grid;
+    g.lineStyle(1, Colors.accent, 1);
+    const line = (a: Vec2, b: Vec2) => {
+      const s = this.toScreen(a);
+      const e = this.toScreen(b);
+      g.lineBetween(s.x, s.y, e.x, e.y);
+    };
+    for (let x = 0; x <= width; x++) line({ x, y: 0 }, { x, y: height });
+    for (let y = 0; y <= height; y++) line({ x: 0, y }, { x: width, y });
   }
 
   private inLane(i: number): boolean {
