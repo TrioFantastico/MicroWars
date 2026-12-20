@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { SlotSurvivors } from '@microwars/shared';
 import { endReasonText } from '../battle/resultText';
 import { getSession, isOnline, resetSession, SceneKey } from '../flow/session';
-import { reportRows } from '../raid/report';
+import { defenderReport, reportRows } from '../raid/report';
 import { Button } from '../ui/Button';
 import { SIDE_COLORS, type Side } from '../ui/side';
 import { addLabel, addTitle } from '../ui/text';
@@ -16,6 +16,8 @@ const COLUMN_HEAD_Y = 280;
 const ROW_Y = 320;
 const ROW_GAP = 36;
 const REPORT_ROW_GAP = 48;
+/** Savunanın raporu: kayıp büyük başlık, altında meydan ödülü, sonra özet. */
+const DEFENDER = { headlineY: 280, prizeY: 340, rowsY: 410 } as const;
 const BUTTON_Y = 640;
 const BUTTON_DX = 160;
 const BUTTON_WIDTH = 260;
@@ -45,7 +47,14 @@ export class ResultScene extends Phaser.Scene {
       const won = result.winner === session.team;
       addTitle(this, won ? 'Zafer!' : 'Yenilgi', OUTCOME_Y);
       addLabel(this, width / 2, REASON_Y, endReasonText(result.reason, won), TextColors.primary);
-      if (report) {
+      const defender = report ? defenderReport(report, session.team) : null;
+      if (defender) {
+        addTitle(this, defender.headline, DEFENDER.headlineY);
+        addLabel(this, width / 2, DEFENDER.prizeY, defender.prize, TextColors.primary);
+        defender.rows.forEach((row, i) =>
+          addLabel(this, width / 2, DEFENDER.rowsY + i * REPORT_ROW_GAP, row),
+        );
+      } else if (report) {
         reportRows(report, session.team).forEach((row, i) =>
           addLabel(this, width / 2, COLUMN_HEAD_Y + i * REPORT_ROW_GAP, row, TextColors.primary),
         );

@@ -22,6 +22,7 @@ import {
 } from '@microwars/shared';
 import { ServerSource } from '../battle/ServerSource';
 import { setConnectionStatus } from '../flow/connectionStatus';
+import { showRaidNotice } from '../flow/raidNotice';
 import {
   battleResultAction,
   resumeSceneForPhase,
@@ -29,7 +30,14 @@ import {
   type MatchRole,
   type SceneTarget,
 } from '../flow/onlinePhase';
-import { getSession, resetSession, SceneKey, updateSession } from '../flow/session';
+import {
+  getSession,
+  resetSession,
+  SceneKey,
+  updateSession,
+  type MatchIntent,
+} from '../flow/session';
+import { defenderNoticeText } from '../raid/report';
 import { guestLogin } from './auth';
 import { ServerClock } from './clock';
 import { getDeviceId } from './device';
@@ -82,6 +90,15 @@ export function currentMatch(): OnlineMatch | null {
 export function leaveMatch(): void {
   active?.leave();
   forgetResume();
+}
+
+/**
+ * Menü'ye dönüşte çağrılır: arkaya alınmış maç (bekleme ekranında Geç) açık kalır, dönüş bilgisi
+ * korunur; değilse odadan çıkılır.
+ */
+export function leaveMatchUnlessBackground(): void {
+  if (active?.inBackground) return;
+  leaveMatch();
 }
 
 /** Sekmeye özel dönüş bilgisi: sayfa yenilenince kalır, sekme kapanınca gider. */
@@ -182,6 +199,11 @@ export class OnlineMatch {
   private holdClock: boolean;
   private ownReady = false;
   private memory: MatchMemory;
+  /**
+   * Arkada (bekleme ekranında Geç): sahne ve oturum değiştirilmez, bant gösterilmez; yalnızca
+   * rapor gelince bildirim çıkar. Maçın oturum bilgisi Geç anında saklanır.
+   */
+  private background: { team: Team; intent: MatchIntent; arenaId: string } | null = null;
 
   /** resumed: sayfa yenilendikten sonra token ile dönüldü; ilk sahne resumeSceneForPhase'den. */
   constructor(
@@ -194,9 +216,11 @@ export class OnlineMatch {
     this.memory = loadMemory(storage, keys, room.roomId);
     this.storeToken();
     room.reconnection.enabled = true;
-    room.onDrop(() => setConnectionStatus({ reconnecting: true }));
+    room.onDrop(() => {
+      if (!this.background) setConnectionStatus({ reconnecting: true });
+    });
     room.onReconnect(() => {
-      setConnectionStatus({ reconnecting: false });
+      if (!this.background) setConnectionStatus({ reconnecting: false });
       this.holdClock = true;
       this.storeToken();
     });
@@ -214,6 +238,22 @@ export class OnlineMatch {
     room.onLeave((code: number) => this.onLeave(code));
     const initial = room.state as RoomState | undefined;
     if (initial?.phase) this.onState(initial);
+  }
+
+  /** Bekleme ekranında Geç ile arkaya alındı mı. */
+  get inBackground(): boolean {
+    return this.background !== null;
+  }
+
+  /**
+   * Bekleme ekranında Geç: oda bağlantısı ve yeniden bağlanma anahtarı korunur; bundan sonra
+   * sahne değişmez, rapor gelince üstte bildirim çıkar. Çağıran Menü'ye geçer.
+   */
+  sendToBackground(): void {
+    if (this.left || this.background) return;
+    const { team, intent, arenaId } = getSession();
+    this.background = { team, intent, arenaId };
+    setConnectionStatus({ reconnecting: false, opponentAway: false });
   }
 
   /** Oda kodu (oda kimliği). */
@@ -298,7 +338,7 @@ export class OnlineMatch {
 
   /** İlki Savaş sahnesine (o bitirir, geçişe kendisi geçer); başka sahnedeyse saklanır. */
   private onBattleResult(result: BattleResult): void {
-    if (this.left) return;
+    if (this.left || this.background) return;
     const action = battleResultAction(this.battleSeen, this.activeSceneKey());
     this.battleSeen = true;
     if (action === 'toBattle') this.source.pushResult(result);
@@ -307,7 +347,7 @@ export class OnlineMatch {
 
   /** Geçiş sonucu (iki oyuncuya da gelir); Geçiş ekranı açıksa onu doldurur. */
   private onTransition(result: TransitionResult): void {
-    if (this.left) return;
+    if (this.left || this.background) return;
     updateSession({ transitionResult: result, raidResult: undefined });
     if (this.activeSceneKey() === SceneKey.Transition)
       this.startScene({ key: SceneKey.Transition });
@@ -318,7 +358,7 @@ export class OnlineMatch {
    * bağlanmada yineler: aynı girdiyle baskın sürüyor veya gönderildiyse yok sayılır.
    */
   private onRaidStart(input: RaidInput): void {
-    if (this.left || this.reportSeen) return;
+    if (this.left || this.reportSeen || this.background) return;
     const key = JSON.stringify(input);
     if (this.submitted || key === this.raidKey) return;
     this.raidKey = key;
@@ -331,6 +371,12 @@ export class OnlineMatch {
     if (this.left) return;
     this.reportSeen = true;
     forgetResume();
+    if (this.background) {
+      // Arkadayken: bildirim; maç bitti, oda kapatılır.
+      showRaidNotice({ text: defenderNoticeText(report), report, ...this.background });
+      this.leave();
+      return;
+    }
     setConnectionStatus({ opponentAway: false });
     updateSession({ report });
     this.startScene({ key: SceneKey.Result });
@@ -365,6 +411,10 @@ export class OnlineMatch {
     this.clock.observe(state.phase, state.phaseEndsAt, Date.now(), live && !this.holdClock);
     this.holdClock = false;
     this.winner = state.winner;
+    if (this.background) {
+      this.phase = state.phase;
+      return;
+    }
     this.syncSession(state);
     this.pushBattleFrame(state);
     if (live) {
@@ -416,7 +466,8 @@ export class OnlineMatch {
     if (active === this) active = null;
     forgetResume();
     setConnectionStatus({ reconnecting: false, opponentAway: false });
-    // Sonuç ekranındaysa kopma önemsiz; Menü'ye dönüşte zaten çıkılır.
+    // Arkadaysa veya Sonuç ekranındaysa kopma önemsiz; Menü'ye dönüşte zaten çıkılır.
+    if (this.background) return;
     if (code === CloseCode.CONSENTED || this.activeSceneKey() === SceneKey.Result) return;
     this.startScene({ key: SceneKey.Error, data: { message: NET_ERROR_TEXT.disconnected } });
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchReport } from '@microwars/shared';
-import { reportRows } from './report';
+import { defenderNoticeText, defenderReport, reportRows } from './report';
 
 const base: MatchReport = {
   winner: 0,
@@ -46,5 +46,53 @@ describe('reportRows', () => {
       'Senin gerçek kaybın: 25 altın, 5 odun',
     );
     expect(reportRows({ ...report, conquestBonus: null }, 1)).toContain('Fetih bonusu: yok');
+  });
+});
+
+describe('defenderNoticeText', () => {
+  const raid = {
+    endTick: 9,
+    reason: 'timeout' as const,
+    structureDamage: {},
+    destroyedStructureIds: [],
+    townHallDestroyed: false,
+    loot: { gold: 0, wood: 0 },
+  };
+  it('baskın yoksa', () => {
+    expect(defenderNoticeText(base)).toBe('Rakip baskın yapmadı');
+  });
+  it('kayıp yoksa', () => {
+    expect(defenderNoticeText({ ...base, raid })).toBe('Köyün dayandı, kaybın yok');
+  });
+  it('kayıp varsa defenderLoss (aşağı yuvarlanır)', () => {
+    expect(defenderNoticeText({ ...base, raid, defenderLoss: { gold: 25.9, wood: 5 } })).toBe(
+      'Köyüne saldırıldı: -25 altın, -5 odun',
+    );
+  });
+});
+
+describe('defenderReport', () => {
+  const raid = {
+    endTick: 9,
+    reason: 'retreat' as const,
+    structureDamage: {},
+    destroyedStructureIds: ['a'],
+    townHallDestroyed: false,
+    loot: { gold: 50, wood: 0 },
+  };
+  it('kazanan veya baskın yoksa null', () => {
+    expect(defenderReport({ ...base, raid }, 0)).toBeNull();
+    expect(defenderReport(base, 1)).toBeNull();
+  });
+  it('savunanda kayıp başlık, altında meydan ödülü', () => {
+    const r = defenderReport(
+      { ...base, raid, earned: { gold: 10, wood: 2 }, defenderLoss: { gold: 25, wood: 5 } },
+      1,
+    );
+    expect(r).toEqual({
+      headline: 'Kaybın: -25 altın, -5 odun',
+      prize: 'Meydan ödülü: 10 altın, 2 odun',
+      rows: ['Savaş: kaybettin', 'Baskın: saldıran geri çekildi, 1 yapı yıkıldı'],
+    });
   });
 });

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ROOM_CODE_LENGTH } from '@microwars/shared';
 import { getSavedSquad, isOnline, resetSession, SceneKey, type MatchIntent } from '../flow/session';
-import { leaveMatch } from '../net/OnlineMatch';
+import { leaveMatchUnlessBackground } from '../net/OnlineMatch';
 import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
 import { addLabel } from '../ui/text';
@@ -38,8 +38,8 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
-    // Menü'ye her dönüş açık odadan çıkar (Sonuç, hata, Vazgeç).
-    leaveMatch();
+    // Menü'ye her dönüş açık odadan çıkar (Sonuç, hata, Vazgeç); Geç ile arkaya alınan maç kalır.
+    leaveMatchUnlessBackground();
     this.keypad = undefined;
     this.code = '';
     const { width } = this.scale;

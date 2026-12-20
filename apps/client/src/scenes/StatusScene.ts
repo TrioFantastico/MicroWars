@@ -1,19 +1,25 @@
 import Phaser from 'phaser';
 import { getConnectionStatus, statusText } from '../flow/connectionStatus';
-import { SceneKey } from '../flow/session';
+import { takeRaidNotice, type RaidNotice } from '../flow/raidNotice';
+import { resetSession, SceneKey, updateSession } from '../flow/session';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 
 /** Bant üst UI şeridinin (64 px) hemen altında. */
 const BANNER = { y: 100, height: 44, padX: 32, alpha: 0.85 } as const;
+/** Baskın bildirimi bandın altında; dokununca rapor, süre dolunca kapanır. */
+const NOTICE = { y: 160, height: 56, padX: 40, alpha: 0.95, closeMs: 8000 } as const;
 
 /**
  * Her sahnenin üstünde duran bağlantı bandı (Boot'ta bir kez başlatılır, hiç kapanmaz).
- * Sahne listesinde en sonda olduğu için en üstte çizilir; etkileşimli nesnesi yok.
+ * Sahne listesinde en sonda olduğu için en üstte çizilir. Arkaya alınmış maçın raporu gelince
+ * altında dokunulabilir bildirim çıkar (tek etkileşimli nesne).
  */
 export class StatusScene extends Phaser.Scene {
   private bg!: Phaser.GameObjects.Rectangle;
   private label!: Phaser.GameObjects.Text;
   private shown: string | null = null;
+  private notice?: Phaser.GameObjects.Container;
+  private noticeTimer?: Phaser.Time.TimerEvent;
 
   constructor() {
     super(SceneKey.Status);
@@ -36,11 +42,49 @@ export class StatusScene extends Phaser.Scene {
   }
 
   override update(): void {
+    const notice = takeRaidNotice();
+    if (notice) this.showNotice(notice);
     const text = statusText(getConnectionStatus());
     if (text === this.shown) return;
     this.shown = text;
     this.bg.setVisible(text !== null);
     this.label.setVisible(text !== null).setText(text ?? '');
     if (text) this.bg.setSize(this.label.width + BANNER.padX * 2, BANNER.height);
+  }
+
+  private showNotice(notice: RaidNotice): void {
+    this.hideNotice();
+    const { width } = this.scale;
+    const label = this.add
+      .text(0, 0, notice.text, {
+        fontFamily: FONT_FAMILY,
+        fontSize: FontSize.body,
+        color: TextColors.primary,
+      })
+      .setOrigin(0.5);
+    const bg = this.add
+      .rectangle(0, 0, label.width + NOTICE.padX * 2, NOTICE.height, Colors.panel, NOTICE.alpha)
+      .setStrokeStyle(2, Colors.accent)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerup', () => this.openReport(notice));
+    this.notice = this.add.container(width / 2, NOTICE.y, [bg, label]);
+    this.noticeTimer = this.time.delayedCall(NOTICE.closeMs, () => this.hideNotice());
+  }
+
+  private hideNotice(): void {
+    this.noticeTimer?.remove();
+    this.noticeTimer = undefined;
+    this.notice?.destroy();
+    this.notice = undefined;
+  }
+
+  /** Rapor ekranı o maçın oturum bilgisiyle açılır (oturum o an başka işe ait olabilir). */
+  private openReport({ report, team, intent, arenaId }: RaidNotice): void {
+    this.hideNotice();
+    resetSession(intent);
+    updateSession({ team, arenaId, report });
+    const current = this.game.scene.getScenes(true).find((s) => s.scene.key !== SceneKey.Status);
+    if (current) current.scene.start(SceneKey.Result);
+    else this.game.scene.start(SceneKey.Result);
   }
 }
