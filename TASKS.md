@@ -49,6 +49,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Şampiyon kilidi: başlangıç altını, `POST /champions/unlock`, `ENFORCE_CHAMPION_LOCKS`
 - [x] Görsel pipeline görev tanımı: `assets/CODEX_TASK.md`
 - [x] Görsel pipeline (Codex): Blender headless render script'i, 1 şampiyon örnek çıktısı (barbar, PR #23)
+- [x] Okçu, dev, goblin ve büyücü için 110’ar karelik atlaslar ve takım maskeleri
 
 ## Blok 2 (saat 10-20)
 
