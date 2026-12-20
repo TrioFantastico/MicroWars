@@ -65,3 +65,40 @@ const shout = (u: FrameUnit): ChargeShout => ({
   championId: u.championId,
   unitId: u.id,
 });
+
+/** Savaş boyunca rastgele nida aralığı (ms) ve aynı anda en fazla nida. */
+export const SHOUTS = { minGapMs: 4000, maxGapMs: 7000, maxConcurrent: 2 } as const;
+
+/**
+ * Nida zamanlayıcı (saf, rastgelelik dışarıdan): her 4-7 sn'de yaşayan gruplardan birini
+ * seçer; her nida (ilk hücum nidaları dahil) tryShout'tan geçer, aynı anda en fazla iki.
+ */
+export class ShoutScheduler {
+  private active: number[] = [];
+  private nextAt: number | null = null;
+
+  constructor(private readonly rand: () => number = Math.random) {}
+
+  /** Sınır altındaysa nidayı kaydeder ve true döner. */
+  tryShout(nowMs: number, durationMs: number): boolean {
+    this.active = this.active.filter((end) => end > nowMs);
+    if (this.active.length >= SHOUTS.maxConcurrent) return false;
+    this.active.push(nowMs + durationMs);
+    return true;
+  }
+
+  /** Sırası gelmişse gruplardan rastgele biri; ilk çağrı yalnızca zamanı kurar. */
+  pick<T>(groups: readonly T[], nowMs: number): T | null {
+    if (this.nextAt === null) {
+      this.nextAt = nowMs + this.gap();
+      return null;
+    }
+    if (nowMs < this.nextAt || groups.length === 0) return null;
+    this.nextAt = nowMs + this.gap();
+    return groups[Math.min(groups.length - 1, Math.floor(this.rand() * groups.length))]!;
+  }
+
+  private gap(): number {
+    return SHOUTS.minGapMs + this.rand() * (SHOUTS.maxGapMs - SHOUTS.minGapMs);
+  }
+}

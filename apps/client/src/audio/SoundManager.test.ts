@@ -39,11 +39,16 @@ class FakeSource extends FakeNode {
   type = '';
   buffer: unknown = null;
   loop = false;
+  loopStart = 0;
+  loopEnd = 0;
+  playbackRate = new FakeParam();
+  offset = 0;
   onended: (() => void) | null = null;
   started = false;
-  start(t: number) {
+  start(t: number, offset = 0) {
     if (!Number.isFinite(t)) throw new Error('başlangıç');
     this.started = true;
+    this.offset = offset;
   }
   stop(t: number) {
     if (!Number.isFinite(t)) throw new Error('bitiş');
@@ -100,6 +105,17 @@ class FakeContext {
   resume() {
     return Promise.resolve();
   }
+  /** 1 sn, ilk 0.25 sn sessiz. */
+  decodeAudioData() {
+    const data = new Float32Array(this.sampleRate);
+    for (let i = this.sampleRate / 4; i < data.length; i++) data[i] = 0.3;
+    return Promise.resolve({
+      duration: 1,
+      sampleRate: this.sampleRate,
+      numberOfChannels: 1,
+      getChannelData: () => data,
+    });
+  }
 }
 
 describe('SoundManager (sahte WebAudio)', () => {
@@ -155,6 +171,45 @@ describe('SoundManager (sahte WebAudio)', () => {
     const n = sources.length;
     m.play('meteorImpact');
     expect(sources.length).toBe(n);
+  });
+
+  it('dosya varsa onu çalar (sessiz baş atlanır), yoksa sentez; döngü aç/kapa', async () => {
+    const present = ['war_horn.mp3', 'battle_loop.mp3', 'battle_loop_2.mp3'];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        const hit = present.some((p) => url.endsWith(`/${p}`));
+        return Promise.resolve({
+          ok: true,
+          headers: { get: () => (hit ? 'audio/mpeg' : 'text/html') },
+          arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
+        });
+      }),
+    );
+    const m = await unlocked();
+    await vi.waitFor(() => expect(m.hasFile('battle_loop')).toBe(true));
+    expect(m.fileStatus('war_horn')).toBe('file');
+    expect(m.fileStatus('arrow_shot')).toBe('synth');
+    expect(m.hasFile('goblin_run')).toBe(false);
+    expect(m.durationOf('battleStart')).toBeCloseTo(755, 0); // 0.25 sn sessizlik - 5 ms pay
+
+    sources = [];
+    m.play('battleStart');
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.buffer).not.toBeNull();
+    expect(sources[0]!.offset).toBeGreaterThan(0.2);
+
+    sources = [];
+    m.play('arrowShot');
+    expect(sources.length).toBeGreaterThan(1); // sentez katmanları
+
+    sources = [];
+    expect(m.setLoop('amb', 'battle_loop', 0.3)).toBe(true);
+    m.setLoop('amb', 'battle_loop', 0.2);
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.loop).toBe(true);
+    m.stopLoops();
+    expect(m.setLoop('run', 'goblin_run', 0.5)).toBe(false);
   });
 
   it('WebAudio yoksa sessizce devam eder', async () => {

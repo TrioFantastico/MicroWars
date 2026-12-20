@@ -1,3 +1,16 @@
+import {
+  alignEnd,
+  FILE_LEVEL,
+  fileForSound,
+  isAudioResponse,
+  leadingSilenceS,
+  levelGain,
+  pickVariant,
+  SOUND_FILE_NAMES,
+  variantUrls,
+  type LoopFile,
+  type SoundFileName,
+} from './fileSounds';
 import { panForX, pitchRatio, SoundLimiter } from './limiter';
 import { loadMuted, safeStorage, saveMuted } from './preference';
 import {
@@ -31,6 +44,11 @@ const MIN_FREQ = 20;
 const DUCK_TC = { down: 0.02, up: 0.08 } as const;
 /** Sol-sağ dağılımın en fazlası (hafif). */
 export const MAX_PAN = 0.6;
+/** Dosya seslerinde perde farkı en fazla bu kadar (cent; sentez tarifleri daha geniş). */
+const FILE_PITCH_CENTS = 60;
+/** Döngülerin açılış zaman sabiti, varsayılan kapanış süresi (s) ve hedef değişim eşiği. */
+const LOOP_FADE = { inTc: 0.4, changeTc: 0.5, outS: 1.5 } as const;
+const LOOP_EPS = 0.005;
 /** Tarayıcı kuralı: bağlam ancak bir kullanıcı hareketinde açılabilir. */
 const UNLOCK_EVENTS = ['pointerdown', 'touchend', 'keydown'] as const;
 
@@ -48,6 +66,25 @@ export interface PlayOptions {
 /** Ekrandaki x'e göre sol-sağ dağılım (ekran genişliği verilir). */
 export function panAt(x: number, width: number): number {
   return panForX(x, width, MAX_PAN);
+}
+
+/** Ses testi için: dosya mı, sentez mi (yükleniyor: istek sürüyor). */
+export type FileStatus = 'loading' | 'file' | 'synth';
+
+interface DecodedFile {
+  buffer: AudioBuffer;
+  /** Baştaki sessizlik atlanır (s). */
+  offsetS: number;
+  /** Düzey eşitleme × rol düzeyi. */
+  gain: number;
+}
+
+interface LoopVoice {
+  src: AudioBufferSourceNode;
+  gain: GainNode;
+  panner: StereoPannerNode | null;
+  file: DecodedFile;
+  target: number;
 }
 
 interface Buses {
@@ -74,6 +111,11 @@ export class SoundManager {
     priority: RECIPES[id].priority,
   }));
   private readonly listeners = new Set<(muted: boolean) => void>();
+  /** İndirilen (henüz çözülmemiş) dosyalar; null: istek sürüyor. */
+  private raw: Map<SoundFileName, ArrayBuffer[]> | null = null;
+  private readonly files = new Map<SoundFileName, DecodedFile[]>();
+  private readonly loops = new Map<string, LoopVoice>();
+  private decoding = false;
   private readonly unlockHandler = () => this.unlock();
 
   init(): void {
@@ -81,6 +123,66 @@ export class SoundManager {
     if (typeof window === 'undefined') return;
     for (const type of UNLOCK_EVENTS)
       window.addEventListener(type, this.unlockHandler, { capture: true });
+    void this.fetchFiles();
+  }
+
+  /** Ses testi: adın dosyası var mı (indirildiyse 'file'). */
+  fileStatus(name: SoundFileName): FileStatus {
+    if (!this.raw) return 'loading';
+    return this.raw.get(name)?.length ? 'file' : 'synth';
+  }
+
+  /** Dosya çözülmüş ve çalmaya hazır mı (döngünün sentez yedeğine dönüp dönmeyeceği). */
+  hasFile(name: SoundFileName): boolean {
+    return (this.files.get(name)?.length ?? 0) > 0;
+  }
+
+  /** Sesin süresi (ms): dosya varsa en uzun çeşit, yoksa tarif. */
+  durationOf(id: SoundId): number {
+    const name = fileForSound(id);
+    const variants = name ? this.files.get(name) : undefined;
+    if (variants?.length)
+      return Math.max(...variants.map((f) => (f.buffer.duration - f.offsetS) * 1000));
+    return recipeDurationMs(RECIPES[id]);
+  }
+
+  /**
+   * Döngü sesi: her karede istenen düzeyle çağrılır. Yoksa açılır (yumuşak), varsa düzeye
+   * kayar; gain 0 yumuşakça kapatır. Dosya yoksa false döner (çağıran yedeğe döner).
+   */
+  setLoop(key: string, name: LoopFile, gain: number, pan = 0): boolean {
+    const variants = this.files.get(name);
+    if (!variants?.length) return false;
+    const ctx = this.ctx;
+    const buses = this.buses;
+    const live = this.loops.get(key);
+    if (!ctx || !buses || ctx.state !== 'running') return true;
+    try {
+      if (gain <= 0) {
+        if (live) this.fadeOutLoop(key, live, LOOP_FADE.outS);
+        return true;
+      }
+      if (!live) {
+        this.startLoop(ctx, buses, key, variants, gain, pan);
+        return true;
+      }
+      const now = ctx.currentTime;
+      if (Math.abs(live.target - gain) > LOOP_EPS) {
+        live.gain.gain.setTargetAtTime(gain * live.file.gain, now, LOOP_FADE.changeTc);
+        live.target = gain;
+      }
+      if (live.panner) live.panner.pan.setTargetAtTime(clampPan(pan), now, LOOP_FADE.changeTc);
+    } catch (error) {
+      console.warn('döngü sesi çalınamadı', error);
+    }
+    return true;
+  }
+
+  /** Anahtarı önekle başlayan (önek yoksa tüm) döngüleri fadeS içinde susturur. */
+  stopLoops(prefix = '', fadeS: number = LOOP_FADE.outS): void {
+    for (const [key, live] of this.loops) {
+      if (key.startsWith(prefix)) this.fadeOutLoop(key, live, fadeS);
+    }
   }
 
   get isMuted(): boolean {
@@ -109,6 +211,19 @@ export class SoundManager {
     const dry = recipeDurationMs({ ...recipe, echo: undefined });
     const stretch = options.durationMs && dry > 0 ? options.durationMs / dry : 1;
     const total = dry * stretch + echoTailMs(recipe.echo);
+    const name = fileForSound(id);
+    const file = name ? pickVariant(this.files.get(name) ?? [], Math.random()) : undefined;
+    if (file && name) {
+      const ms = (file.buffer.duration - file.offsetS) * 1000;
+      const length = options.durationMs ?? ms;
+      if (!this.limiter.allow(id, performance.now(), length)) return;
+      try {
+        this.playFile(ctx, buses, recipe, file, options);
+      } catch (error) {
+        console.warn('ses dosyası çalınamadı', error);
+      }
+      return;
+    }
     if (!this.limiter.allow(id, performance.now(), total)) return;
     try {
       this.playRecipe(ctx, buses, recipe, options, stretch, total);
@@ -183,6 +298,137 @@ export class SoundManager {
     major.connect(comp);
     this.buses = { normal, major };
     this.noise = this.makeNoise(ctx);
+    void this.decodeFiles(ctx);
+  }
+
+  /** Tüm adların çeşitlerini indirir; olmayan dosya (404 ya da HTML) yok sayılır. */
+  private async fetchFiles(): Promise<void> {
+    const found = new Map<SoundFileName, ArrayBuffer[]>();
+    if (typeof fetch !== 'function') {
+      this.raw = found;
+      return;
+    }
+    const base = import.meta.env?.BASE_URL ?? '/';
+    await Promise.all(
+      SOUND_FILE_NAMES.map(async (name) => {
+        const buffers = await Promise.all(variantUrls(name, base).map(fetchAudio));
+        const ok = buffers.filter((b): b is ArrayBuffer => b !== null);
+        if (ok.length) found.set(name, ok);
+      }),
+    );
+    this.raw = found;
+    if (this.ctx) void this.decodeFiles(this.ctx);
+  }
+
+  /** İndirilenleri çözer; sessiz başlangıcı ve düzeyi bir kez hesaplar. */
+  private async decodeFiles(ctx: AudioContext): Promise<void> {
+    const raw = this.raw;
+    if (!raw || this.decoding) return;
+    this.decoding = true;
+    await Promise.all(
+      [...raw].map(async ([name, buffers]) => {
+        const decoded: DecodedFile[] = [];
+        for (const data of buffers) {
+          try {
+            const buffer = await ctx.decodeAudioData(data);
+            const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
+              buffer.getChannelData(i),
+            );
+            const offsetS = leadingSilenceS(channels, buffer.sampleRate);
+            const gain = levelGain(channels, buffer.sampleRate, offsetS) * (FILE_LEVEL[name] ?? 1);
+            decoded.push({ buffer, offsetS, gain });
+          } catch (error) {
+            console.warn(`ses dosyası çözülemedi: ${name}`, error);
+          }
+        }
+        if (decoded.length) this.files.set(name, decoded);
+        else this.raw?.delete(name);
+      }),
+    );
+  }
+
+  private playFile(
+    ctx: AudioContext,
+    buses: Buses,
+    recipe: Recipe,
+    file: DecodedFile,
+    options: PlayOptions,
+  ): void {
+    const out = recipe.priority === Priority.major ? buses.major : buses.normal;
+    const src = ctx.createBufferSource();
+    src.buffer = file.buffer;
+    src.playbackRate.value = pitchRatio(
+      Math.random(),
+      Math.min(recipe.pitchCents, FILE_PITCH_CENTS),
+    );
+    const g = ctx.createGain();
+    g.gain.value = file.gain * (options.intensity ?? 1);
+    src.connect(g);
+    const nodes: AudioNode[] = [g];
+    let tail: AudioNode = g;
+    if (options.pan && typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = clampPan(options.pan);
+      g.connect(panner);
+      tail = panner;
+      nodes.push(panner);
+    }
+    tail.connect(out);
+    const timing = options.durationMs
+      ? alignEnd(file.offsetS, file.buffer.duration, options.durationMs / 1000)
+      : { delayS: 0, offsetS: file.offsetS };
+    src.onended = () => nodes.forEach((n) => n.disconnect());
+    src.start(ctx.currentTime + timing.delayS, timing.offsetS);
+  }
+
+  private startLoop(
+    ctx: AudioContext,
+    buses: Buses,
+    key: string,
+    variants: readonly DecodedFile[],
+    gain: number,
+    pan: number,
+  ): void {
+    const file = pickVariant(variants, Math.random())!;
+    const src = ctx.createBufferSource();
+    src.buffer = file.buffer;
+    src.loop = true;
+    src.loopStart = file.offsetS;
+    src.loopEnd = file.buffer.duration;
+    const g = ctx.createGain();
+    const now = ctx.currentTime;
+    g.gain.setValueAtTime(SILENT, now);
+    g.gain.setTargetAtTime(gain * file.gain, now, LOOP_FADE.inTc);
+    src.connect(g);
+    let panner: StereoPannerNode | null = null;
+    if (typeof ctx.createStereoPanner === 'function') {
+      panner = ctx.createStereoPanner();
+      panner.pan.value = clampPan(pan);
+      g.connect(panner);
+      panner.connect(buses.normal);
+    } else g.connect(buses.normal);
+    // Aynı döngüler aynı yerden başlamasın.
+    const length = file.buffer.duration - file.offsetS;
+    src.start(now, file.offsetS + Math.random() * Math.max(0, length));
+    this.loops.set(key, { src, gain: g, panner, file, target: gain });
+  }
+
+  private fadeOutLoop(key: string, live: LoopVoice, fadeS: number): void {
+    this.loops.delete(key);
+    const ctx = this.ctx;
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      live.gain.gain.cancelScheduledValues(now);
+      live.gain.gain.setTargetAtTime(0, now, Math.max(0.01, fadeS / 4));
+      live.src.onended = () => {
+        live.gain.disconnect();
+        live.panner?.disconnect();
+      };
+      live.src.stop(now + fadeS);
+    } catch (error) {
+      console.warn('döngü sesi durdurulamadı', error);
+    }
   }
 
   private disable(): void {
@@ -216,7 +462,7 @@ export class SoundManager {
     let tail: AudioNode = sum;
     if (options.pan && typeof ctx.createStereoPanner === 'function') {
       const panner = ctx.createStereoPanner();
-      panner.pan.value = Math.max(-1, Math.min(1, options.pan));
+      panner.pan.value = clampPan(options.pan);
       sum.connect(panner);
       tail = panner;
       nodes.push(panner);
@@ -388,6 +634,19 @@ export class SoundManager {
       source.start(start);
     }
     source.stop(end + ATTACK_S);
+  }
+}
+
+const clampPan = (pan: number): number => Math.max(-1, Math.min(1, pan));
+
+async function fetchAudio(url: string): Promise<ArrayBuffer | null> {
+  try {
+    const res = await fetch(url);
+    if (!isAudioResponse(res.ok, res.headers.get('content-type'))) return null;
+    const data = await res.arrayBuffer();
+    return data.byteLength > 0 ? data : null;
+  } catch {
+    return null;
   }
 }
 
