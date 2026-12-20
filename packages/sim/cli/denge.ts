@@ -79,7 +79,7 @@ function print(r: DengeReport) {
     `  takım 0 zafer: meteorsuz ${pct(m.team0WinRateWithout)} → meteorlu ${pct(m.team0WinRateWith)} (fark ${((m.team0WinRateWith - m.team0WinRateWithout) * 100).toFixed(1)} puan)`,
   );
   console.log(
-    `  atılan ${m.cast}/${r.matches} | dönen: takım 0 lehine ${m.flippedToTeam0}, aleyhine ${m.flippedToTeam1}`,
+    `  atılan ${m.cast}/${r.matches} | isabet başına birim ${m.avgHits.toFixed(2)} | dönen: takım 0 lehine ${m.flippedToTeam0}, aleyhine ${m.flippedToTeam1}`,
   );
 
   const d = r.raid;

@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 3, A (Claude ile): grup dizilişi `groupFormation` dışa açıldı (istemci önizlemesi için); `unitRadius` 0.42 merge edildi (PR #52)
+**Son güncelleme:** 2026-12-20, Blok 3, Badu (Claude ile): meteor gecikmesi 2 → 1.5 sn (feat/balance-meteor-gecikme); havansız köy + hız ×1.3 merge edildi (PR #62, server #60)
 
 ## Bitenler
 
@@ -39,7 +39,7 @@
   - Hasar: `damage · buildingDamageMultiplier` (tüm yapılar), kaynak tesisine ayrıca `resourceDamage.multiplier`. Hız: hedef kaynak tesisiyse `speed · (1 + resourceApproachSpeed.speedBonus)` (yapı emriyle de); konum emrinde bonus yok.
 - Grup dizilişi `groupFormation(center, count, team, balance): Point[]` (`src/spatial.ts`, `@microwars/sim`ten dışa açık, testi `src/spatial.test.ts`): meydan yerleşimi, baskın bırakması (takım 0) ve istemci yerleştirme önizlemesi için tek kaynak. 2·unitRadius aralıklı, merkezde ortalı ızgara (ceil(sqrt(count)) sütun, son eksik sıra sola yaslı); dönüş sırası id sırası. Takım 1: sıra ve x aynı, ızgara y'de ters açılır (ilk sıra altta), yani takım 0 konumlarının center.y'ye göre aynası (x, 2·center.y − y). Sınıra kırpma yapmaz. Fixture hash'leri değişmedi.
 - Ortak modül `src/spatial.ts`: `gridPositions` (grup ızgarası) ve `separate` (ayrışma) meydan ve baskın için; taşıma öncesi/sonrası 3 meydan fixture'ının sonuç ve frame hash'i aynı.
-- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (`fixtures/baskin-varsayilan.json`: 60 sn timeout, belediye dışında hepsi yıkıldı, ganimet 2000 altın + 1500 odun, hash 787a0af0; `fixtures/baskin-sancak.json`: aynı + 2 sancak emri + tick 700 geri çekilme, retreat, ganimet 73 altın + 576 odun, hash 64b75a46).
+- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (havansız köy + hız ×1.3: `fixtures/baskin-varsayilan.json`: allDestroyed 32.55 sn, ganimet 2000 altın + 1500 odun, hash bf61b7e4; `fixtures/baskin-sancak.json`: aynı + 2 sancak emri, köy 31.2 sn'de tamamen yıkıldığı için tick 700 geri çekilmesi uygulanmıyor, allDestroyed, ganimet 2000 + 1500, hash 7ed1d1a4).
 
 - Denge aracı (merge edildi, PR #38): `pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya]`. Hesap `cli/denge-report.ts` (`buildDengeReport`, saf), giriş `cli/denge.ts`, test `cli/denge-report.test.ts` (aynı tohum = aynı rapor hash'i, farklı tohum farklı, rastgele kadrolar `validateSquad`'dan geçer, sayım tutarlılığı).
   - Meydan: tohumlu RNG ile her maçta iki rastgele kadro (slotCount slot, aynı şampiyon en fazla maxSameChampion), ilk arena, varsayılan yerleşim, maç tohumu aynı RNG'den. Şampiyon başına kazanma oranı = o şampiyonu içeren kadroların (maç × takım) zafer oranı; ortalama süre, neden dağılımı, süre dolan oranı (`endTick ≥ battleMaxSeconds`).
@@ -48,10 +48,51 @@
   - Baskın şampiyon katkısı (splash PR'ına eklendi, PR #42): şampiyon başına baskına inen slot sayısı, slot başına ortalama yapı hasarı ve ganimet payı (her kaynak tesisinin ganimeti o tesise verilen hasar oranında şampiyonlara bölünür; paylar toplamı = baskın ganimeti, testli). 200 maç, tohum 1, slot başına: okçu 1209 hasar / 393 altın + 335 odun, büyücü 1046 / 486 + 340, barbar 300 / 17 + 42, dev 279 / 5 + 0, goblin 13 / 3 + 14 (goblin ve yakın dövüşçüler tesise ulaşamadan ölüyor).
   - Akıllı bırakma (`--akilli`, merge edildi, PR #46; varsayılan değil): `dropCommands` (`cli/denge-report.ts`). Tank tick 1, melee/ranged/aoe 2 sn, raider 4 sn sonra (`SMART_DROP_DELAY_SECONDS`, araç ayarı, balance değil). Hepsi şerit ortası x; raider y = şerit ortasına en yakın kaynak tesisinin y değeri (varsayılan köyde eşit uzaklık, köy sırasıyla altın madeni), diğerleri köy yarısı. Rapor `smartDrop` alanını taşır. Testli (bırakma komutları, determinizm).
   - 200 maç, tohum 1 (~4 sn): büyücü %61.8, okçu %51.0, dev %50.0, barbar %49.3, goblin %37.9; ort. savaş 27.1 sn, süre dolan %0, neden %99.5 yok etme. Meteor takım 0 zaferini %50.0 → %54.0 (+4 puan; 14 maç lehine, 6 aleyhine döndü). Baskın: ort. 980 altın + 787 odun, belediye %0.5 düştü, ort. 29.7 sn, %95 saldıranlar öldü; havan baskın başına 1159 hasar (okçu kulesi 303).
+- Meteor gecikmesi 2 → 1.5 sn (feat/balance-meteor-gecikme, Kutay ve Burak onaylı; hasar 95, yarıçap 2.0 aynı). Ölçüm aşağıda "Blok 3 denge notları"nda. `ayna-meteor` fixture'ı: 22.6 sn takım 0 yok etme.
+- Havansız köy + hız ×1.3 (Kutay önerisi, Badu onaylı; merge edildi, PR #62, server #60): `village.maxDefenses` okcu_kulesi 2, havan 0, barikat 1; varsayılan köyde `havan_1` yerine `okcu_kulesi_2` (15,10), `okcu_kulesi_1` (17,7) id'si ve yeri aynı (sunucu seviyeyi id'ye göre koruyor). Havanın balance tanımı, motor kodu ve sprite'ı duruyor. `validateVillage` değişmedi: sınır 0 olan tür zaten `count > max` ile reddediliyor ("havan en fazla 0 tane"); test eklendi. Hızlar: barbar 1.3, okçu 1.3, dev 0.78, goblin 2.08, büyücü 1.17. Baskın fixture'larının köyü yeni varsayılana çevrildi. Denge raporuna meteor isabet başına vurulan birim (`meteor.avgHits`) eklendi.
 - aoe yan hedef hasar oranı (merge edildi, PR #42): şampiyona isteğe bağlı `splashDamageRatio` (0-1, yoksa 1). Meydanda ana hedef tam hasar, alandaki diğer düşmanlar `hasar × oran` alır (seviye uygulanmış hasar üzerinden). balance.json değişmedi (büyücüde alan yok, oran 1). Baskında birimler tek hedefe vurduğu için etkisiz.
-  - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit: unitRadius 0.42 ile: ayna e0beeeb8 / 0d7c9cb4, ayna-meteor eb2f88ff / 8281ac32, dev-büyücü 0f3713bc / f974b250). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
+  - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit: hız ×1.3 ile: ayna 438a61f4 / 5239ca61, ayna-meteor f3fd1707 / 1230d3ff (meteor gecikmesi 1.5), dev-büyücü 519897aa / aee98ff9). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
 
-## Blok 3 denge notları (karar değil, balance.json değişmedi)
+## Blok 3 denge notları
+
+### Meteor gecikmesi (balance.json'a yazıldı: gecikme 1.5)
+
+Hız ×1.3 sonrası meteor katkısı +1.0 puana düşmüştü (birimler daha dağınık, meteor düşene kadar kaçıyor). Hedef: takım 0 kazanma oranına +7-10 puan. 200 maç, tohum 1, hasar 95; meteorsuz takım 0 zaferi %48.5.
+
+| Gecikme | Yarıçap | Meteorlu takım 0 zaferi | Katkı | İsabet başına birim | Dönen (lehine / aleyhine) |
+| ------- | ------- | ----------------------- | ----- | ------------------- | ------------------------- |
+| 2       | 2.0     | %49.5                   | +1.0  | 3.45                | 7 / 5                     |
+| 1.5     | 2.0     | %55.5                   | +7.0  | 5.32                | 18 / 4                    |
+| 1.5     | 2.25    | %58.0                   | +9.5  | 6.38                | 23 / 4                    |
+| 1.5     | 2.5     | %62.0                   | +13.5 | 7.98                | 31 / 4                    |
+
+- Seçilen: gecikme 1.5, yarıçap 2.0 (+7.0, hedefin alt sınırı; yarıçap denemesi kural gereği gerekmedi, bilgi için ölçüldü). 2.25 hedefin ortasına daha yakın (+9.5); elle oynanınca meteor zayıf kalırsa ilk aday bu.
+
+### Açık denge konuları
+
+- Belediye %35 düşüyor (hedef %15-25). İlk aday belediye canı 2000 → 2500 (kule hasarı değil); baskın elle oynandıktan sonra karar verilecek.
+- Goblin meydanda %35.5 kazanıyor; Blok 3'te ele alınacak.
+
+### Havansız köy + hız ×1.3 (bu değişiklik balance.json'a yazıldı)
+
+200 maç, tohum 1, mevcut balance.json; "önce" = havanlı köy + eski hızlar, "sonra" = havan yok + 2. kule (15,10) + hız ×1.3. Baskın değerleri orta / akıllı bırakma. Goblin hasarı = goblin slotu başına yapı hasarı; ganimet = baskın başına ortalama.
+
+| Ölçüm                      | Önce                                                            | Sonra                                                           |
+| -------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------- |
+| Kazanma oranı              | büyücü %58.5, dev %53.8, okçu %51.0, barbar %50.0, goblin %35.5 | büyücü %57.0, dev %54.9, barbar %52.8, okçu %49.7, goblin %35.5 |
+| Ort. savaş süresi          | 28.4 sn                                                         | 24.3 sn                                                         |
+| Meteor isabet başına birim | 5.04 (takım 0 zaferi %45.5 → %54.5)                             | 3.45 (%48.5 → %49.5)                                            |
+| Belediye düşme             | %1.5 / %3.0                                                     | %35.5 / %33.0                                                   |
+| Goblin hasarı              | 10 / 9                                                          | 17 / 32                                                         |
+| Ganimet (altın + odun)     | 918 + 818 / 980 + 757                                           | 1592 + 1161 / 1592 + 1063                                       |
+| Ort. baskın süresi         | 30.9 / 31.0 sn                                                  | 36.6 / 36.8 sn                                                  |
+
+- 2. kule taraması (hepsi `validateVillage`'dan geçti; belediye düşme orta / akıllı): (15,10) %35.5 / %33.0 (seçildi), (16,10) %36.5 / %33.5, (16,12) %36.5 / %33.5, (15,8) %37.0 / %33.5, (15,12) %36.0 / %34.0, (17,11) %37.5 / %34.0, (17,13) %37.5 / %36.0, (14,10) %39.5 / %38.0, (14,12) %38.5 / %37.0, (17,9) %40.0 / %36.0, (18,9) %42.5 / %37.5, (18,10) %43.0 / %39.0, (19,10) %45.0 / %39.0, (19,13) %43.0 / %40.5, (13,8) %45.0 / %43.5, (20,7) %46.5 / %43.0, (12,10) %48.0 / %46.0, (22,6) %50.0 / %49.0, (10,7) %52.0 / %51.0, (10,10) %53.0 / %49.5, (10,13) %55.5 / %54.5, (20,16) %60.0 / %56.5, (22,14) %60.5 / %57.0, (6,6), (6,10), (6,14), (5,10) %61-65, (25,7), (25,10), (25,13), (26,10) %71.0 / %65.5. (16,8) birinci kuleyle çakışıyor.
+- Hedef %15-25'e hiçbir konum inmedi: en iyisi ~%33-35. Havan baskın başına ~1165 hasar veriyordu, ikinci kule tek başına bunu karşılamıyor; iki kule toplam ~1320. Hedefe inmek için konum dışında bir ayar gerekir (ör. kule hasarı/canı veya belediye canı); karar ekibin.
+- Hız ×1.3 meydanı kısalttı (28.4 → 24.3 sn) ve birimler ilk temasta daha dağınık: meteor isabet başına 5.04 → 3.45 birim, meteorun takım 0'a etkisi +9.0 → +1.0 puan.
+- Fixture'lar: meydan hash'leri güncellendi (yukarıda). Baskın fixture'larında köy artık 31-33 sn'de tamamen yıkılıyor (allDestroyed).
+
+### Önceki ölçümler (havanlı geçici balance, karar değil)
 
 - Denge aracı komutu: `pnpm --filter @microwars/sim run denge -- --matches 200 --seed 1 --balance <geçici>.json [--akilli]`. Geçici balance dosyası yalnız ölçüm içindir, commit edilmez.
 - Havan hasarı 70 + büyücü `splashDamageRatio` 0.5 meydanı dengeliyor: en yüksek kazanma oranı büyücü %55.5.
@@ -108,7 +149,7 @@ Geçici balance (commit yok): `unitRadius` 0.42, havan hasarı 70, büyücü `sp
 
 ## Sıradaki 3 iş
 
-1. Denge turu (`denge` raporuyla): büyücü güçlü, goblin zayıf; baskında havan baskın (belediye neredeyse hiç düşmüyor, havan goblin grubunu tek mermide siliyor: 90 hasar > 85 can). Değer önerileri kullanıcıya sorulmadan balance.json'a yazılmaz.
+1. Denge turu (`denge` raporuyla): büyücü güçlü, goblin zayıf (baskında slot başına ~17-32 yapı hasarı); havansız köyde belediye %33-35 düşüyor (hedef %15-25), kule/belediye değeri ekiple seçilecek. Değer önerileri kullanıcıya sorulmadan balance.json'a yazılmaz.
 2. Sunucu baskın doğrulamasıyla entegrasyon kontrolü (C ile): `runRaid` / `createRaidEngine` + komut kaydı.
 3. İstemci baskın sahnesiyle entegrasyon (B ile): frame/olay biçimi, havan fırlatma olayı yok notu.
 

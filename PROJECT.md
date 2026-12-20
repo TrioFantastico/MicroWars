@@ -18,7 +18,7 @@
 - **1 arena:** Açık ova (olay yok). Zaman kalırsa 3 arenaya çıkmak.
 - **1 özel yetenek:** Meteor.
 - **Online 1v1:** oda kodu ile (biri oda açar, diğeri 6 haneli kodla katılır). Eşleştirme kuyruğu YOK.
-- **Baskın:** savunmacının kayıtlı köyüne. Savunmalar: Okçu kulesi, Havan, Barikat. Sabit binalar: Belediye, Altın madeni, Oduncu. Sancak: 2 emir hakkı.
+- **Baskın:** savunmacının kayıtlı köyüne. Savunmalar: Okçu kulesi ×2, Barikat (havan tanımlı ama kullanılmıyor). Sabit binalar: Belediye, Altın madeni, Oduncu. Sancak: 2 emir hakkı.
 - **Ekonomi:** altın + odun. Misafir girişi (cihaz kimliği). Basit köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme).
 
 ## Kapsam dışı
@@ -55,7 +55,7 @@
 
 ### Meteor
 
-- Hedef alana 2 sn gecikmeyle düşer, yarıçap 2.0, 95 hasar. Yalnız rakip birimlere vurur. Takım başına 1 hak (`charges`); arena dışına hedeflenen komut yok sayılır ve hak tüketmez. Kullanılmayan yetenek baskına taşınmaz.
+- Hedef alana 1.5 sn gecikmeyle düşer, yarıçap 2.0, 95 hasar. Yalnız rakip birimlere vurur. Takım başına 1 hak (`charges`); arena dışına hedeflenen komut yok sayılır ve hak tüketmez. Kullanılmayan yetenek baskına taşınmaz.
 
 ### Baskın
 
@@ -79,8 +79,8 @@
 
 - Alan 30x20 birim, giriş şeridi solda (x 0-3); şeride yapı konamaz.
 - Sabit binalar (taşınamaz): belediye (22,10), altin_madeni (14,5), oduncu (14,15).
-- Varsayılan savunmalar (taşınabilir): okcu_kulesi (17,7), havan (18,10), barikat (8,10).
-- Konum yapı dikdörtgeninin merkezidir; boyutlar `balance.json` → `buildings` / `defenses` içinde `size: { w, h }` (belediye 4x4, altin_madeni ve oduncu 3x3, savunmalar 2x2). Savunma türü başına sınır `village.maxDefenses` (her tür 1).
+- Varsayılan savunmalar (taşınabilir): okcu_kulesi_1 (17,7), okcu_kulesi_2 (15,10), barikat_1 (8,10).
+- Konum yapı dikdörtgeninin merkezidir; boyutlar `balance.json` → `buildings` / `defenses` içinde `size: { w, h }` (belediye 4x4, altin_madeni ve oduncu 3x3, savunmalar 2x2). Savunma türü başına sınır `village.maxDefenses` (okcu_kulesi 2, barikat 1, havan 0; havanlı köy geçersiz).
 - Yapılar köy alanı içinde kalır ve birbirine kenardan değebilir; yalnız üst üste binme çakışmadır. Doğrulama: `validateVillage` (sim).
 - Veri: `balance.json` → `village`; yeni köy: `createDefaultVillage`.
 
@@ -96,19 +96,19 @@
 
 ### Şampiyonlar (çağ: kabile)
 
-| Şampiyon | Kapasite | Can  | Hasar | Aralık (sn) | Menzil | Hız | Davranış | Özel                                                        |
-| -------- | -------- | ---- | ----- | ----------- | ------ | --- | -------- | ----------------------------------------------------------- |
-| barbar   | 10       | 180  | 32    | 1.2         | 0.8    | 1.0 | melee    | Bina çarpanı 1.2; can %40 altında saldırı hızı +%30         |
-| okcu     | 6        | 90   | 22    | 1.0         | 5      | 1.0 | ranged   | —                                                           |
-| dev      | 2        | 1200 | 60    | 2.0         | 0.8    | 0.6 | tank     | Baskında savunma yapılarını önceler                         |
-| goblin   | 8        | 85   | 15    | 0.7         | 0.6    | 1.6 | raider   | Kaynak tesisine 2.5 kat hasar; kaynağa yaklaşırken hız +%35 |
-| buyucu   | 2        | 260  | 70    | 2.2         | 4      | 0.9 | aoe      | Alan yarıçapı 1.5                                           |
+| Şampiyon | Kapasite | Can  | Hasar | Aralık (sn) | Menzil | Hız  | Davranış | Özel                                                        |
+| -------- | -------- | ---- | ----- | ----------- | ------ | ---- | -------- | ----------------------------------------------------------- |
+| barbar   | 10       | 180  | 32    | 1.2         | 0.8    | 1.3  | melee    | Bina çarpanı 1.2; can %40 altında saldırı hızı +%30         |
+| okcu     | 6        | 90   | 22    | 1.0         | 5      | 1.3  | ranged   | —                                                           |
+| dev      | 2        | 1200 | 60    | 2.0         | 0.8    | 0.78 | tank     | Baskında savunma yapılarını önceler                         |
+| goblin   | 8        | 85   | 15    | 0.7         | 0.6    | 2.08 | raider   | Kaynak tesisine 2.5 kat hasar; kaynağa yaklaşırken hız +%35 |
+| buyucu   | 2        | 260  | 70    | 2.2         | 4      | 1.17 | aoe      | Alan yarıçapı 1.5                                           |
 
 Davranış tipleri: `melee`, `ranged`, `tank`, `raider`, `aoe` (ileride `healer`, `siege`, `flying`). **Yeni şampiyon eklemek = balance.json'a kayıt + sprite. Kod değişmez.**
 
 ### Yapılar
 
-- **Savunmalar:** okcu_kulesi (can 800, hasar 40, aralık 1.0, menzil 7, tek hedef), havan (can 900, hasar 90, aralık 4.0, menzil 4-10, alan 2.0, 1 sn gecikme), barikat (can 1500; yüksek canlı oyalayıcı yapı, hareketi engellemez).
+- **Savunmalar:** okcu_kulesi (can 800, hasar 40, aralık 1.0, menzil 7, tek hedef), havan (köyde kullanılmıyor, `maxDefenses` 0; tanım ve motor kodu duruyor: can 900, hasar 90, aralık 4.0, menzil 4-10, alan 2.0, 1 sn gecikme), barikat (can 1500; yüksek canlı oyalayıcı yapı, hareketi engellemez).
 - **Binalar:** belediye (can 2000), altin_madeni (can 1200), oduncu (can 1200).
 
 ## Mimari
