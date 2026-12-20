@@ -29,7 +29,7 @@ import { createMatchStore, type MatchRecord } from '../db/matches.js';
 import { createPlayerStore, type PlayerProfile } from '../db/players.js';
 import { createRaidStore, type RaidSettlement } from '../db/raids.js';
 import { NO_RESOURCES, raidTransfers, sumResources, type RaidTransfers } from '../economy.js';
-import { createMatchRoom } from './MatchRoom.js';
+import { createMatchRoom, QUICK_MODE } from './MatchRoom.js';
 import type { MatchState } from './MatchState.js';
 
 const squad = ['barbar', 'barbar', 'okcu', 'dev', 'buyucu'];
@@ -117,6 +117,9 @@ const lootWallets = {
 /** Baskın süresi hemen dolar, ağ payı uzundur. */
 const GRACE_ROOM = 'grace-test';
 const RAID_GRACE_SECONDS = 0.2;
+/** Hızlı maç, rakip bekleme süresi kısa. */
+const QUICK_IMPATIENT_ROOM = 'quick-impatient-test';
+const QUICK_WAIT_SECONDS = 0.5;
 
 /** Baskın odası, yeniden bağlanma süresi kısa. */
 const RAID_IMPATIENT_ROOM = 'raid-impatient-test';
@@ -204,7 +207,17 @@ describe('MatchRoom', () => {
       },
     };
     const deps = { players, matches, raids, raidGraceSeconds: RAID_GRACE_SECONDS };
-    server.define(ROOM_NAME, createMatchRoom({ ...deps, balance: testBalance }));
+    server.define(ROOM_NAME, createMatchRoom({ ...deps, balance: testBalance })).filterBy(['mode']);
+    server
+      .define(
+        QUICK_IMPATIENT_ROOM,
+        createMatchRoom({
+          ...deps,
+          balance: testBalance,
+          quickWaitSeconds: QUICK_WAIT_SECONDS,
+        }),
+      )
+      .filterBy(['mode']);
     server.define(BATTLE_ROOM, createMatchRoom({ ...deps, balance: battleBalance }));
     server.define(DECISION_ROOM, createMatchRoom({ ...deps, balance: decisionBalance }));
     server.define(RAID_ROOM, createMatchRoom({ ...deps, balance: raidBalance }));
@@ -1047,6 +1060,80 @@ describe('MatchRoom', () => {
     await until(() =>
       expect([...c.state().players.values()].map((p) => p.team).sort()).toEqual([0, 1]),
     );
+  });
+
+  describe('hızlı maç', () => {
+    const quick = async (playerId: string, roomName: string = ROOM_NAME) =>
+      track(
+        await new Client(endpoint).joinOrCreate(roomName, options(playerId, { mode: QUICK_MODE })),
+      );
+
+    it('aynı anda arayan iki oyuncu eşleşir, maç başlar; üçüncü yeni oda açar', async () => {
+      const [a, b] = await Promise.all([quick('p0'), quick('p1')]);
+      expect(b.room.roomId).toBe(a.room.roomId);
+      await Promise.all([untilPhase(a, 'placement'), untilPhase(b, 'placement')]);
+      expect([...a.state().players.values()].map((p) => p.team).sort()).toEqual([0, 1]);
+
+      const c = await quick('p2');
+      expect(c.room.roomId).not.toBe(a.room.roomId);
+    });
+
+    it('kodlu odayla karışmaz: ikisi de yalnız kendi türüyle eşleşir', async () => {
+      const coded = await create();
+      const searching = await quick('p1');
+      expect(searching.room.roomId).not.toBe(coded.room.roomId);
+      // Hızlı oda beklerken açılan kodlu oda da ayrıdır.
+      const other = await create({ token: signToken('p2') });
+      expect(other.room.roomId).not.toBe(searching.room.roomId);
+      await join(coded.room.roomId, 'p2');
+      await untilPhase(coded, 'intro');
+      expect(searching.state().phase).toBe('waiting');
+    });
+
+    it('rakip gelmezse bildirilir ve oda kapanır', async () => {
+      const a = await quick('p0', QUICK_IMPATIENT_ROOM);
+      const left = vi.fn();
+      a.room.onLeave(left);
+      expect(a.errors).toEqual([]);
+      await until(() => expect(left).toHaveBeenCalled());
+      expect(a.errors).toEqual(['noOpponent']);
+      await until(() => expect(matchMaker.stats.local.roomCount).toBe(0));
+    });
+
+    it('rakip gelince bekleme süresi işlemez', async () => {
+      const a = await quick('p0', QUICK_IMPATIENT_ROOM);
+      const b = await quick('p1', QUICK_IMPATIENT_ROOM);
+      // Tanıtım + yerleşim bekleme süresinden uzundur.
+      await untilPhase(a, 'result');
+      expect([...a.errors, ...b.errors]).toEqual([]);
+    });
+
+    it('kodlu oda süresiz bekler', async () => {
+      const a = await create({}, QUICK_IMPATIENT_ROOM);
+      await new Promise((resolve) => setTimeout(resolve, QUICK_WAIT_SECONDS * 1000 * 2));
+      expect(a.errors).toEqual([]);
+      await join(a.room.roomId);
+      await untilPhase(a, 'intro');
+    });
+
+    it('vazgeçenin veya kopanın odasına düşülmez; dönen yeniden eşleşebilir', async () => {
+      const cancelled = await quick('p0');
+      await cancelled.room.leave();
+      const a = await quick('p0');
+      expect(a.room.roomId).not.toBe(cancelled.room.roomId);
+
+      const token = a.room.reconnectionToken;
+      a.room.connection.close();
+      await until(() => expect(matchMaker.getLocalRoomById(a.room.roomId).clients).toHaveLength(0));
+      const b = await quick('p1');
+      expect(b.room.roomId).not.toBe(a.room.roomId);
+      await b.room.leave();
+
+      const back = track(await new Client(endpoint).reconnect(token));
+      const c = await quick('p2');
+      expect(c.room.roomId).toBe(back.room.roomId);
+      await untilPhase(back, 'intro');
+    });
   });
 
   describe('bağlantı kopması', () => {

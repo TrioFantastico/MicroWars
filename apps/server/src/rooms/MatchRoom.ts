@@ -41,6 +41,10 @@ const MAX_PLAYERS = 2;
 const RECONNECT_SECONDS = 30;
 /** Baskın süresi dolunca raidSubmit'in ulaşması için beklenen ağ payı (saniye). */
 const RAID_SUBMIT_GRACE_SECONDS = 5;
+/** Hızlı maçta rakip bu kadar saniye beklenir, sonra oda kapanır. */
+const QUICK_WAIT_SECONDS = 60;
+/** Hızlı maç odasının `mode` seçeneği; istemci joinOrCreate ile aynı değeri yollar. */
+export const QUICK_MODE = 'quick';
 
 export interface MatchRoomDeps {
   players: Pick<PlayerStore, 'getProfile' | 'getVillage'>;
@@ -51,6 +55,8 @@ export interface MatchRoomDeps {
   reconnectSeconds?: number;
   /** Testler için; varsayılan RAID_SUBMIT_GRACE_SECONDS. */
   raidGraceSeconds?: number;
+  /** Testler için; varsayılan QUICK_WAIT_SECONDS. */
+  quickWaitSeconds?: number;
 }
 
 /** onAuth sonucu: doğrulanmış oyuncu ve seviyeleri kayıttan doldurulmuş kadro. */
@@ -92,6 +98,8 @@ async function generateRoomCode(): Promise<string> {
 
 /**
  * 1v1 oda. Oda kimliği oda kodudur: biri create ile açar, diğeri joinById(kod) ile katılır.
+ * Hızlı maçta (`mode: QUICK_MODE`) iki taraf da joinOrCreate kullanır; oda tanımında
+ * `filterBy(['mode'])` gerekir.
  * Kuralları sim doğrular; oda yalnızca aşamaları ve mesajları yönetir.
  */
 export function createMatchRoom({
@@ -101,6 +109,7 @@ export function createMatchRoom({
   balance,
   reconnectSeconds = RECONNECT_SECONDS,
   raidGraceSeconds = RAID_SUBMIT_GRACE_SECONDS,
+  quickWaitSeconds = QUICK_WAIT_SECONDS,
 }: MatchRoomDeps): typeof Room<{ state: MatchState }> {
   // MVP'de tek arena var.
   const arenaId = Object.keys(balance.arenas)[0]!;
@@ -109,6 +118,8 @@ export function createMatchRoom({
     override maxClients = MAX_PLAYERS;
 
     creatorId: string | undefined;
+    /** Hızlı maç odası: rakip gelene kadar eşleştirmeye açıktır. */
+    quick = false;
     /** sessionId -> oyuncu. */
     readonly combatants = new Map<string, Combatant>();
     phaseTimer: { clear(): void } | undefined;
@@ -160,14 +171,15 @@ export function createMatchRoom({
       };
     }
 
-    override async onCreate(options: { token?: unknown }): Promise<void> {
+    override async onCreate(options: { token?: unknown; mode?: unknown }): Promise<void> {
       this.state = createInitialState();
       this.patchRate = 1000 / STATE_PATCH_HZ;
       this.creatorId = verifyToken(options.token)?.playerId;
       this.roomId = await generateRoomCode();
       this.state.code = this.roomId;
-      // Kodsuz eşleştirmeye (join, joinOrCreate) kapalı; joinById çalışır.
-      await this.setPrivate(true);
+      this.quick = options.mode === QUICK_MODE;
+      // Kodlu oda kodsuz eşleştirmeye (join, joinOrCreate) kapalı; joinById çalışır.
+      if (!this.quick) await this.setPrivate(true);
 
       this.onMessage(ClientMessage.Place, (client, message: unknown) =>
         this.handlePlace(client, message),
@@ -214,17 +226,35 @@ export function createMatchRoom({
         // Biri ayrılınca otomatik açılmasın diye kilitlenir: maça sonradan girilemez.
         void this.lock();
         this.enterPhase('intro');
+      } else if (this.quick) {
+        this.phaseTimer?.clear();
+        this.phaseTimer = this.clock.setTimeout(() => this.giveUpSearch(), quickWaitSeconds * 1000);
       }
+    }
+
+    /** Hızlı maçta rakip gelmedi: bekleyene bildirilir, oda kapanır. */
+    giveUpSearch(): void {
+      for (const client of this.clients) {
+        this.sendError(client, 'noOpponent', 'Rakip bulunamadı');
+      }
+      void this.disconnect();
+    }
+
+    /** Rakip arayan oyuncu kopukken odası eşleştirmede görünmez: kimse boş odaya düşmesin. */
+    listWhileSearching(listed: boolean): void {
+      if (this.quick && this.state.phase === 'waiting') void this.setPrivate(!listed);
     }
 
     /** Bağlantı koptu: koltuk bir süre tutulur, maç beklemeden sürer. Süre dolarsa onLeave çalışır. */
     override onDrop(client: Client): void {
+      this.listWhileSearching(false);
       this.markDisconnected(client);
       this.allowReconnection(client, reconnectSeconds).catch(() => undefined);
     }
 
     /** Güncel durumu Colyseus yollar; kaçırılan battleEvents tekrarlanmaz. */
     override onReconnect(client: Client): void {
+      this.listWhileSearching(true);
       const player = this.state.players.get(client.sessionId);
       if (player) player.connected = true;
       const combatant = this.combatants.get(client.sessionId);

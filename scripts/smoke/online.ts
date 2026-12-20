@@ -111,6 +111,34 @@ function play(room: Room<unknown, MatchStateShape>, team: Team) {
   });
 }
 
+/**
+ * Hızlı maç: iki arayan aynı odada buluşur, bekleyen kodlu odaya düşmez. Maç oynanmaz.
+ * Canlıda o an arayan gerçek bir oyuncu varsa onunla eşleşilebilir ve adım başarısız olur.
+ */
+async function quickMatch(tokens: string[], privateCode: string) {
+  const quick: Room<unknown, MatchStateShape>[] = [];
+  for (const token of tokens) {
+    const room = await new Client(server).joinOrCreate<MatchStateShape>(ROOM_NAME, {
+      token,
+      squad,
+      mode: 'quick',
+    });
+    rooms.push(room);
+    quick.push(room);
+    assert.notEqual(room.roomId, privateCode, 'hızlı maç kodlu odaya düştü');
+  }
+  const [a, b] = quick as [Room<unknown, MatchStateShape>, Room<unknown, MatchStateShape>];
+  assert.equal(a.roomId, b.roomId, 'hızlı maçta iki oyuncu eşleşmedi (başka arayan olabilir)');
+  await new Promise<void>((resolve) => {
+    const check = (state: MatchStateShape) => state.phase === 'intro' && resolve();
+    b.onStateChange(check);
+    if (b.state?.phase) check(b.state);
+  });
+  await Promise.all(quick.map((room) => room.leave()));
+  rooms.splice(0, rooms.length, ...rooms.filter((room) => !quick.includes(room as typeof a)));
+  console.log(`Hızlı maçta iki oyuncu ${a.roomId} odasında eşleşti`);
+}
+
 async function run() {
   const host = await guest(0);
   const guestPlayer = await guest(1);
@@ -123,6 +151,7 @@ async function run() {
   const code = first.roomId;
   assert.match(code, new RegExp(`^[0-9]{${ROOM_CODE_LENGTH}}$`));
   console.log(`Takım 0 kadrosuyla ${code} odasını açtı`);
+  await quickMatch([host.token, guestPlayer.token], code);
   const second = await new Client(server).joinById<MatchStateShape>(code, {
     token: guestPlayer.token,
     squad,
