@@ -125,7 +125,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Efekt ve ses (istemci): WebAudio sesleri, ses aç/kapa, havuzlu vuruş efektleri, sonuç animasyonu — Kutay, feat/client-ses-efekt (merge edildi, PR #73)
 - [x] Baskını tekrar izleme (istemci): rapor ve antrenman sonucunda Tekrar İzle, 1x/2x, Baştan, Kapat — Kutay, feat/client-replay (merge edildi, PR #75)
 - [x] Karakter sesleri, meteor ve bina yıkılması sesi/görüntüsü, sınırlayıcı, tek sarsıntı, ?sestest=1 — Kutay, feat/client-carpma (merge edildi, PR #79)
-- [x] Ses dosyaları (`public/assets/sounds/`, yoksa sentez), savaş atmosferi (war_horn, battle_loop), savaş boyunca nidalar, goblin/dev ayak sesi hatası, menüde ses kaynağı — Kutay, feat/client-ses-dosya (PR açık)
+- [x] Ses dosyaları (`public/assets/sounds/`, yoksa sentez), savaş atmosferi (war_horn, battle_loop), savaş boyunca nidalar, goblin/dev ayak sesi hatası, menüde ses kaynağı — Kutay, feat/client-ses-dosya (PR #81 açık)
+- [x] Uçan ok ve büyü topu (efekt atlası, online dahil), savaş üst şeridi can barları, arayüz görselleri (logo, altın/odun, sancak, meteor, ses), Türkçe adlar — Kutay, feat/client-gorsel (PR açık, önce #81)
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
 - [ ] Capacitor APK
