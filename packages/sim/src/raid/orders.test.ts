@@ -140,7 +140,7 @@ describe('baskın: geri çekilme', () => {
     expect(run.frames[199]!.events).toEqual([]);
     const dealt = damages(run.frames).reduce((sum, d) => sum + d.amount, 0);
     expect(dealt).toBeGreaterThan(0);
-    expect(run.result.structureDamage.maden).toBe(dealt);
+    expect(run.result.structureDamage.maden).toBeCloseTo(dealt, 9);
   });
 
   it('bırakmadan önce de geri çekilinebilir (vazgeçme)', () => {

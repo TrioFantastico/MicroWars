@@ -211,7 +211,8 @@ describe('baskın: yapı canı ve bitiş', () => {
       [{ id: 'maden', type: 'altin_madeni', x: 6, y: 10 }],
     );
     const run = runRaid(b, raid, [drop(1, 0, 2, 10)]);
-    const dmg = b.champions.barbar!.damage;
+    // Barbarın bina çarpanı tüm yapılara uygulanır.
+    const dmg = b.champions.barbar!.damage * b.champions.barbar!.buildingDamageMultiplier;
     expect(damages(run.frames).map((d) => d.amount)).toEqual([dmg, 50 - dmg]);
     const destroyed = run.frames
       .flatMap((f) => f.events)
