@@ -32,12 +32,14 @@ import { MeteorView } from '../battle/MeteorView';
 import { buildLocalMatchInput } from '../battle/matchInput';
 import { slotStartHp, teamSummary } from '../battle/summary';
 import { UnitView } from '../battle/UnitView';
+import { championSprite } from '../sprites/championSprites';
+import { INITIAL_FACING } from '../sprites/facing';
 import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { screenToWorld } from '../iso/projection';
 import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { groupScreenRadii } from '../placement/groupShape';
-import { SIDE_COLORS, sideOf, teamPalette, type Side } from '../ui/side';
+import { SIDE_COLORS, sideOf, type Side } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
 
@@ -351,11 +353,16 @@ export class BattleScene extends PhaseScene {
   private viewFor(u: FrameUnit): UnitView {
     let view = this.views.get(u.id);
     if (!view) {
+      const radii = groupScreenRadii(balance.battle.unitRadius, this.arenaView.iso);
+      const side = sideOf(u.team, getSession().team);
       view = new UnitView(this, {
-        radius: groupScreenRadii(balance.battle.unitRadius, this.arenaView.iso).rx,
-        ring: teamPalette(u.team, getSession().team).unit,
+        radius: radii.rx,
+        feet: radii,
+        ring: SIDE_COLORS[side].unit,
         look: championLook(u.championId, Object.keys(balance.champions)),
         forward: this.forward[u.team],
+        sprite: championSprite(u.championId),
+        initialFacing: INITIAL_FACING[side],
       });
       this.uiCamera.ignore(view.container);
       this.views.set(u.id, view);

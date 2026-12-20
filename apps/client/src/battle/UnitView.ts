@@ -1,6 +1,15 @@
 import Phaser from 'phaser';
 import type { FrameUnit, Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
+import { ANIM_FOR_STATE, animKey, SPRITE_ORIGIN, type AnimName } from '../sprites/atlas';
+import { animDurationMs, SPRITE_SCALE, type ChampionSprite } from '../sprites/championSprites';
+import {
+  createFacing,
+  drawnFacing,
+  trackFacing,
+  type Facing,
+  type FacingState,
+} from '../sprites/facing';
 import { Colors, FONT_FAMILY } from '../ui/theme';
 import type { ChampionLook } from './championLook';
 
@@ -8,10 +17,14 @@ import type { ChampionLook } from './championLook';
 const FLASH_MS = 120;
 const DEATH_MS = 300;
 const DEATH_END_SCALE = 0.3;
+/** Sprite'lı birimde ölüm animasyonu bittikten sonraki solma. */
+const SPRITE_FADE_MS = 400;
 const LUNGE_PERIOD_MS = 500;
 /** İleri atılma, yarıçapın bu katı kadar. */
 const LUNGE_RATIO = 0.5;
 const RING_WIDTH = 2;
+/** Sprite'lı birimin ayak elipsi: ince kenar + hafif dolgu. */
+const FEET = { stroke: 1, fillAlpha: 0.25 } as const;
 /** Can çubuğu: genişlik daire çapını aşmaz; ince ve yarı saydam zeminli (kalabalıkta kapatmasın). */
 const HP_BAR = { height: 2, gap: 2, backAlpha: 0.45 } as const;
 const FONT_RATIO = 1.3;
@@ -19,20 +32,37 @@ const FONT_RATIO = 1.3;
 export interface UnitViewStyle {
   /** Ekran yarıçapı (px). */
   radius: number;
+  /** Ayak elipsinin ekran yarı eksenleri (px). */
+  feet: { rx: number; ry: number };
   ring: number;
   look: ChampionLook;
-  /** Birimin rakip tarafa doğru ekran yönü (birim vektör). */
+  /** Birimin rakip tarafa doğru ekran yönü (birim vektör; yalnızca daire görünümü). */
   forward: Vec2;
+  /** Şampiyonun sprite'ı; yoksa daire görünümü. */
+  sprite?: ChampionSprite;
+  /** Sprite'lı birimin başlangıç yönü. */
+  initialFacing: Facing;
+}
+
+interface SpriteParts {
+  data: ChampionSprite;
+  body: Phaser.GameObjects.Sprite;
+  mask: Phaser.GameObjects.Sprite | null;
+  flash: Phaser.GameObjects.Sprite;
+  facing: FacingState;
+  anim: AnimName | null;
+  deathMs: number;
 }
 
 /**
- * Tek birimin geçici görünümü: halka (own/enemy) + iç renk + baş harf, hasarlıysa can
- * çubuğu, hasarda beyaz parlama, saldırırken ileri atılma, ölümde küçülüp solma.
- * Nesneler bir kez kurulur, her karede yalnızca güncellenir.
+ * Tek birimin görünümü. Sprite varsa: ayak elipsi (own/enemy), animasyonlu sprite, üstte takım
+ * renginde maske, başın üstünde can çubuğu, hasarda beyaz parlama, ölümde death bir kez + solma.
+ * Sprite yoksa geçici daire görünümü. Nesneler bir kez kurulur, her karede yalnızca güncellenir.
  */
 export class UnitView {
   readonly container: Phaser.GameObjects.Container;
-  private readonly flash: Phaser.GameObjects.Arc;
+  private readonly circleFlash: Phaser.GameObjects.Arc | null = null;
+  private readonly parts: SpriteParts | null = null;
   private readonly hpBack: Phaser.GameObjects.Rectangle;
   private readonly hpFill: Phaser.GameObjects.Rectangle;
   private lastHp: number | null = null;
@@ -44,17 +74,15 @@ export class UnitView {
     private readonly style: UnitViewStyle,
   ) {
     const r = style.radius;
-    const body = scene.add.circle(0, 0, r, style.look.fill).setStrokeStyle(RING_WIDTH, style.ring);
-    const initial = scene.add
-      .text(0, 0, style.look.initial, {
-        fontFamily: FONT_FAMILY,
-        fontSize: `${Math.round(r * FONT_RATIO)}px`,
-        color: '#1b1f2a',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-    this.flash = scene.add.circle(0, 0, r, Colors.flash).setAlpha(0);
-    const barY = -r - HP_BAR.gap;
+    const children: Phaser.GameObjects.GameObject[] = [];
+    let barY: number;
+    if (style.sprite) {
+      this.parts = this.buildSprite(scene, style.sprite, children);
+      barY = -style.sprite.atlas.frameSize * SPRITE_ORIGIN.y * SPRITE_SCALE - HP_BAR.gap;
+    } else {
+      this.circleFlash = this.buildCircle(scene, children);
+      barY = -r - HP_BAR.gap;
+    }
     const barWidth = r * 2;
     this.hpBack = scene.add
       .rectangle(0, barY, barWidth, HP_BAR.height, Colors.hpBack)
@@ -62,19 +90,68 @@ export class UnitView {
     this.hpFill = scene.add
       .rectangle(-r, barY, barWidth, HP_BAR.height, style.ring)
       .setOrigin(0, 0.5);
-    this.container = scene.add.container(0, 0, [
-      body,
-      initial,
-      this.flash,
-      this.hpBack,
-      this.hpFill,
-    ]);
+    children.push(this.hpBack, this.hpFill);
+    this.container = scene.add.container(0, 0, children);
     this.container.setVisible(false);
+  }
+
+  private buildCircle(
+    scene: Phaser.Scene,
+    children: Phaser.GameObjects.GameObject[],
+  ): Phaser.GameObjects.Arc {
+    const { radius: r, look, ring } = this.style;
+    const body = scene.add.circle(0, 0, r, look.fill).setStrokeStyle(RING_WIDTH, ring);
+    const initial = scene.add
+      .text(0, 0, look.initial, {
+        fontFamily: FONT_FAMILY,
+        fontSize: `${Math.round(r * FONT_RATIO)}px`,
+        color: '#1b1f2a',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
+    const flash = scene.add.circle(0, 0, r, Colors.flash).setAlpha(0);
+    children.push(body, initial, flash);
+    return flash;
+  }
+
+  private buildSprite(
+    scene: Phaser.Scene,
+    data: ChampionSprite,
+    children: Phaser.GameObjects.GameObject[],
+  ): SpriteParts {
+    const { feet, ring } = this.style;
+    const ellipse = scene.add
+      .ellipse(0, 0, feet.rx * 2, feet.ry * 2, ring, FEET.fillAlpha)
+      .setStrokeStyle(FEET.stroke, ring);
+    const make = (texture: string): Phaser.GameObjects.Sprite =>
+      scene.add
+        .sprite(0, 0, texture)
+        .setOrigin(SPRITE_ORIGIN.x, SPRITE_ORIGIN.y)
+        .setScale(SPRITE_SCALE);
+    const body = make(data.texture);
+    // Maske gri tonlu; çarpma tint'i takım rengini gölgesiyle verir.
+    const mask = data.mask ? make(data.mask).setTint(ring) : null;
+    const flash = make(data.texture)
+      .setTint(Colors.flash)
+      .setTintMode(Phaser.TintModes.FILL)
+      .setVisible(false);
+    children.push(ellipse, body, ...(mask ? [mask] : []), flash);
+    return {
+      data,
+      body,
+      mask,
+      flash,
+      facing: createFacing(this.style.initialFacing),
+      anim: null,
+      deathMs: animDurationMs(data, 'death'),
+    };
   }
 
   /** Ölüm olayı çizilen tick'e ulaşınca çağrılır. */
   die(now: number): void {
-    if (this.dyingSince === null) this.dyingSince = now;
+    if (this.dyingSince !== null) return;
+    this.dyingSince = now;
+    if (this.parts) this.playAnim(this.parts, 'death');
   }
 
   update(unit: FrameUnit, screen: Vec2, now: number): void {
@@ -87,7 +164,7 @@ export class UnitView {
 
     if (this.lastHp !== null && unit.hp < this.lastHp) this.flashUntil = now + FLASH_MS;
     this.lastHp = unit.hp;
-    this.flash.setAlpha(Math.max(0, this.flashUntil - now) / FLASH_MS);
+    const flashAlpha = Math.max(0, this.flashUntil - now) / FLASH_MS;
 
     const hurt = unit.hp < unit.maxHp;
     this.hpBack.setVisible(hurt);
@@ -96,34 +173,94 @@ export class UnitView {
 
     let x = screen.x;
     let y = screen.y;
-    if (unit.state === 'attacking') {
-      const phase = (now % LUNGE_PERIOD_MS) / LUNGE_PERIOD_MS;
-      const push = Math.max(0, Math.sin(phase * Math.PI * 2)) * this.style.radius * LUNGE_RATIO;
-      x += this.style.forward.x * push;
-      y += this.style.forward.y * push;
+    if (this.parts) {
+      const p = this.parts;
+      p.facing = trackFacing(p.facing, screen, unit.state === 'moving');
+      this.playAnim(p, ANIM_FOR_STATE[unit.state]);
+      p.flash.setVisible(flashAlpha > 0).setAlpha(flashAlpha);
+      this.syncOverlays(p);
+    } else {
+      this.circleFlash?.setAlpha(flashAlpha);
+      if (unit.state === 'attacking') {
+        const phase = (now % LUNGE_PERIOD_MS) / LUNGE_PERIOD_MS;
+        const push = Math.max(0, Math.sin(phase * Math.PI * 2)) * this.style.radius * LUNGE_RATIO;
+        x += this.style.forward.x * push;
+        y += this.style.forward.y * push;
+      }
     }
     c.setPosition(x, y);
     c.setDepth(depthFromScreenY(screen.y, DepthLayer.unit));
+  }
+
+  /**
+   * Durum ve yöne göre animasyon. Yalnızca yön değişince döngülü animasyon kaldığı kareden
+   * sürer. Saldırı süren durumdur: bir kez oynayan attack bitince yeniden başlar.
+   */
+  private playAnim(p: SpriteParts, anim: AnimName): void {
+    const { dir, flipX } = drawnFacing(p.facing.facing);
+    const key = animKey(p.data.id, anim, dir);
+    const body = p.body;
+    body.setFlipX(flipX);
+    const current = body.anims.currentAnim?.key;
+    if (current === key) {
+      if (anim === 'attack' && !body.anims.isPlaying) body.play(key);
+      return;
+    }
+    const sameAnim = p.anim === anim && p.data.atlas.anims[anim].loop;
+    const startFrame = sameAnim ? (body.anims.currentFrame?.index ?? 1) - 1 : 0;
+    body.play({ key, startFrame });
+    p.anim = anim;
+  }
+
+  /** Maske ve parlama gövdeyle aynı kare ve aynalama. */
+  private syncOverlays(p: SpriteParts): void {
+    const frame = p.body.frame.name;
+    const flipX = p.body.flipX;
+    if (p.mask) {
+      if (p.mask.frame.name !== frame) p.mask.setFrame(frame);
+      p.mask.setFlipX(flipX);
+    }
+    if (p.flash.visible) {
+      if (p.flash.frame.name !== frame) p.flash.setFrame(frame);
+      p.flash.setFlipX(flipX);
+    }
   }
 
   private updateDeath(screen: Vec2, now: number): void {
     const c = this.container;
     // Ölüm olayı gelmeden ölü görünen birim (ör. olay kaçtı) doğrudan gizlenir.
     if (this.dyingSince === null) {
-      c.setVisible(false);
+      this.hide();
       return;
     }
-    const t = Math.min(1, (now - this.dyingSince) / DEATH_MS);
-    if (t >= 1) {
-      c.setVisible(false);
+    const elapsed = now - this.dyingSince;
+    let alpha: number;
+    let scale = 1;
+    if (this.parts) {
+      alpha = 1 - Math.max(0, elapsed - this.parts.deathMs) / SPRITE_FADE_MS;
+      this.parts.flash.setVisible(false);
+      this.syncOverlays(this.parts);
+    } else {
+      const t = Math.min(1, elapsed / DEATH_MS);
+      alpha = 1 - t;
+      scale = 1 - (1 - DEATH_END_SCALE) * t;
+    }
+    if (alpha <= 0) {
+      this.hide();
       return;
     }
     this.hpBack.setVisible(false);
     this.hpFill.setVisible(false);
     c.setVisible(true)
       .setPosition(screen.x, screen.y)
-      .setAlpha(1 - t)
-      .setScale(1 - (1 - DEATH_END_SCALE) * t)
+      .setAlpha(alpha)
+      .setScale(scale)
       .setDepth(depthFromScreenY(screen.y, DepthLayer.unit));
+  }
+
+  private hide(): void {
+    if (!this.container.visible) return;
+    this.container.setVisible(false);
+    this.parts?.body.stop();
   }
 }

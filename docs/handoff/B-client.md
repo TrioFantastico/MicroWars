@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, PR 6 (meteor + online düzeltmeleri, kadro akışı), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, PR 7 (şampiyon sprite'ları), KutaySerhat + Claude
 
 ## Bitenler
 
@@ -16,7 +16,8 @@
 - Online (PR 5, `src/net/`): `@colyseus/sdk` 0.18.10 (sunucu Colyseus 0.18 / schema 5 ile uyumlu, 0.18 serisinin son sürümü). `serverEndpoints` VITE_SERVER_URL'den (ws/wss/http/https, sondaki / temizlenir) HTTP ve oda adresini üretir. `getDeviceId`: localStorage'da bir kez üretilir (randomUUID yoksa getRandomValues), geliştirmede `?device=2` ayrı kimlik. `guestLogin` POST /auth/guest. `connectMatch`: create(ROOM_NAME, { token, squad }) / joinById(kod, { token, squad }); hatalar `classifyJoinError` ile Türkçe. `OnlineMatch`: onStateChange → oturum (takım, rakip kadrosu, `phaseEndsAt` cihaz saatine çevrilmiş), yeni battleTick → `stateToFrame` → `ServerSource`; aşama değişince `sceneForPhase` ile sahne. `ServerSource` (100 ms) start'a kadar kare/olay/sonucu tamponlar. `ServerClock`: canlı görülen aşama değişiminde fark = phaseEndsAt − süre − şimdi.
 - Akış: Oda aç → Lobby (büyük kod, Kopyala, Vazgeç). Katıl → kod → Lobby (bağlanıyor) → Tanıtım. Kadro menüdeki kayıtlı kadrodur; kimse rakibin kadro seçmesini beklemez. Online'da İleri yok, sayaç sahne değiştirmez. Yerleşim her değişiklikte `place` yollar (aynısı tekrar gitmez); Hazır = son `place` + `ready`, "Rakip bekleniyor". `invalidPlacement` kısa uyarı, `alreadyReady` sessiz. Savaş sunucu kaynağıyla; `battleResult` → Sonuç (online'da yalnızca Menü). Menü'ye her dönüş odadan çıkar. Hata ekranı (ErrorScene): ulaşılamadı, oda yok/dolu, kadro geçersiz, bağlantı koptu. Antrenman butonu yalnızca geliştirmede veya `?antrenman=1`.
 - Meteor (PR 6): `BattleSource.castAbility(abilityId, x, y)` (dünya koordinatı) + `onAbilityRejected`. `LocalSimSource` komutu bir sonraki adımın tick'iyle (son kare + 1) ve oyuncunun takımıyla `step`'e verir (yapıcıya `team` eklendi). `ServerSource` 'ability' mesajını OnlineMatch'in verdiği işlevle yollar; sunucunun `invalidAbility`/`wrongPhase` hatası `rejectAbility()` ile sahneye iletilir (`isAbilityRejection`). Saf hedefleme `battle/abilityTargeting.ts` (+ test): hak = charges − görülen kendi 'cast' olayı; ready/aiming/pending/empty; geçerli hedef = arena sınırları içi (sim ile aynı, kenarlar dahil) ve alt şerit dışı; `warningProgress`. Savaş ekranı: alt şeridin ortasında Meteor butonu (Hak: N / Bekliyor…), butondan sürükle → meteor.radius izometrik daire (geçersizde kırmızı), alt şeritte "İptal için buraya bırak"; arenada bırakınca gönderilir, savaş durmaz. `MeteorView`: 'cast' olayında uyarı dairesi (kendi mavi, rakip kırmızı) çizilen tick'e göre delay boyunca dolar, son 8 tick'te taş düşer; 'impact'te patlama halkası + yalnızca ana kamera sarsıntısı (UI ayrı kamerada). Hasar hesaplanmaz.
-- Online düzeltmeleri (PR 6 devamı): `FrameBuffer` yetişmesi (sekme gizlenip dönünce, ağ takılınca) meteoru atlamaz: verilmemiş 'cast' tick'inde durur, uyarı süren meteorun 'impact'i verilene kadar normal hızda oynar (önceden cast+impact aynı karede oynuyor, uyarı görünmüyordu). Olay→çizim kararı saf `battle/meteorEvent.ts` (`meteorEffect`: her iki takım çizilir, takım yalnızca renk ve hak düşmesi). Takım 1 testleri: ekran→dünya hedef çevirme ve rakip olaylarının kırmızı çizimi (`meteorEvent.test.ts`). Yerel sunucuyla iki istemcili denemede (takım 0 + takım 1) iki istemci de 4 meteor olayını aldı ve çizim zincirinden geçirdi.
+- Online düzeltmeleri (PR 6 devamı): `FrameBuffer` yetişmesi (sekme gizlenip dönünce, ağ takılınca) meteoru atlamaz: verilmemiş 'cast' tick'inde durur, uyarı süren meteorun 'impact'i verilene kadar normal hızda oynar (önceden cast+impact aynı karede oynuyor, uyarı görünmüyordu). Olay→çizim kararı saf `battle/meteorEvent.ts` (`meteorEffect`: her iki takım çizilir, takım yalnızca renk ve hak düşmesi). Takım 1 testleri: ekran→dünya hedef çevirme ve rakip olaylarının kırmızı çizimi (`meteorEvent.test.ts`). Yerel sunucuyla iki istemcili denemede (takım 0 + takım 1) iki istemci de 4 meteor olayını aldı ve çizim zincirinden geçirdi. Online maç (meteor dahil) iki ayrı bilgisayarda tünel üzerinden denendi, başarılı (Kutay).
+- Sprite'lar (PR 7, `src/sprites/`): Boot, balance.json'daki her şampiyon için `public/assets/champions/<id>/<id>.json` dosyasını fetch eder, saf `parseAtlas` (+ test) doğrular (4 animasyon + fps meta'dan, 5 yönün tüm kareleri, kare 64 veya 96); geçerliyse renkli atlas ve `_mask` atlası aynı JSON ile yüklenir. Dosya yok/bozuk → sessizce atlanır, birim daire görünümünde kalır. Yeni şampiyon = yalnızca dosya koymak. Animasyonlar oyun genelinde bir kez (`champion:<id>:<anim>:<yön>`). Saf yön `sprites/facing.ts` (+ test): ekrandaki hareketten 8 yön, GB/B/KB = GD/D/KD + flipX, yalnızca yürürken güncellenir (durunca/saldırınca son yön), 2 px eşik (çapadan birikerek) + 8° sınır histerezisi; başlangıç kendi KD, rakip GB. `UnitView` sprite modu: ayak elipsi (own/enemy, ince kenar + hafif dolgu), sprite origin (0.5, 0.75), ölçek `SPRITE_SCALE` (1), maske aynı kare/flip ile üstte own/enemy rengiyle çarpma tint'i, parlama aynı kareli FILL tint'li üçüncü sprite (yalnızca parlarken görünür), can çubuğu kare üst kenarının üstünde, ileri atılma yok; death bir kez oynar, sonra 400 ms solar, bitince animasyon durur. Menü kadrosu, Kadro ekranı (slot + şampiyon butonları) ve Yerleşim kartlarında sprite'ı olan şampiyonun küçük idle görseli (`addChampionThumb`/`setChampionThumb`, yön G).
 - Kadro kaydı: saf `flow/savedSquad.ts` (+ test): `isValidSquad` (slot sayısı, bilinen id, aynı şampiyon sınırı), `parseSquad`/`loadSquad` (yok/bozuk/geçersiz → balance'taki ilk slotCount şampiyon), `saveSquad` (eksik kaydedilmez). Anahtar `microwars.squad` (geliştirmede `?device=2` ayrı). `session.getSavedSquad`/`setSavedSquad`; `resetSession` kadroyu kayıttan alır. Menü 5 slotu gösterir. Antrenman Sonuç'ta Tekrar Oyna aynı kadroyla doğrudan Tanıtım'a.
 - `src/flow/` (oturum durumu, kadro taslağı, kayıtlı kadro, `PHASE_SCENE` eşlemesi, `secondsLeft`) + testler; `src/ui/` (Button, Countdown, tema).
 
@@ -26,15 +27,14 @@
 
 ## Sıradaki 3 iş
 
-1. Küçük PR: yeniden bağlanma (şu an `room.reconnection.enabled = false`, kopunca hata ekranı; sunucu 30 sn koltuk tutuyor, kaçırılan sonucu yeniden yollar).
-2. PR 7: asset yükleyici (atlas, yönler, takım rengi maskesi); `UnitView` daire yerine sprite.
+1. PR 7 tarayıcıda görsel kontrol (barbar: yönler, maske rengi, ölüm, 84 birimde akıcılık) ve merge.
+2. Küçük PR: yeniden bağlanma (şu an `room.reconnection.enabled = false`, kopunca hata ekranı; sunucu 30 sn koltuk tutuyor, kaçırılan sonucu yeniden yollar).
 3. Geçiş ekranı / baskın sahnesi (TASKS Blok 2).
 
 Not: köy ve baskın çiziminde yapı boyutları balance'taki yapıların `size` alanından okunacak (sabit yazılmayacak).
 
 ## Bilinen buglar
 
-- Meteor düzeltmesinin tünelle online yeniden denemesi bekliyor (Kutay).
 - Şampiyon kilidi açıksa (`ENFORCE_CHAMPION_LOCKS`) varsayılan/kayıtlı kadroda kilitli şampiyon olabilir; sunucu reddeder, hata ekranı 'kadro geçersiz' gösterir. Köy ekranı gelince kadro ekranı yalnızca açık şampiyonları sunmalı.
 
 ## Nasıl çalıştırılır ve test edilir
@@ -75,3 +75,7 @@ Not: köy ve baskın çiziminde yapı boyutları balance'taki yapıların `size`
 - Meteor bekleme durumu: sim hak bitmiş/arena dışı komutu sessizce yok sayar, red mesajı gelmez; bu yüzden 'cast' veya red gelmezse buton 3 sn sonra geri açılır (`ABILITY_PENDING_TIMEOUT_MS`, ağ sabiti). Sunucunun `wrongPhase` hatası da yetenek reddi sayılır (savaşta bekleyen komut yoksa etkisiz).
 - Meteor olayları çizilen tick'e ulaşınca (FrameBuffer.takeEvents) oynar; hak da o anda düşer. cast/impact eşleşmesi takım + dünya noktasıyla.
 - Taş çarpma anında yere değsin diye uyarının son tick'lerinde düşer; patlama ve sarsıntı 'impact' olayıyla.
+- Sprite yükleme önce JSON'u fetch edip doğrular, sonra Phaser'a nesne olarak verir. Neden: Vite geliştirme sunucusu olmayan dosyaya index.html döndürüyor (200); doğrudan `load.atlas` hata/uyarı üretir. Eksik görsel PNG'de doku oluşmaz, şampiyon daire kalır.
+- Saldırı animasyonu atlasta döngüsüz; `attacking` durumu sürdükçe bittiğinde yeniden başlar (sim'de vuruş başına olay yok, `damage` olayına bağlanmadı).
+- Yön yalnızca `moving` durumunda ekran hareketinden; saldırıda hedefe dönme yok (hedef karede yok).
+- Maske ve parlama gövdenin animasyonunu değil karesini izler (her karede `setFrame`, yalnızca değişince); ayrı animasyon tanımı yok.

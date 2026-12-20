@@ -65,10 +65,10 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 ### B — client
 
 - [ ] Baskın sahnesi (yerel sim), slot bırakma, sancak, geri çekilme
-- [x] Meteor hedefleme ve efekti — PR 6 (online düzeltmesi yapıldı, yeniden deneme bekliyor)
+- [x] Meteor hedefleme ve efekti — PR 6 (iki bilgisayarda online denendi)
 - [x] Kadro menüde ve localStorage'da; oda akışında kadro ekranı yok — PR 6
 - [ ] Geçiş ekranı
-- [ ] Gerçek sprite'lar — PR 7 asset yükleyici (atlas yükleme, 5 yön + aynalama, takım rengi maskesi)
+- [x] Gerçek sprite'lar — PR 7 asset yükleyici (atlas yükleme, 5 yön + aynalama, takım rengi maskesi) (PR açık)
 
 ### C — server
 
@@ -87,7 +87,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
 - [x] Yayın hazırlığı (server): Dockerfile, açılışta migration, ortam denetimi, CORS kısıtı, `docs/deploy.md`
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
-- [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (PR açık)
+- [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
+- [x] aoe yan hedef hasar oranı `splashDamageRatio` (shared + sim; PR açık, ekip onayı bekliyor)
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [ ] Web yayını

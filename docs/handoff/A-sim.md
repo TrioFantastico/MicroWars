@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — denge aracı (`denge` CLI, PR açık); baskın PR'ları merge edildi (çekirdek #33, sancak #34, ganimet ve trait'ler #36)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile): aoe `splashDamageRatio` (shared değişikliği, PR açık, ekip onayı bekliyor); denge aracı merge edildi (PR #38)
 
 ## Bitenler
 
@@ -40,11 +40,14 @@
 - Ortak modül `src/spatial.ts`: `gridPositions` (grup ızgarası) ve `separate` (ayrışma) meydan ve baskın için; taşıma öncesi/sonrası 3 meydan fixture'ının sonuç ve frame hash'i aynı.
 - CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (`fixtures/baskin-varsayilan.json`: 60 sn timeout, belediye dışında hepsi yıkıldı, ganimet 2000 altın + 1500 odun, hash b1589949; `fixtures/baskin-sancak.json`: aynı + 2 sancak emri + tick 700 geri çekilme, retreat, ganimet 73 altın + 715 odun, hash 66511566).
 
-- Denge aracı (PR açık): `pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya]`. Hesap `cli/denge-report.ts` (`buildDengeReport`, saf), giriş `cli/denge.ts`, test `cli/denge-report.test.ts` (aynı tohum = aynı rapor hash'i, farklı tohum farklı, rastgele kadrolar `validateSquad`'dan geçer, sayım tutarlılığı).
+- Denge aracı (merge edildi, PR #38): `pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya]`. Hesap `cli/denge-report.ts` (`buildDengeReport`, saf), giriş `cli/denge.ts`, test `cli/denge-report.test.ts` (aynı tohum = aynı rapor hash'i, farklı tohum farklı, rastgele kadrolar `validateSquad`'dan geçer, sayım tutarlılığı).
   - Meydan: tohumlu RNG ile her maçta iki rastgele kadro (slotCount slot, aynı şampiyon en fazla maxSameChampion), ilk arena, varsayılan yerleşim, maç tohumu aynı RNG'den. Şampiyon başına kazanma oranı = o şampiyonu içeren kadroların (maç × takım) zafer oranı; ortalama süre, neden dağılımı, süre dolan oranı (`endTick ≥ battleMaxSeconds`).
   - Meteor: aynı maç takım 0 meteorlu tekrar oynanır. Hedef: ilk temas (ilk `damage` olayı) frame'inde meteor yarıçapında en çok takım 1 birimi toplayan birimin komşularının merkezi; komut temas tick'i + 1. Rapor: takım 0 zafer oranı meteorsuz/meteorlu ve dönen maç sayıları.
   - Baskın: meteorsuz maçın kazananı `transition` sonrası kadroyla varsayılan köye; birimi olan tüm slotlar şerit ortasından (x şerit ortası, y köy yarısı) tick 1'de bırakılır ("tick 0" ilk adım demek; `runRaid` komutu frame.tick'e göre uygular). Rapor: ortalama ganimet, belediye düşme oranı, ortalama süre, neden dağılımı, savunma türü başına baskın başına ortalama hasar ve en çok hasar veren savunma.
+  - Baskın şampiyon katkısı (splash PR'ına eklendi, PR #42): şampiyon başına baskına inen slot sayısı, slot başına ortalama yapı hasarı ve ganimet payı (her kaynak tesisinin ganimeti o tesise verilen hasar oranında şampiyonlara bölünür; paylar toplamı = baskın ganimeti, testli). 200 maç, tohum 1, slot başına: okçu 1209 hasar / 393 altın + 335 odun, büyücü 1046 / 486 + 340, barbar 300 / 17 + 42, dev 279 / 5 + 0, goblin 13 / 3 + 14 (goblin ve yakın dövüşçüler tesise ulaşamadan ölüyor).
   - 200 maç, tohum 1 (~4 sn): büyücü %61.8, okçu %51.0, dev %50.0, barbar %49.3, goblin %37.9; ort. savaş 27.1 sn, süre dolan %0, neden %99.5 yok etme. Meteor takım 0 zaferini %50.0 → %54.0 (+4 puan; 14 maç lehine, 6 aleyhine döndü). Baskın: ort. 980 altın + 787 odun, belediye %0.5 düştü, ort. 29.7 sn, %95 saldıranlar öldü; havan baskın başına 1159 hasar (okçu kulesi 303).
+- aoe yan hedef hasar oranı (PR açık; shared değişikliği, ekip onayı bekliyor): şampiyona isteğe bağlı `splashDamageRatio` (0-1, yoksa 1). Meydanda ana hedef tam hasar, alandaki diğer düşmanlar `hasar × oran` alır (seviye uygulanmış hasar üzerinden). balance.json değişmedi (büyücüde alan yok, oran 1). Baskında birimler tek hedefe vurduğu için etkisiz.
+  - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit: ayna c6a27d02 / 399f3d5e, ayna-meteor a3eb5616 / 25f542d4, dev-büyücü 163028b7 / 97454d57). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 

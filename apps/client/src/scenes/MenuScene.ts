@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ROOM_CODE_LENGTH } from '@microwars/shared';
 import { getSavedSquad, isOnline, resetSession, SceneKey, type MatchIntent } from '../flow/session';
 import { leaveMatch } from '../net/OnlineMatch';
+import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
 import { addLabel } from '../ui/text';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -10,7 +11,15 @@ const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const KEY_SIZE = 72;
 const KEY_GAP = 12;
 /** Menüdeki kadro şeridi (px). */
-const SQUAD = { y: 230, slotWidth: 120, slotHeight: 56, gap: 12, labelDy: -48 } as const;
+const SQUAD = {
+  y: 230,
+  slotWidth: 120,
+  slotHeight: 56,
+  gap: 12,
+  labelDy: -48,
+  thumbDx: -32,
+  thumbLabelDx: 18,
+} as const;
 const BUTTON_Y = { change: 310, create: 420, join: 500, training: 580 } as const;
 
 /** Antrenman yalnızca geliştirmede veya `?antrenman=1` ile görünür. */
@@ -67,7 +76,9 @@ export class MenuScene extends Phaser.Scene {
       this.add
         .rectangle(x, SQUAD.y, SQUAD.slotWidth, SQUAD.slotHeight, Colors.panel)
         .setStrokeStyle(2, Colors.accent);
-      addLabel(this, x, SQUAD.y, id, TextColors.primary);
+      // Sprite'ı olan şampiyon: solda küçük idle görseli, ad sağa kayar.
+      const thumb = addChampionThumb(this, id, x + SQUAD.thumbDx, SQUAD.y, SQUAD.slotHeight);
+      addLabel(this, thumb ? x + SQUAD.thumbLabelDx : x, SQUAD.y, id, TextColors.primary);
     });
   }
 
