@@ -98,6 +98,9 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ## Blok 3 (saat 20-30)
 
+- [x] Android uygulama görselleri — kare ikon, uyarlanabilir ikon katmanları ve açılış ekranı
+- [x] Ortak efekt atlası — ok, ok izi, büyü topu ve vuruş kıvılcımı
+- [x] Arayüz görselleri (Codex) — iki boyutta MicroWars logosu, 6 ikon ve 6 saydam oyuncu avatarı (96×96)
 - [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme) — Badu (`village/VillageView` ortak)
   - [x] 1. PR iskelet (salt okunur): Menü → Köyüm, bakiye + köy görünümü, yapı paneli yer tutucusu — Badu, feat/client-koy-iskelet (merge edildi, PR #68)
   - [x] 2. PR savunma taşıma: sürükle-bırak, Geri Al / Sıfırla / Kaydet (`PUT /me/village`), istemcide `validateVillage` — Badu, feat/client-koy-tasima (merge edildi, PR #72)
@@ -107,6 +110,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
 - [x] Havanın kaldırılması (server): eski köylerin geçişi, havan için 400 (balance değişikliği A'da)
 - [x] Yayın hazırlığı (server): Dockerfile, açılışta migration, ortam denetimi, CORS kısıtı, `docs/deploy.md`
+- [x] Hile önlemleri (server): IP bazlı istek sınırları (429 `rateLimited`), baskın ve yükseltme denetimi
 - [x] CI: Postgres servisi, depo testleri CI'da koşar
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
 - [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
@@ -116,6 +120,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Grup dizilişi `groupFormation` sim'den dışa açık (istemci yerleştirme önizlemesi için)
 - [x] Havan köyden çıktı (`maxDefenses.havan` 0), varsayılan köyde 2. okçu kulesi `okcu_kulesi_2` (15,10), şampiyon hızları ×1.3 — Badu (shared + sim, merge edildi, PR #62; server #60)
 - [ ] Meteor gecikmesi 2 → 1.5 sn (katkı +7.0 puan) — Badu (shared, feat/balance-meteor-gecikme)
+- [x] Online savaşta menzilli vuruşlar: `battleEvents`'e `damage`, yalnız ranged/aoe (shared + server, PR #80)
+- [x] Denge: okçu kulesi hasarı 40 → 50, barbar ve okçu hızı 1.3 → 1.5 (shared, PR #77)
 - [ ] Denge turu
 - [x] Efekt ve ses (istemci): WebAudio sesleri, ses aç/kapa, havuzlu vuruş efektleri, sonuç animasyonu — Kutay, feat/client-ses-efekt (merge edildi, PR #73)
 - [x] Baskını tekrar izleme (istemci): rapor ve antrenman sonucunda Tekrar İzle, 1x/2x, Baştan, Kapat — Kutay, feat/client-replay (merge edildi, PR #75)
@@ -123,4 +129,5 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Ses dosyaları (`public/assets/sounds/`, yoksa sentez), savaş atmosferi (war_horn, battle_loop), savaş boyunca nidalar, goblin/dev ayak sesi hatası, menüde ses kaynağı — Kutay, feat/client-ses-dosya (PR açık)
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
-- [ ] Capacitor APK
+- [x] Sunum görselleri (Codex): açılış, döngü, mimari, kapanış (`docs/sunum/`)
+- [x] Capacitor APK — Badu, feat/client-apk (PR açık; debug APK; sunucu CORS `https://localhost` Burak'ta)

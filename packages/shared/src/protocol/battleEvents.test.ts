@@ -6,12 +6,16 @@ import { ServerMessage, type BattleEvent, type ServerMessagePayloads } from './i
 describe('battleEvents', () => {
   it("olay tipi sim'in step() olaylarının alt kümesidir", () => {
     expectTypeOf<BattleEvent>().toExtend<SimFrame['events'][number]>();
-    expectTypeOf<BattleEvent['type']>().toEqualTypeOf<'meteor' | 'death' | 'buildingDestroyed'>();
+    expectTypeOf<BattleEvent['type']>().toEqualTypeOf<
+      'damage' | 'meteor' | 'death' | 'buildingDestroyed'
+    >();
     expectTypeOf<Extract<BattleEvent, { type: 'meteor' }>['phase']>().toEqualTypeOf<
       'cast' | 'impact'
     >();
     expectTypeOf<BattleEvent['tick']>().toEqualTypeOf<number>();
-    expectTypeOf<Extract<SimEvent, { type: 'damage' }>>().not.toExtend<BattleEvent>();
+    expectTypeOf<Extract<BattleEvent, { type: 'damage' }>>().toEqualTypeOf<
+      Extract<SimEvent, { type: 'damage' }>
+    >();
     expectTypeOf<Extract<SimEvent, { type: 'loot' }>>().not.toExtend<BattleEvent>();
   });
 

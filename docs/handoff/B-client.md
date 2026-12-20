@@ -107,6 +107,28 @@ pnpm dev                      # client http://localhost:5173 + server :2567
 5. Yeniden bağlanma: savaşta bir pencereyi yenile (maça dönmeli) veya kapat (diğerinde "Rakibin bağlantısı koptu" bandı).
 6. İki ayrı bilgisayar: sunucuyu tünelle aç (ör. `cloudflared tunnel --url http://localhost:2567`), kök `.env`'de `VITE_SERVER_URL=wss://<ad>.trycloudflare.com`.
 
+## Android APK
+
+Capacitor 6: makinedeki tek JDK Unity'nin JDK 17'si, Capacitor 7+ JDK 21 ister. Yapılandırma `apps/client/capacitor.config.json` (appId `com.triofantastico.microwars`, `androidScheme: https`); yerel proje `apps/client/android/` sürümlenir, derleme çıktıları `android/.gitignore`'da.
+
+- Sunucu adresi: `apps/client/.env.android` (`wss://microwarsserver-production.up.railway.app`). `--mode android` derlemesi kök `.env`'i okumaz; web derlemesi değişmedi.
+- Yatay kilit (`sensorLandscape`), tam ekran (`MainActivity` sistem çubuklarını gizler), INTERNET izni.
+- İkon/açılış (`apps/client`'ta): `pnpm dlx @capacitor/assets generate --android --assetPath ../../assets/app-icon`. Çıktı `android/app/src/main/res`'e yazılır ve sürümlenir.
+- SDK: Unity'nin salt okunur SDK'sı (yalnız build-tools 36.0.0); `android/build.gradle` tüm modülleri bu sürüme sabitler.
+- Sunucu: Capacitor kökeni `https://localhost` sunucunun `CLIENT_ORIGIN` listesinde olmalı (`apps/server/src/cors.ts`).
+- `apps/client/android` ESLint ve Prettier'dan hariç (üretilen dosyalar).
+
+Derleme (PowerShell; değişkenler yalnız o oturum için):
+
+```powershell
+$u = 'C:\Program Files\Unity\Hub\Editor\6000.3.28f1\Editor\Data\PlaybackEngines\AndroidPlayer'
+$env:ANDROID_HOME = "$u\SDK"; $env:JAVA_HOME = "$u\OpenJDK"
+cd apps/client
+pnpm apk   # vite build --mode android + cap sync android + gradlew.bat assembleDebug
+```
+
+Çıktı: `apps/client/android/app/build/outputs/apk/debug/app-debug.apk` (~5 MB). Yalnız web kodu değiştiyse `pnpm apk` yeniden çalıştırılır.
+
 ## Önemli kararlar (değiştirmeden önce oku)
 
 - Phaser 4 (4.3): Phaser 3 örnekleri doğrulanmadan kullanılmaz. Çözünürlük 1280x720, `Scale.FIT`, `pixelArt: true`.

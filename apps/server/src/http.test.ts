@@ -1,13 +1,21 @@
 import type { AddressInfo } from 'node:net';
 import { balance, createDefaultVillage, type VillageLayout } from '@microwars/shared';
 import express from 'express';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signToken } from './auth/token.js';
 import { config } from './config.js';
 import { newPlayerData } from './db/newPlayer.js';
 import type { PlayerProfile, PlayerStore, UnlockResult, UpgradeResult } from './db/players.js';
 import { registerHttpRoutes } from './http.js';
+import { RATE_LIMITS } from './rateLimit.js';
 import { moveDefenses } from './village.js';
+
+const NO_LIMITS = {
+  guestCreate: Infinity,
+  villageUpgrade: Infinity,
+  championUnlock: Infinity,
+  villageSave: Infinity,
+};
 
 /** Bellek içi depo; gerçek Postgres deposu db/players.test.ts'te sınanır. */
 function createMemoryStore(
@@ -17,6 +25,7 @@ function createMemoryStore(
 ): PlayerStore {
   const byId = (id: string) => [...players.values()].find((p) => p.id === id) ?? null;
   return {
+    findGuest: async (deviceId) => players.get(deviceId) ?? null,
     async findOrCreateGuest(input) {
       const existing = players.get(input.deviceId);
       if (existing) return existing;
@@ -50,7 +59,7 @@ describe('HTTP', () => {
   beforeAll(async () => {
     config.sessionSecret = 'test-secret';
     const app = express();
-    registerHttpRoutes(app, createMemoryStore(players, unlockChampion, upgradeDefense));
+    registerHttpRoutes(app, createMemoryStore(players, unlockChampion, upgradeDefense), NO_LIMITS);
     await new Promise<void>((resolve) => {
       server = app.listen(0, () => resolve());
     });
@@ -298,5 +307,97 @@ describe('HTTP', () => {
     it('oyuncu artık yok', async () => {
       expect((await get(path, `Bearer ${signToken('silinmis')}`)).status).toBe(401);
     });
+  });
+});
+
+describe('HTTP istek sınırları', () => {
+  const players = new Map<string, PlayerProfile>();
+  const unlockChampion = vi.fn<PlayerStore['unlockChampion']>();
+  const upgradeDefense = vi.fn<PlayerStore['upgradeDefense']>();
+  let server: ReturnType<ReturnType<typeof express>['listen']>;
+  let baseUrl: string;
+
+  // Sayaçlar uygulamayla birlikte sıfırlanır.
+  beforeEach(async () => {
+    config.sessionSecret = 'test-secret';
+    config.isProduction = true;
+    players.clear();
+    unlockChampion.mockReset();
+    upgradeDefense.mockReset();
+    const app = express();
+    registerHttpRoutes(app, createMemoryStore(players, unlockChampion, upgradeDefense));
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, () => resolve());
+    });
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterEach(async () => {
+    config.isProduction = false;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  const send = (
+    method: string,
+    path: string,
+    body: unknown,
+    ip: string,
+    headers: Record<string, string> = {},
+  ) =>
+    fetch(`${baseUrl}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-real-ip': ip, ...headers },
+      body: JSON.stringify(body),
+    });
+  const guest = (deviceId: string, ip: string, headers?: Record<string, string>) =>
+    send('POST', '/auth/guest', { deviceId }, ip, headers);
+
+  async function expectLimited(res: Response) {
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({
+      error: { code: 'rateLimited', message: expect.any(String) },
+    });
+    const retryAfter = Number(res.headers.get('retry-after'));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+  }
+
+  async function createUpToLimit(ip: string) {
+    for (let i = 0; i < RATE_LIMITS.guestCreate; i++) {
+      expect((await guest(`d${i}`, ip)).status).toBe(200);
+    }
+  }
+
+  it('yeni hesap açma sınırlı; var olan hesap girebilir, başka adres etkilenmez', async () => {
+    await createUpToLimit('1.1.1.1');
+    await expectLimited(await guest('yeni', '1.1.1.1'));
+    expect(players.has('yeni')).toBe(false);
+    expect((await guest('d0', '1.1.1.1')).status).toBe(200);
+    expect((await guest('yeni', '2.2.2.2')).status).toBe(200);
+  });
+
+  it('X-Forwarded-For uydurmak sınırı aşırmaz', async () => {
+    await createUpToLimit('1.1.1.1');
+    await expectLimited(await guest('yeni', '1.1.1.1', { 'x-forwarded-for': '9.9.9.9' }));
+  });
+
+  it('geliştirmede X-Real-IP yok sayılır', async () => {
+    config.isProduction = false;
+    await createUpToLimit('1.1.1.1');
+    await expectLimited(await guest('yeni', '2.2.2.2'));
+  });
+
+  it.each([
+    ['PUT', '/me/village', RATE_LIMITS.villageSave],
+    ['POST', '/me/village/upgrade', RATE_LIMITS.villageUpgrade],
+    ['POST', '/champions/unlock', RATE_LIMITS.championUnlock],
+  ])('%s %s dakikada %i istekle sınırlı', async (method, path, limit) => {
+    // Geçersiz oturum da sayılır: sınır kimlik denetiminden önce çalışır.
+    for (let i = 0; i < limit; i++) {
+      expect((await send(method, path, {}, '1.1.1.1')).status).toBe(401);
+    }
+    await expectLimited(await send(method, path, {}, '1.1.1.1'));
+    expect((await send(method, path, {}, '2.2.2.2')).status).toBe(401);
+    expect((await fetch(`${baseUrl}/health`)).status).toBe(200);
   });
 });

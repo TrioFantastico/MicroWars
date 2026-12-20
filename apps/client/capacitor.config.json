@@ -1,0 +1,6 @@
+{
+  "appId": "com.triofantastico.microwars",
+  "appName": "MicroWars",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" }
+}

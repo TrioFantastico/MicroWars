@@ -8,15 +8,20 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "build:android": "vite build --mode android && cap sync android",
+    "apk": "pnpm build:android && android\\gradlew.bat -p android assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
     "@colyseus/sdk": "^0.18.10",
     "@microwars/shared": "workspace:*",
     "@microwars/sim": "workspace:*",
     "phaser": "^4.3.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^6.2.4",
     "vite": "^8.4.4"
   }
 }

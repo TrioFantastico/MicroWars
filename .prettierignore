@@ -5,3 +5,4 @@ pnpm-lock.yaml
 apps/client/public/assets
 apps/server/src/generated
 assets/renders
+apps/client/android
