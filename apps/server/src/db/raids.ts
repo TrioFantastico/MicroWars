@@ -1,5 +1,6 @@
 import type { Balance, RaidResult, Resources } from '@microwars/shared';
 import { raidTransfers, type RaidTransfers } from '../economy.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { Db } from './client.js';
 
 export interface RaidSettlement {
@@ -11,7 +12,7 @@ export interface RaidSettlement {
 export interface RaidStore {
   /**
    * Baskın ekonomisini güncel bakiyelerle hesaplayıp iki oyuncuya birden uygular; ya ikisi ya
-   * hiçbiri. Maç başına bir kez öder: ikinci çağrı (ya da olmayan maç) hata fırlatır.
+   * hiçbiri. Baskın sonucu maç kaydına aynı transaction'da yazılır. Maç başına bir kez öder: ikinci çağrı (ya da olmayan maç) hata fırlatır.
    */
   settleRaid(settlement: RaidSettlement): Promise<RaidTransfers>;
 }
@@ -23,7 +24,10 @@ export function createRaidStore(db: Db, balance: Balance): RaidStore {
         // Koşul güncellemenin içinde: eşzamanlı ikinci çağrı satır kilidinde bekler, sonra 0 satır bulur.
         const [match] = await tx.match.updateManyAndReturn({
           where: { id: matchId, raidSettledAt: null },
-          data: { raidSettledAt: new Date() },
+          data: {
+            raidSettledAt: new Date(),
+            raidResult: result as unknown as Prisma.InputJsonValue,
+          },
           select: { player0Id: true, player1Id: true, winnerTeam: true },
         });
         if (!match) throw new Error(`baskın zaten ödendi veya maç yok: ${matchId}`);

@@ -3,6 +3,14 @@ import type { Balance, RaidResult, Resources, Team } from '@microwars/shared';
 /** Ödülsüz oyuncu ve boş rapor alanları için. */
 export const NO_RESOURCES: Resources = { gold: 0, wood: 0 };
 
+/** Boş (null) kalemler atlanır. */
+export function sumResources(...items: (Resources | null)[]): Resources {
+  return items.reduce<Resources>(
+    (sum, item) => ({ gold: sum.gold + (item?.gold ?? 0), wood: sum.wood + (item?.wood ?? 0) }),
+    NO_RESOURCES,
+  );
+}
+
 /** Takım sırasına göre meydan ödülü. Kendi isteğiyle çıkan (left) ödül almaz. */
 export function battleRewards(
   winner: Team,

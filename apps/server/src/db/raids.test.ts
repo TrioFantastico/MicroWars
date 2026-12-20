@@ -80,8 +80,9 @@ describe.skipIf(!url)('RaidStore (Postgres)', () => {
   it('aynı maç ikinci kez ödenmez', async () => {
     const matchId = await saveMatch(a, b);
     const { after } = await settleMatch(matchId);
-    const { raidSettledAt } = await db.match.findUniqueOrThrow({ where: { id: matchId } });
-    expect(raidSettledAt).not.toBeNull();
+    const match = await db.match.findUniqueOrThrow({ where: { id: matchId } });
+    expect(match.raidSettledAt).not.toBeNull();
+    expect(match.raidResult).toEqual(result);
     await expect(settleMatch(matchId)).rejects.toThrow('zaten ödendi');
     expect(await balanceOf(a)).toEqual(after.attacker);
     expect(await balanceOf(b)).toEqual(after.defender);
@@ -107,6 +108,8 @@ describe.skipIf(!url)('RaidStore (Postgres)', () => {
     await expect(
       createRaidStore(db, balance).settleRaid({ matchId, result: overflow }),
     ).rejects.toThrow();
+    const match = await db.match.findUniqueOrThrow({ where: { id: matchId } });
+    expect(match).toMatchObject({ raidSettledAt: null, raidResult: null });
     expect(await balanceOf(a)).toEqual(start);
     expect(await balanceOf(b)).toEqual(start);
     await settleMatch(matchId);
