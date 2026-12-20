@@ -1,5 +1,11 @@
 import type { StructureSize, Vec2 } from '@microwars/shared';
-import { ARENA_BOX, isoForArena, type ArenaSize, type IsoConfig } from '../iso/projection';
+import {
+  ARENA_BOX,
+  isoForArena,
+  type ArenaSize,
+  type IsoConfig,
+  type ScreenBox,
+} from '../iso/projection';
 
 /**
  * Köy izdüşümü (saf). Köy döndürülerek çizilir: köy (x, y) → görünüm (y, köyGenişliği - x).
@@ -27,7 +33,7 @@ export function viewToVillage(v: Vec2, village: VillageSize): Vec2 {
   return { x: village.width - v.y, y: v.x };
 }
 
-export function villageIso(village: VillageSize, box: typeof ARENA_BOX = ARENA_BOX): IsoConfig {
+export function villageIso(village: VillageSize, box: ScreenBox = ARENA_BOX): IsoConfig {
   return isoForArena(villageViewSize(village), box);
 }
 

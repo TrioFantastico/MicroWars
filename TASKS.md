@@ -93,12 +93,14 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Baskında geri bağlanan saldırana `raidStart`'ı yeniden yollama
 - [x] Gerçek motorla ganimetli uçtan uca baskın testi
 - [x] Savunan baskın ortasında ayrılınca ödeme testi (bellekte ve Postgres)
+- [x] Raporda baskın tekrarı: `report.replay` (shared + server)
 - [x] Köy kaydı (savunmacı yerleşimi): `PUT /me/village`, geçersiz kayıtlı köyü sıfırlama
 
 ## Blok 3 (saat 20-30)
 
 - [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme) — Badu (`village/VillageView` ortak)
-  - [x] 1. PR iskelet (salt okunur): Menü → Köyüm, bakiye + köy görünümü, yapı paneli yer tutucusu — Badu, feat/client-koy-iskelet (PR açık)
+  - [x] 1. PR iskelet (salt okunur): Menü → Köyüm, bakiye + köy görünümü, yapı paneli yer tutucusu — Badu, feat/client-koy-iskelet (merge edildi, PR #68)
+  - [x] 2. PR savunma taşıma: sürükle-bırak, Geri Al / Sıfırla / Kaydet (`PUT /me/village`), istemcide `validateVillage` — Badu, feat/client-koy-tasima (PR açık)
 - [ ] Railway yayını + baskın doğrulamasının uçtan uca denenmesi — Burak
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
 - [x] Havanın kaldırılması (server): eski köylerin geçişi, havan için 400 (balance değişikliği A'da)

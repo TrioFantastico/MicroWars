@@ -25,6 +25,8 @@ const FLASH_ALPHA = 0.7;
 const BOX_HEIGHT_RATIO = 0.35;
 const BOX_SIDE_DARKEN = 0.3;
 const BOX_LINE_ALPHA = 0.6;
+/** Yedek kutuda setTint renginin karışım oranı. */
+const BOX_TINT = 0.6;
 const HP_BAR = { widthRatio: 0.5, height: 4, gap: 4, backAlpha: 0.6 } as const;
 /** Atış izinin çıktığı nokta: görsel yüksekliğinin bu oranı kadar yukarıda. */
 const MUZZLE_RATIO = 0.6;
@@ -43,7 +45,7 @@ const isDefense = (type: StructureTypeId): boolean => balance.defenses[type] !==
 export class StructureView {
   readonly container: Phaser.GameObjects.Container;
   /** Ekranda taban merkezi. */
-  readonly base: Vec2;
+  base: Vec2;
   private readonly sprite: StructureSprite | undefined;
   private readonly body: Phaser.GameObjects.Sprite | null = null;
   private readonly flash: Phaser.GameObjects.Sprite | null = null;
@@ -56,6 +58,7 @@ export class StructureView {
   private lastHp: number | null = null;
   private flashUntil = 0;
   private destroyed = false;
+  private tint: number | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -141,6 +144,23 @@ export class StructureView {
     });
   }
 
+  /** Köy ekranı: tabanı yeni ekran noktasına taşır (izdüşüm afin, köşeler aynı kalır). */
+  moveTo(base: Vec2): void {
+    this.base = base;
+    this.container.setPosition(base.x, base.y).setDepth(depthFromScreenY(base.y, DepthLayer.unit));
+  }
+
+  /** Köy ekranı: renk tonu (ör. geçersiz konum); null kaldırır. */
+  setTint(color: number | null): void {
+    if (color === this.tint) return;
+    this.tint = color;
+    if (this.body) {
+      if (color === null) this.body.clearTint();
+      else this.body.setTint(color);
+    }
+    this.drawBox();
+  }
+
   destroy(): void {
     this.container.destroy();
   }
@@ -169,7 +189,8 @@ export class StructureView {
       poly([a, b, c, d], Colors.rubble);
       return;
     }
-    const color = isDefense(this.type) ? Colors.structureDefense : Colors.structureBuilding;
+    const own = isDefense(this.type) ? Colors.structureDefense : Colors.structureBuilding;
+    const color = this.tint === null ? own : mixColor(own, this.tint, BOX_TINT);
     const side = mixColor(color, 0x000000, BOX_SIDE_DARKEN);
     const up = (p: Vec2) => ({ x: p.x, y: p.y - this.height });
     // Ekranda öndeki iki yüz: en alttaki köşeye değen kenarlar.

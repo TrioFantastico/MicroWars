@@ -19,6 +19,14 @@ export interface ArenaSize {
   height: number;
 }
 
+/** Ekrandaki dikdörtgen kutu (px). */
+export interface ScreenBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 /** Arenanın ekranda oturduğu kutu (px): üst 64 / alt 144 px UI'a kalır. Oran 2:1. */
 export const ARENA_BOX = { left: 128, top: 64, width: 1024, height: 512 } as const;
 
@@ -28,7 +36,7 @@ export const ARENA_BOX = { left: 128, top: 64, width: 1024, height: 512 } as con
  * kutunun üstüne düşer. Arena 24x40 → originX 768 (karo 32x16); yatay 40x24 olsaydı 512.
  * Takım 1 görünümü de aynı ölçüyü kullanır (çevirme ölçüyü değiştirmez).
  */
-export function isoForArena(arena: ArenaSize, box: typeof ARENA_BOX = ARENA_BOX): IsoConfig {
+export function isoForArena(arena: ArenaSize, box: ScreenBox = ARENA_BOX): IsoConfig {
   const span = arena.width + arena.height;
   const halfTileWidth = box.width / span;
   const halfTileHeight = box.height / span;

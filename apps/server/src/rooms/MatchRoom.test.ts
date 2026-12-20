@@ -694,6 +694,22 @@ describe('MatchRoom', () => {
       expect(defender.reports[0]).toMatchObject({ ...shared, earned: battleLoss });
     });
 
+    it('replay iki rapora da gider ve aynı sonucu üretir; kayda yazılmaz', async () => {
+      const { attacker, defender } = await finishBattle();
+      await untilStart(attacker);
+      attacker.room.send(ClientMessage.RaidSubmit, {
+        commands: commands.map((command) => ({ ...command, extra: 'x' })),
+      });
+      await untilReports(attacker, defender);
+      for (const { reports } of [attacker, defender]) {
+        const { raid, replay } = reports[0]!;
+        // Komutlar sunucunun okuduğu halidir: fazla alanlar taşınmaz.
+        expect(replay).toEqual({ input: attacker.raidStarts[0], commands });
+        expect(runRaid(raidBalance, replay!.input, replay!.commands).result).toEqual(raid);
+      }
+      expect(Object.keys(settled[0]!)).toEqual(['matchId', 'result']);
+    });
+
     it('goblin kadrosu varsayılan köyden ganimet alır; pay ve %5 sınırı bu ganimetten hesaplanır', async () => {
       const goblins = ['goblin', 'goblin', 'barbar', 'barbar', 'okcu'];
       const { attacker, defender } = await finishBattle(LOOT_ROOM, { squad: goblins });
@@ -812,6 +828,7 @@ describe('MatchRoom', () => {
       const empty = { raid: null, defenderLoss: NO_RESOURCES, conquestBonus: null };
       expect(attacker.reports[0]).toMatchObject({ ...empty, earned: battleWin });
       expect(defender.reports[0]).toMatchObject({ ...empty, earned: battleLoss });
+      for (const p of [attacker, defender]) expect(p.reports[0]).not.toHaveProperty('replay');
     });
 
     it('kopan saldıran dönmezse süre dolunca ödemesiz biter', async () => {
