@@ -5,7 +5,7 @@
 ## Proje kuralları
 
 - Paketler: `packages/shared` (sözleşme), `packages/sim` (deterministik motor), `apps/client` (Phaser), `apps/server` (Colyseus + Prisma), `assets/` (Codex).
-- Parçalar: **A = sim**, **B = client**, **C = server** (+ görsel pipeline). Rotasyon: A→B→C→A.
+- Parçalar: **A = sim**, **B = client**, **C = server** (+ görsel pipeline). Rotasyon: A→B→C→A. Blok 2'de rotasyon yerine sabit roller (TASKS.md): Kutay client (geçiş, baskın), Badu client (köy ekranı) + sim sorumlusu, Burak server (yayın, baskın doğrulama).
 - Oyun değerleri yalnızca `packages/shared/data/balance.json`'da. Kodda sihirli sayı yok.
 - sim'de determinizm kuralları zorunlu (PROJECT.md). ESLint ihlali yakalar; kuralı kapatma.
 - Komutlar (kökte): `pnpm dev`, `pnpm build`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm format`.
@@ -26,7 +26,7 @@
 - Oturum başında: PROJECT.md, ilgili klasörün CLAUDE.md'si, ilgili docs/handoff dosyası ve TASKS.md okunur.
 - PROJECT.md'de olmayan özellik ekleme. Belirsiz bir kural varsa uydurma, kullanıcıya sor.
 - Kod ve tanımlayıcılar İngilizce, dokümanlar ve commit'ler Türkçe.
-- Kendi parçanın klasörü dışındaki dosyalara dokunma. Gerekirse kullanıcıya sor.
+- Kendi parçanın klasörü dışındaki dosyalara dokunma (parça = TASKS.md'deki güncel rolün). Gerekirse kullanıcıya sor.
 - Her görev sonunda ilgili docs/handoff dosyasını ve TASKS.md'yi güncelle, kullanıcıya 3-5 satırlık özet ver.
 - Codex alt ajanını (codex-rescue) yalnızca kullanıcı açıkça isterse kullan. Kod incelemesi için kullanıcı /codex:review çalıştırır.
 - Uzun çıktı verme, gereksiz dosya okuma (kota tasarrufu).
