@@ -108,7 +108,7 @@ Davranış tipleri: `melee`, `ranged`, `tank`, `raider`, `aoe` (ileride `healer`
 
 ### Yapılar
 
-- **Savunmalar:** okcu_kulesi (can 800, hasar 40, aralık 1.0, menzil 7, tek hedef), havan (köyde kullanılmıyor, `maxDefenses` 0; tanım ve motor kodu duruyor: can 900, hasar 90, aralık 4.0, menzil 4-10, alan 2.0, 1 sn gecikme), barikat (can 1500; yüksek canlı oyalayıcı yapı, hareketi engellemez).
+- **Savunmalar:** okcu_kulesi (can 800, hasar 50, aralık 1.0, menzil 7, tek hedef), havan (köyde kullanılmıyor, `maxDefenses` 0; tanım ve motor kodu duruyor: can 900, hasar 90, aralık 4.0, menzil 4-10, alan 2.0, 1 sn gecikme), barikat (can 1500; yüksek canlı oyalayıcı yapı, hareketi engellemez).
 - **Binalar:** belediye (can 2000), altin_madeni (can 1200), oduncu (can 1200).
 
 ## Mimari

@@ -111,7 +111,7 @@
         "h": 2
       },
       "attack": {
-        "damage": 40,
+        "damage": 50,
         "interval": 1,
         "minRange": 0,
         "range": 7,
