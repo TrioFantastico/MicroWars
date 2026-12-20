@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/SoundManager';
+import { countUpResources, popIn } from '../ui/resultFx';
 import { balance, createDefaultVillage, type VillageLayout } from '@microwars/shared';
 import { getSession, resetSession, SceneKey } from '../flow/session';
 import { raidEndReasonText, raidSummary } from '../raid/raid';
@@ -25,7 +27,7 @@ export class RaidResultScene extends Phaser.Scene {
     const { width } = this.scale;
     const session = getSession();
     const result = session.raidResult;
-    addTitle(this, 'Baskın Sonucu', TITLE_Y);
+    popIn(this, addTitle(this, 'Baskın Sonucu', TITLE_Y));
     if (!result) {
       addTitle(this, 'Sonuç bekleniyor', REASON_Y);
     } else {
@@ -36,6 +38,7 @@ export class RaidResultScene extends Phaser.Scene {
         `Verilen hasar: ${Math.round(summary.totalDamage)}`,
         `Ganimet: ${Math.floor(summary.loot.gold)} altın, ${Math.floor(summary.loot.wood)} odun`,
       ];
+      sound.play('victory');
       rows.forEach((row, i) =>
         this.add
           .text(width / 2, ROW_Y + i * ROW_GAP, row, {
@@ -65,5 +68,6 @@ export class RaidResultScene extends Phaser.Scene {
       () => this.scene.start(SceneKey.Menu),
       { width: BUTTON_WIDTH },
     );
+    countUpResources(this);
   }
 }

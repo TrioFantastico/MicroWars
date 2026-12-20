@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/SoundManager';
 import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TextColors } from './theme';
 
 export interface ButtonOptions {
@@ -52,7 +53,10 @@ export class Button extends Phaser.GameObjects.Container {
       this.pressed = this.enabled;
     });
     this.bg.on('pointerup', () => {
-      if (this.enabled && this.pressed) onClick();
+      if (this.enabled && this.pressed) {
+        sound.play('button');
+        onClick();
+      }
       this.pressed = false;
     });
 

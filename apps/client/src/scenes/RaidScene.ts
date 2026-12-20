@@ -24,6 +24,9 @@ import { currentMatch } from '../net/OnlineMatch';
 import { RAID_DEADLINE_LEAD_MS } from '../net/raidSubmit';
 import { scheduleDeadline } from '../raid/deadline';
 import { floaterText, LootTally } from '../raid/lootTally';
+import { sound } from '../audio/SoundManager';
+import { CombatFeedback } from '../effects/CombatFeedback';
+import { HitEffects } from '../effects/HitEffects';
 import { RaidSource } from '../raid/RaidSource';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
@@ -73,7 +76,6 @@ const RETURN_MS = 200;
 /** Atış efektleri (görsel). */
 const TRACER = { width: 2, ms: 160, color: 0xfff2c0 } as const;
 const IMPACT = { ms: 300, color: 0xffa040, alpha: 0.6 } as const;
-const DUST = { ms: 500, radius: 28, alpha: 0.7 } as const;
 
 interface Card {
   bg: Phaser.GameObjects.Rectangle;
@@ -118,6 +120,7 @@ export class RaidScene extends Phaser.Scene {
   private timerText!: Phaser.GameObjects.Text;
   private lootText!: Phaser.GameObjects.Text;
   private loot = new LootTally();
+  private feedback!: CombatFeedback;
   private ended = false;
   private online = false;
   private forward!: Vec2;
@@ -156,6 +159,11 @@ export class RaidScene extends Phaser.Scene {
     }
     this.village = new VillageView(this, this.raid.village, balance.village.entryLane);
     this.forward = this.forwardDir();
+    this.feedback = new CombatFeedback(
+      new HitEffects(this),
+      (r) => groupScreenRadii(r, this.village.iso),
+      (id) => this.village.structure(id)?.base,
+    );
     this.buildUi();
 
     this.source = new RaidSource(balance, this.raid);
@@ -190,8 +198,13 @@ export class RaidScene extends Phaser.Scene {
       this.screenById.set(u.id, screen);
       this.viewFor(u).update(u, screen, now);
     }
-    this.village.update(buffer.structures(), now);
-    for (const e of buffer.takeEvents()) this.playEvent(e, now);
+    const structures = buffer.structures();
+    this.village.update(structures, now);
+    const events = buffer.takeEvents();
+    for (const e of events) this.playEvent(e, now);
+    this.feedback.units(units, (u) => this.screenById.get(u.id) ?? this.village.toScreen(u));
+    this.feedback.structures(structures);
+    this.feedback.events(events);
     this.showLoot(now);
     this.timerText.setText(String(battleSecondsLeft(tick, balance.timings.raidMaxSeconds)));
     this.refreshCards(units);
@@ -233,8 +246,6 @@ export class RaidScene extends Phaser.Scene {
     if (e.type === 'buildingDestroyed') {
       for (const [slot, flag] of this.flags)
         if (flag.structureId === e.structureId) this.clearFlag(slot);
-      const s = this.village.structure(e.structureId);
-      if (s) this.burst(s.base, DUST.radius, DUST.radius / 2, Colors.rubble, DUST.alpha, DUST.ms);
       return;
     }
     const shot = structureShot(e, (id) => this.village.structure(id)?.type, balance);
@@ -244,6 +255,7 @@ export class RaidScene extends Phaser.Scene {
     if (!target || !from) return;
     if (shot.kind === 'tracer') {
       from.playAttack();
+      sound.play('arrow');
       this.tracer(from.muzzle, target);
     } else {
       const splash = balance.defenses[from.type]?.attack?.splashRadius ?? 0;
@@ -496,6 +508,7 @@ export class RaidScene extends Phaser.Scene {
     const point = this.village.toVillage({ x: p.x, y: p.y });
     if (!this.ended && this.isValid(p) && this.source.drop(drag.slot, point.x, point.y)) {
       this.dropped.add(drag.slot);
+      sound.play('place');
       drag.ghost.destroy();
       return;
     }
