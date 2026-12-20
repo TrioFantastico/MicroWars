@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), raporda baskın tekrarı (`replay`)
+**Son güncelleme:** 2026-12-20, Burak (C), online savaşta menzilli vuruşlar (PR #80)
 
 ## Bitenler
 
@@ -12,6 +12,7 @@
 - Oda (`src/rooms/MatchRoom.ts`): 6 haneli kod, `onAuth`'ta token + kadro doğrulama, takımlar, aşama zamanlayıcıları, `place` / `ready`, yerleşim bitince `opponentPlacements`. Kurallar `packages/sim/src/validate.ts`'te.
 - İstemci bağlantısı: açan `client.create(ROOM_NAME, { token, squad })`, kod `room.roomId` (ve `state.code`); katılan `client.joinById(code, { token, squad })`.
 - Savaş (`src/rooms/BattleRunner.ts`, `MatchRoom.ts`): `createEngine()` (`src/engine.ts`), 20 tick/sn, `state.units` + `battleTick` 10 Hz, `ability` mesajı, `battleEvents`, `battleResult`, `winner` ve Match kaydı (`src/db/matches.ts`).
+- Menzilli vuruşlar (PR #80): `damage` olayı artık `battleEvents`'te, yalnız vuranın `behavior`'ı `ranged` veya `aoe` ise (`BattleRunner.ts`); yakın dövüş ve meteor hasarı gitmez. Ölçüm (rastgele kadrolu 200 maç, oyuncu başına): ortalama akış 75 → 483 B/sn, en büyük mesaj 251 → 1095 B.
 - Yeniden bağlanma (`MatchRoom.ts`: `onDrop`, `onReconnect`, `finishIfAbandoned`): koltuk 30 sn tutulur, savaş durmaz; bağlı oyuncu kalmazsa savaş hemen sonuçlanıp kaydedilir, oda kapanır.
 - Şampiyon kilidi: `POST /champions/unlock { championId }` (Bearer token) → güncel profil. Hatalar: 409 `alreadyUnlocked`, 400 `insufficientGold` / `unknownChampion`, 401. Profil yanıtlarında (`/auth/guest`, `/me`, unlock) `unlockedChampions: string[]` var.
 - `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı).

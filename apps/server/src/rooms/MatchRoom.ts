@@ -10,6 +10,7 @@ import {
   type Balance,
   type BattleResult,
   type MatchPhase,
+  type MatchInput,
   type MatchReport,
   type Placement,
   type PlayerSetup,
@@ -328,11 +329,8 @@ export function createMatchRoom({
       const seed = randomInt(MAX_SEED);
       const [team0, team1] = this.byTeam();
       const setup = ({ squad, placements }: Combatant): PlayerSetup => ({ squad, placements });
-      const runner = new BattleRunner(createEngine(balance), {
-        seed,
-        arenaId,
-        players: [setup(team0), setup(team1)],
-      });
+      const input = { seed, arenaId, players: [setup(team0), setup(team1)] } satisfies MatchInput;
+      const runner = new BattleRunner(createEngine(balance), input, balance.champions);
       this.battle = { runner, seed };
       this.finishIfAbandoned();
     }
