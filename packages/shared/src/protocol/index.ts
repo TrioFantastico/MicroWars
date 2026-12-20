@@ -108,10 +108,14 @@ export const ServerMessage = {
 export type ServerMessageType = (typeof ServerMessage)[keyof typeof ServerMessage];
 
 /**
- * İstemciye iletilen savaş olayları: meteor (phase: cast | impact), birim ölümü, bina yıkılması.
+ * İstemciye iletilen savaş olayları: hasar, meteor (phase: cast | impact), birim ölümü, bina
+ * yıkılması. Hasarda sunucu yalnız menzilli birimlerin (ranged, aoe) vuruşlarını yollar.
  * Sim'in step() olaylarının alt kümesidir; her olay kendi tick'ini taşır.
  */
-export type BattleEvent = Extract<SimEvent, { type: 'meteor' | 'death' | 'buildingDestroyed' }>;
+export type BattleEvent = Extract<
+  SimEvent,
+  { type: 'damage' | 'meteor' | 'death' | 'buildingDestroyed' }
+>;
 
 export interface MatchReport {
   winner: Team;
