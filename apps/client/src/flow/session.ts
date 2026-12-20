@@ -5,6 +5,7 @@ import {
   type Placement,
   type Team,
 } from '@microwars/shared';
+import { loadSquad, saveSquad, squadStorageKey } from './savedSquad';
 
 /** Menüde seçilen oyun biçimi: antrenman yerel sim, diğerleri sunucuya bağlanır. */
 export type MatchIntent =
@@ -42,10 +43,32 @@ function initialTeam(): Team {
   return new URLSearchParams(location.search).get('team') === '1' ? 1 : 0;
 }
 
+const CHAMPION_IDS: readonly ChampionId[] = Object.keys(balance.champions);
+
+function squadStore(): { storage: Storage | null; key: string } {
+  const storage = typeof localStorage === 'undefined' ? null : localStorage;
+  const search = typeof location === 'undefined' ? '' : location.search;
+  return { storage, key: squadStorageKey(search, import.meta.env.DEV) };
+}
+
+/** Menüdeki kadro: localStorage'dan; yoksa veya geçersizse balance'taki ilk slotCount şampiyon. */
+export function getSavedSquad(): ChampionId[] {
+  const { storage, key } = squadStore();
+  return loadSquad(storage, key, balance.squad, CHAMPION_IDS);
+}
+
+/** Kadroyu kaydeder ve oturuma yazar; eksik/geçersizse kaydetmez ve false döner. */
+export function setSavedSquad(squad: readonly (ChampionId | null)[]): boolean {
+  const { storage, key } = squadStore();
+  if (!saveSquad(storage, key, squad, balance.squad, CHAMPION_IDS)) return false;
+  updateSession({ squad: getSavedSquad() });
+  return true;
+}
+
 function freshSession(intent: MatchIntent): ClientSession {
   return {
     intent,
-    squad: [],
+    squad: getSavedSquad(),
     team: initialTeam(),
     arenaId: DEFAULT_ARENA_ID,
     opponentSquad: TRAINING_OPPONENT_SQUAD,
