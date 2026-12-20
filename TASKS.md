@@ -1,6 +1,6 @@
 # TASKS
 
-Parçalar: **A = sim**, **B = client**, **C = server** (+ görsel pipeline). Rotasyon: A→B→C→A.
+Parçalar: **A = sim**, **B = client**, **C = server** (+ görsel pipeline). Rotasyon: A→B→C→A (Blok 2’de rotasyon yerine sabit roller, aşağıda).
 Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (handoff dosyaları güncellenir).
 
 ## Saat 0-2: Kurulum
@@ -55,7 +55,11 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 **Hedef:** tam döngü.
 
-**Blok 2-3 rolleri:** Kutay geçiş + baskın ekranı, Badu köy ekranı, Burak Railway + baskın doğrulaması.
+**Roller (rotasyon yerine):**
+
+- Kutay: geçiş ve baskın ekranı (client)
+- Badu: köy ekranı (client) + sim sorumluluğu
+- Burak: Railway yayını ve baskın doğrulaması (server)
 
 ### A — sim
 
@@ -98,6 +102,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
 - [x] aoe yan hedef hasar oranı `splashDamageRatio` (shared + sim; merge edildi, PR #42)
 - [x] Denge aracı akıllı bırakma seçeneği `--akilli` (merge edildi, PR #46)
+- [ ] Birim aralığı `unitRadius` 0.3 → 0.42 (A, PR açık, ekip onayı bekliyor)
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [ ] Web yayını

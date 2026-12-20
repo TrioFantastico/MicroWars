@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 3, A (Claude ile): Blok 3 denge notları (ölçüm, balance.json değişmedi); akıllı bırakma merge edildi (PR #46)
+**Son güncelleme:** 2026-12-20, Blok 3, A (Claude ile): `unitRadius` 0.3 → 0.42 (PR açık, ekip onayı bekliyor); 2 okçu kulesi denge ölçümü
 
 ## Bitenler
 
@@ -38,7 +38,7 @@
   - Hedef önceliği: `prioritizeDefenses` → `attack` alanı olan savunmalar (barikat atlanır; ayrım isimle değil alanla); `resourceDamage` veya `resourceApproachSpeed` → kaynak tesisleri. Öncelikli yapı kalmadıysa en yakın yapı. Sancak emri önceliklerin önüne geçer.
   - Hasar: `damage · buildingDamageMultiplier` (tüm yapılar), kaynak tesisine ayrıca `resourceDamage.multiplier`. Hız: hedef kaynak tesisiyse `speed · (1 + resourceApproachSpeed.speedBonus)` (yapı emriyle de); konum emrinde bonus yok.
 - Ortak modül `src/spatial.ts`: `gridPositions` (grup ızgarası) ve `separate` (ayrışma) meydan ve baskın için; taşıma öncesi/sonrası 3 meydan fixture'ının sonuç ve frame hash'i aynı.
-- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (`fixtures/baskin-varsayilan.json`: 60 sn timeout, belediye dışında hepsi yıkıldı, ganimet 2000 altın + 1500 odun, hash b1589949; `fixtures/baskin-sancak.json`: aynı + 2 sancak emri + tick 700 geri çekilme, retreat, ganimet 73 altın + 715 odun, hash 66511566).
+- CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (`fixtures/baskin-varsayilan.json`: 60 sn timeout, belediye dışında hepsi yıkıldı, ganimet 2000 altın + 1500 odun, hash 787a0af0; `fixtures/baskin-sancak.json`: aynı + 2 sancak emri + tick 700 geri çekilme, retreat, ganimet 73 altın + 576 odun, hash 64b75a46).
 
 - Denge aracı (merge edildi, PR #38): `pnpm --filter @microwars/sim run denge -- --matches N --seed S [--balance dosya] [--json dosya]`. Hesap `cli/denge-report.ts` (`buildDengeReport`, saf), giriş `cli/denge.ts`, test `cli/denge-report.test.ts` (aynı tohum = aynı rapor hash'i, farklı tohum farklı, rastgele kadrolar `validateSquad`'dan geçer, sayım tutarlılığı).
   - Meydan: tohumlu RNG ile her maçta iki rastgele kadro (slotCount slot, aynı şampiyon en fazla maxSameChampion), ilk arena, varsayılan yerleşim, maç tohumu aynı RNG'den. Şampiyon başına kazanma oranı = o şampiyonu içeren kadroların (maç × takım) zafer oranı; ortalama süre, neden dağılımı, süre dolan oranı (`endTick ≥ battleMaxSeconds`).
@@ -48,7 +48,7 @@
   - Akıllı bırakma (`--akilli`, merge edildi, PR #46; varsayılan değil): `dropCommands` (`cli/denge-report.ts`). Tank tick 1, melee/ranged/aoe 2 sn, raider 4 sn sonra (`SMART_DROP_DELAY_SECONDS`, araç ayarı, balance değil). Hepsi şerit ortası x; raider y = şerit ortasına en yakın kaynak tesisinin y değeri (varsayılan köyde eşit uzaklık, köy sırasıyla altın madeni), diğerleri köy yarısı. Rapor `smartDrop` alanını taşır. Testli (bırakma komutları, determinizm).
   - 200 maç, tohum 1 (~4 sn): büyücü %61.8, okçu %51.0, dev %50.0, barbar %49.3, goblin %37.9; ort. savaş 27.1 sn, süre dolan %0, neden %99.5 yok etme. Meteor takım 0 zaferini %50.0 → %54.0 (+4 puan; 14 maç lehine, 6 aleyhine döndü). Baskın: ort. 980 altın + 787 odun, belediye %0.5 düştü, ort. 29.7 sn, %95 saldıranlar öldü; havan baskın başına 1159 hasar (okçu kulesi 303).
 - aoe yan hedef hasar oranı (merge edildi, PR #42): şampiyona isteğe bağlı `splashDamageRatio` (0-1, yoksa 1). Meydanda ana hedef tam hasar, alandaki diğer düşmanlar `hasar × oran` alır (seviye uygulanmış hasar üzerinden). balance.json değişmedi (büyücüde alan yok, oran 1). Baskında birimler tek hedefe vurduğu için etkisiz.
-  - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit: ayna c6a27d02 / 399f3d5e, ayna-meteor a3eb5616 / 25f542d4, dev-büyücü 163028b7 / 97454d57). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
+  - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit: unitRadius 0.42 ile: ayna e0beeeb8 / 0d7c9cb4, ayna-meteor eb2f88ff / 8281ac32, dev-büyücü 0f3713bc / f974b250). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
 
 ## Blok 3 denge notları (karar değil, balance.json değişmedi)
 
@@ -77,6 +77,29 @@
 - Gözlem: oduncunun tam yıkımını oduncu canından çok havanın oduncuyu menziline alıp almadığı belirliyor. 2000 → 2400 can tam yıkımı yalnız ~1 puan düşürüyor; havan (18,10)'da (9,17)'deki oduncuya ulaşamıyor.
 - Havan batıya gidince (Y1) giriş ve oduncu havan alanına giriyor, belediye daha az düşüyor; doğuya gidince (Y2) belediye hedefe giriyor (%13-15.5) ama oduncu ve altın madeni hep tam yıkılıyor.
 - Ek denemeler (oduncu canı 2400, orta / akıllı bırakma, belediye düştü): (22,15) %13.5 / %11.5, (22,5) %12.5 / %10.5, (26,15) %55.5 / %54.0; üçünde de oduncu %100 yıkıldı. Havan (12,10): oduncu %7.0 / %17.0, belediye %0.5 / %4.5.
+
+- Birim aralığı (`battle.unitRadius` 0.3 → 0.42, PR açık, ekip onayı bekliyor): gruptaki birimler iç içe görünüyordu. Grup ızgara aralığı ayrı bir değer değil, `2·unitRadius` (`src/battle/units.ts`, baskında `src/raid/engine.ts`'deki bırakma ızgarası da aynı), bu yüzden birlikte genişler. İstemcide grup elipsi de `unitRadius`'tan hesaplanır. Ölçüm (0.3 / 0.42):
+  - Meydan fixture'ları: ayna 32.6 / 35.3 sn, ikisinde de takım 1 tiebreak; ayna-meteor 29.85 / 29.9 sn, takım 0 yok etme (sağ kalan okçu 4 / 6); dev-büyücü 27.45 / 30.0 sn, takım 0 yok etme.
+  - Denge raporu (200 maç, tohum 1, kazanma oranı): büyücü %61.8 / %58.5, okçu %51.0 / %51.0, dev %50.0 / %53.8, barbar %49.3 / %50.0, goblin %37.9 / %35.5. Ort. savaş 27.1 / 28.4 sn, süre dolan %0 / %0.
+  - Meteor: isabet başına ortalama vurulan birim 5.71 / 5.04 (200 atış); takım 0 zaferi meteorsuz → meteorlu %50.0 → %54.0 / %45.5 → %54.5.
+  - Menzil: meydanda en az bir kez vurabilen birim oranı barbar %95.3 / %95.8, goblin %94.5 / %93.4, dev %99.9 / %99.7 (menzil kenardan ölçüldüğü için büyük yarıçap ulaşmayı zorlaştırmıyor).
+  - Baskın fixture'ları: varsayılan aynı sonuç (timeout, 2000 altın + 1500 odun); sancak 715 → 576 odun.
+
+### 2 okçu kulesi: ilk denenecek aday
+
+Geçici balance (commit yok): `unitRadius` 0.42, havan hasarı 70, büyücü `splashDamageRatio` 0.5, oduncu (9,17), `village.maxDefenses.okcu_kulesi` 2, ikinci kule `okcu_kulesi_2` varsayılan köye eklendi. 200 maç, tohum 1; değerler orta / akıllı bırakma. Tüm konumlar `validateVillage`'dan geçti.
+
+| Havan   | 2. okçu kulesi | Belediye düştü | Oduncu tam yıkım | Goblin hasarı (slot başına) | Ganimet (altın + odun)    |
+| ------- | -------------- | -------------- | ---------------- | --------------------------- | ------------------------- |
+| (26,10) | (9,13)         | %17.5 / %18.5  | %78.0 / %78.5    | 63 / 466                    | 1499 + 1182 / 1495 + 1213 |
+| (26,10) | (11,11)        | %13.0 / %15.0  | %68.5 / %74.0    | 235 / 586                   | 1278 + 1170 / 1319 + 1267 |
+| (18,10) | (11,11)        | %1.0 / %2.0    | %65.0 / %68.0    | 174 / 546                   | 644 + 1140 / 678 + 1229   |
+
+- Aday: havan (26,10) (belediyenin arkası) + 2. kule (9,13) (barikatla oduncu arası). Belediye hedefte (%15-25), oduncu tam yıkımı hedefin (%40-50) üstünde.
+- Oduncuyu en çok (11,11) düşürüyor (iki kaynağın ortası, giriş yolunda), ama hiçbir konum %40-50'ye inmedi: en düşük %65.
+- Kule oduncunun hemen yanında (12,16) veya (12,13) iken oduncu %85-93 yıkılıyor: saldıranlar kuleye girmeden oduncuya ulaşıyor.
+- İkinci kule goblini çok zayıflatıyor: orta bırakmada slot başına 26-235 yapı hasarı (tek kuleyle ~1000+). Akıllı bırakmada 30-586.
+- Diğer denemeler (orta / akıllı, belediye ve oduncu): havan (22,14) veya (22,6) ile belediye %5-13.5; kule (6,17) oduncu %76, belediye %4-17.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -109,7 +132,7 @@
 - Yerleşmeyen askerler için shared'daki `defaultPlacements` kullanılır; sim kendi varsayılan sırasını yazmaz.
 - Baskın ganimeti: kaynak tesisinde `min(hasar, azami can) / azami can * lootAtFullDestruction` (balance.buildings). Belediye ganimet vermez, düşünce `townHallDestroyed`.
 - Seviye: `MatchInput` slotlarında `level`, köy savunmalarında `level` (yoksa 1). İstatistikler her zaman `applyLevel(stats, level, balance)` ile alınır. `BattleResult`/`TransitionResult` slotlarına `level` yazılır.
-- (2026-12-20, kullanıcı onaylı) `balance.battle.unitRadius` (0.3) eklendi: ayrışma bu yarıçapla yapılır, menzil kenardan kenara ölçülür (merkez mesafesi − 2·unitRadius). Neden: goblinin 0.6 menzili çaptan küçük; merkezden ölçülse hedefe ulaşamazdı.
+- (2026-12-20, kullanıcı onaylı) `balance.battle.unitRadius` (0.3) eklendi (2026-12-20 Blok 3: 0.42 önerildi, PR açık, ekip onayı bekliyor; gruptaki birimler iç içe görünüyordu): ayrışma bu yarıçapla yapılır, menzil kenardan kenara ölçülür (merkez mesafesi − 2·unitRadius). Neden: goblinin 0.6 menzili çaptan küçük; merkezden ölçülse hedefe ulaşamazdı.
 - (2026-12-20, kullanıcı onaylı) Meteor yalnız düşmana hasar verir; takım başına hak `abilities.meteor.charges` (1), fazla komut yok sayılır.
 - Hedef her tick yeniden seçilir (en yakın canlı düşman, mesafe² ile, eşitlikte küçük id). Saldırılar anında isabet eder (mermi yok). Menzile giren birim o tick saldırmaz, sonraki tick saldırır; ilk saldırı beklemesizdir.
 - Aynı tick'teki yetenek komutları varış sırasından bağımsız olsun diye takıma göre sıralanır.
