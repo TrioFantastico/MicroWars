@@ -6,6 +6,71 @@ import { buildDengeReport, dropCommands, randomSquad } from './denge-report.js';
 describe('denge raporu', () => {
   const options = { matches: 4, seed: 42 };
   const report = buildDengeReport(balance, options);
+  const team0Squad = ['barbar', 'barbar', 'dev', 'dev', 'goblin'];
+  const team1Squad = ['okcu', 'okcu', 'buyucu', 'buyucu', 'goblin'];
+
+  it('seçenek verilmezse önceki raporun özeti değişmez', () => {
+    expect(stableHash(report)).toBe('a1ac1e41');
+  });
+
+  it('iki sabit kadroyu her maçta kullanır ve aynı raporu üretir', () => {
+    const scenario = { ...options, team0Squad, team1Squad, defenseLevel: 2 };
+    const fixed = buildDengeReport(balance, scenario);
+    expect(fixed).toMatchObject(scenario);
+    expect(stableHash(buildDengeReport(balance, scenario))).toBe(stableHash(fixed));
+    for (const c of fixed.battle.champions) {
+      const shared = c.championId === 'goblin';
+      expect(c.squads).toBe(options.matches * (shared ? 2 : 1));
+      const rate = fixed.meteor.team0WinRateWithout;
+      if (!shared) expect(c.winRate).toBe(team0Squad.includes(c.championId) ? rate : 1 - rate);
+    }
+  });
+
+  it('tek sabit kadro diğer takımın rastgele seçiminden önce tohum tüketmez', () => {
+    const single = { ...options, matches: 1 };
+    const random = randomSquad(createRng(single.seed), balance).map((s) => s.championId);
+    for (const scenario of [{ team0Squad }, { team1Squad }]) {
+      const actual = buildDengeReport(balance, { ...single, ...scenario });
+      const expected = buildDengeReport(balance, {
+        ...single,
+        team0Squad: random,
+        team1Squad: random,
+        ...scenario,
+      });
+      expect(actual.battle).toEqual(expected.battle);
+      expect(actual.meteor).toEqual(expected.meteor);
+    }
+  });
+
+  it('savunma seviyesi yalnızca baskın sonucunu değiştirir', () => {
+    const defenseLevel = balance.upgrades.maxLevel;
+    const upgraded = buildDengeReport(balance, { ...options, defenseLevel });
+    expect(upgraded.defenseLevel).toBe(defenseLevel);
+    expect(upgraded.battle).toEqual(report.battle);
+    expect(upgraded.raid).not.toEqual(report.raid);
+  });
+
+  it('geçersiz kadroları seçenek adıyla reddeder', () => {
+    expect(() => buildDengeReport(balance, { ...options, team0Squad: [] })).toThrow(
+      /--kadro.*slot/,
+    );
+    const unknown = [...team1Squad.slice(1), 'yok'];
+    expect(() => buildDengeReport(balance, { ...options, team1Squad: unknown })).toThrow(
+      /--rakip.*bilinmeyen şampiyon: yok/,
+    );
+    const repeated = [...team0Squad.slice(0, -1), 'dev'];
+    expect(() => buildDengeReport(balance, { ...options, team0Squad: repeated })).toThrow(
+      /--kadro.*en fazla/,
+    );
+  });
+
+  it('geçersiz savunma seviyelerini reddeder', () => {
+    for (const defenseLevel of [0, 1.5, balance.upgrades.maxLevel + 1, NaN]) {
+      expect(() => buildDengeReport(balance, { ...options, defenseLevel })).toThrow(
+        /--kule-seviye/,
+      );
+    }
+  });
 
   it('aynı tohum aynı raporu verir', () => {
     expect(stableHash(buildDengeReport(balance, options))).toBe(stableHash(report));

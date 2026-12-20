@@ -1,4 +1,4 @@
-// Denge raporu: tohumlu rastgele kadrolarla toplu meydan + meteor + baskın istatistiği.
+// Denge raporu: sabit veya rastgele kadrolarla toplu meydan + meteor + baskın istatistiği.
 // Saf hesap (dosya/konsol yok); CLI'ı cli/denge.ts, testi cli/denge-report.test.ts.
 import {
   createDefaultVillage,
@@ -16,7 +16,15 @@ import {
   type TransitionResult,
   type VillageLayout,
 } from '@microwars/shared';
-import { createRng, runBattle, runRaid, transition, type RaidRun, type Rng } from '../src/index.js';
+import {
+  createRng,
+  runBattle,
+  runRaid,
+  transition,
+  validateSquad,
+  type RaidRun,
+  type Rng,
+} from '../src/index.js';
 
 const METEOR_ID = 'meteor';
 
@@ -28,14 +36,20 @@ export interface ChampionStat {
   winRate: number;
 }
 
-export interface DengeOptions {
+interface Scenario {
+  team0Squad?: readonly ChampionId[];
+  team1Squad?: readonly ChampionId[];
+  defenseLevel?: number;
+}
+
+export interface DengeOptions extends Scenario {
   matches: number;
   seed: number;
   /** Akıllı bırakma (smartDropCommands); yoksa tüm slotlar şerit ortasından tick 1'de. */
   smartDrop?: boolean;
 }
 
-export interface DengeReport {
+export interface DengeReport extends Scenario {
   matches: number;
   seed: number;
   smartDrop: boolean;
@@ -209,12 +223,31 @@ function meteorCommand(frames: SimFrame[], balance: Balance): Command | null {
   return { type: 'ability', tick: contact.tick + 1, team: 0, abilityId: METEOR_ID, x, y };
 }
 
+function fixedSquad(ids: readonly ChampionId[] | undefined, balance: Balance, flag: string) {
+  if (ids === undefined) return;
+  const result = validateSquad(ids, balance);
+  if (!result.ok) throw new Error(`${flag}: ${result.error}`);
+  return result.value.map((championId) => ({ championId }));
+}
+
 export function buildDengeReport(balance: Balance, options: DengeOptions): DengeReport {
+  const { team0Squad, team1Squad, defenseLevel } = options;
+  const team0 = fixedSquad(team0Squad, balance, '--kadro');
+  const team1 = fixedSquad(team1Squad, balance, '--rakip');
   const smartDrop = options.smartDrop ?? false;
   const rng = createRng(options.seed);
   const arenaId = Object.keys(balance.arenas)[0]!;
   const battleMaxTicks = secondsToTicks(balance.timings.battleMaxSeconds);
   const village = createDefaultVillage(balance);
+  if (defenseLevel !== undefined) {
+    const { maxLevel } = balance.upgrades;
+    if (!Number.isInteger(defenseLevel) || defenseLevel < 1 || defenseLevel > maxLevel) {
+      throw new Error(`--kule-seviye: 1 ile ${maxLevel} arasında bir tam sayı olmalı`);
+    }
+    for (const structure of village.structures) {
+      if ('level' in structure) structure.level = defenseLevel;
+    }
+  }
   const typeById = new Map(village.structures.map((s) => [s.id, s.type]));
 
   const champ = new Map<ChampionId, { squads: number; wins: number }>(
@@ -245,7 +278,10 @@ export function buildDengeReport(balance: Balance, options: DengeOptions): Denge
   );
 
   for (let m = 0; m < options.matches; m++) {
-    const squads = [randomSquad(rng, balance), randomSquad(rng, balance)] as const;
+    const squads = [
+      team0 ?? randomSquad(rng, balance),
+      team1 ?? randomSquad(rng, balance),
+    ] as const;
     const input: MatchInput = {
       seed: rng.int(0, 0x7fffffff),
       arenaId,
@@ -331,6 +367,9 @@ export function buildDengeReport(balance: Balance, options: DengeOptions): Denge
     matches: n,
     seed: options.seed,
     smartDrop,
+    ...(team0Squad && { team0Squad }),
+    ...(team1Squad && { team1Squad }),
+    ...(defenseLevel !== undefined && { defenseLevel }),
     battle: {
       champions,
       avgSeconds: ratio(secondsOf(battleTicks), n),
