@@ -32,8 +32,8 @@ Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `a
 | `PORT`                     | —       | Railway verir, elle girme.                                                      |
 | `NODE_ENV`                 | —       | Dockerfile `production` yapar, elle girme.                                      |
 
-- Android (Capacitor) uygulamasının adresi varsayılan ayarla `https://localhost`'tur: APK yayınlanınca `CLIENT_ORIGIN`'e eklenmeli.
-- Şu anki `CLIENT_ORIGIN`: `http://localhost:5173,https://microwarsclient-production.up.railway.app`. Yerel geliştirme de yayındaki sunucuya bağlanabilsin diye `localhost` kalır.
+- Android (Capacitor) uygulamasının adresi varsayılan ayarla `https://localhost`'tur; `CLIENT_ORIGIN`'e eklendi (2026-12-20).
+- Şu anki `CLIENT_ORIGIN`: `http://localhost:5173,https://microwarsclient-production.up.railway.app,https://localhost`. Yerel geliştirme de yayındaki sunucuya bağlanabilsin diye `localhost` kalır.
 
 ## İstemci (statik site)
 
