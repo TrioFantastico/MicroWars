@@ -8,6 +8,7 @@
   },
   "scripts": {
     "smoke": "pnpm --filter @microwars/server exec tsx --tsconfig ../../scripts/smoke/tsconfig.json ../../scripts/smoke/online.ts",
+    "demo:reset": "pnpm --filter @microwars/server exec node --import tsx --conditions=source ../../scripts/demo/reset-account.ts",
     "dev": "pnpm --parallel --filter @microwars/client --filter @microwars/server dev",
     "build": "pnpm -r build",
     "lint": "eslint . && prettier --check .",

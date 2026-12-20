@@ -84,6 +84,16 @@ Sağlam çıkanlar: `raidSubmit`'te tür, tamsayı tick (≥ 1) ve biçim denetl
 - `.env`'de `SESSION_SECRET` zorunlu, yoksa sunucu açılmaz.
 - Depo testleri gerçek Postgres ister: `TEST_DATABASE_URL=... pnpm --filter @microwars/server test`; verilmezse atlanır. CI'da Postgres servisiyle koşar (`.github/workflows`). Ayrı bir veritabanı kullan (ör. `microwars_test`), önce `DATABASE_URL=<test adresi> prisma migrate deploy`.
 
+### Sunum hesabını sıfırlama (`demo:reset`)
+
+Oyuncuyu sunum haline döndürür: 2000 altın, 5000 odun, yalnız bedelsiz şampiyonlar (dev ve büyücü kilitli), varsayılan köy, savunmalar seviye 1. Önce mevcut durumu yazdırır; `--yes` olmadan yazmaz. Mantık `apps/server/src/demo/resetAccount.ts`, giriş `scripts/demo/reset-account.ts`.
+
+- Yerelde: `pnpm demo:reset <oyuncu-id>`, sonra `--yes` ile. Kök `.env`'deki `DATABASE_URL` kullanılır.
+- Canlıda: veritabanına dışarıdan erişim yok ve imajda `scripts/` ile `tsx` bulunmaz; komut sunucu kapsayıcısında derlenmiş dosyayla çalışır. `railway ssh -s @microwars/server -e production` ile bağlan, ardından:
+  `cd /app/apps/server && node dist/demo/resetAccount.js <oyuncu-id>`, çıktı doğruysa aynı komut `--yes` ile. Önce bu sürüm yayında olmalı. Canlıda henüz denenmedi.
+- Oyuncu id'si: o cihazın tarayıcısında Network sekmesinde `GET /me` yanıtındaki `id`.
+- Maç sırasında çalıştırma: maç sonu ödülü sıfırlanan bakiyeye eklenir. Oyun açıksa sonra sayfayı yenile.
+
 ## Verilmiş kararlar ve nedenleri
 
 - Ödül (Burak'ın kararı, 2026-12-20): kopan oyuncu, dönemese de ödül alır; savaş bitmeden `room.leave()` ile çıkan kazansa bile almaz (yalnızca `CloseCode.CONSENTED` çıkış sayılır).
