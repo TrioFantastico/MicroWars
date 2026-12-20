@@ -29,7 +29,7 @@
 
 ## Sıradaki 3 iş
 
-Onaylı sıra (Burak, 2026-12-20). Önce kadro aşaması gelir (ayrıntısı Burak'tan gelecek).
+Onaylı sıra (Burak, 2026-12-20). Kadro aşaması iptal edildi (ekip, 2026-12-20): kadro eşleşmeden önce kilitlenir.
 
 1. Yayın hazırlığı: Railway için Dockerfile / `railway.json`, açılışta migration, ortam değişkeni denetimi.
 2. Railway yayını: Postgres eklentisi + sunucu servisi, istemci statik.
@@ -77,7 +77,7 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'
 - Kilit açma tek transaction: önce `OwnedChampion` eklenir, sonra altın bakiye koşuluyla düşülür; eşzamanlı istekler iki kez ödemez, bakiye eksiye inmez.
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
-- CORS başlıklarını Colyseus ekler, ayrıca middleware yok.
+- CORS başlıklarını Colyseus ekler, ayrıca middleware yok. Gelen her `Origin` kabul edilir (WebSocket dahil), production'da da; kısıtlanacaksa `matchMaker.controller.getCorsHeaders` ezilir.
 - Oda kimliği = oda kodu. Oda private: `join` / `joinOrCreate` ile bulunmaz, yalnızca `joinById`. Maç başlayınca kilitlenir, ayrılanın yerine girilemez.
 - Aşama adları shared'daki gibi: ilk aşama `waiting`. Koordinatlar her zaman dünya koordinatı; takım 1 için çevirme istemcide.
 - `place` her seferinde tüm yerleşimi değiştirir; `ready` sonrası yerleşim kilitlenir. İki taraf hazırsa savaş erken başlar.
