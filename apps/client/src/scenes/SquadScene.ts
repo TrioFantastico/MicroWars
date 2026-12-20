@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { balance, type ChampionId } from '@microwars/shared';
-import { SceneKey, updateSession } from '../flow/session';
+import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import {
   addToDraft,
   canAdd,
@@ -87,7 +87,8 @@ export class SquadScene extends Phaser.Scene {
   private confirm(): void {
     if (!isComplete(this.draft)) return;
     updateSession({ squad: this.draft });
-    this.scene.start(SceneKey.Intro);
+    // Online'da kadro kilitlenince bağlanılır; sonrasını sunucunun aşaması sürer.
+    this.scene.start(isOnline(getSession()) ? SceneKey.Lobby : SceneKey.Intro);
   }
 
   private refresh(): void {

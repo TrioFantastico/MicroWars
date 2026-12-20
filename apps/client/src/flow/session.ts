@@ -2,12 +2,11 @@ import {
   balance,
   type BattleResult,
   type ChampionId,
-  type MatchPhase,
   type Placement,
   type Team,
 } from '@microwars/shared';
 
-/** Menüde seçilen oyun biçimi. Online bağlantı PR 5'te (ServerSource) gelir. */
+/** Menüde seçilen oyun biçimi: antrenman yerel sim, diğerleri sunucuya bağlanır. */
 export type MatchIntent =
   { kind: 'training' } | { kind: 'create' } | { kind: 'join'; code: string };
 
@@ -54,6 +53,11 @@ function freshSession(intent: MatchIntent): ClientSession {
   };
 }
 
+/** Oda aç / katıl: aşamaları sunucu sürer. */
+export function isOnline(session: ClientSession): boolean {
+  return session.intent.kind !== 'training';
+}
+
 let current: ClientSession = freshSession({ kind: 'training' });
 
 export function getSession(): ClientSession {
@@ -86,19 +90,7 @@ export const SceneKey = {
   Placement: 'Placement',
   Battle: 'Battle',
   Result: 'Result',
+  Lobby: 'Lobby',
+  Error: 'Error',
 } as const;
 export type SceneKey = (typeof SceneKey)[keyof typeof SceneKey];
-
-/**
- * Sunucu aşaması → sahne. Geçiş ve baskın Blok 2'de; o zamana kadar sonuç gösterilir.
- * 'waiting' kadro/bekleme ekranıdır.
- */
-export const PHASE_SCENE: Record<MatchPhase, SceneKey> = {
-  waiting: SceneKey.Squad,
-  intro: SceneKey.Intro,
-  placement: SceneKey.Placement,
-  battle: SceneKey.Battle,
-  transition: SceneKey.Result,
-  raid: SceneKey.Result,
-  result: SceneKey.Result,
-};

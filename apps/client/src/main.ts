@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { MenuScene } from './scenes/MenuScene';
 import { BattleScene } from './scenes/BattleScene';
+import { ErrorScene } from './scenes/ErrorScene';
+import { LobbyScene } from './scenes/LobbyScene';
 import { IntroScene } from './scenes/phases';
 import { PlacementScene } from './scenes/PlacementScene';
 import { ResultScene } from './scenes/ResultScene';
@@ -21,5 +23,15 @@ new Phaser.Game({
   },
   // Fare + dokunmatik birlikte; çoklu dokunma (ör. kamera + sürükleme) için 2 parmak.
   input: { activePointers: 2 },
-  scene: [BootScene, MenuScene, SquadScene, IntroScene, PlacementScene, BattleScene, ResultScene],
+  scene: [
+    BootScene,
+    MenuScene,
+    SquadScene,
+    LobbyScene,
+    IntroScene,
+    PlacementScene,
+    BattleScene,
+    ResultScene,
+    ErrorScene,
+  ],
 });

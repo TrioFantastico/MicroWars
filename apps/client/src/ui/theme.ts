@@ -33,6 +33,7 @@ export const TextColors = {
   primary: '#f4e3b2',
   muted: '#8a93a8',
   disabled: '#555d70',
+  warning: '#e05050',
 } as const;
 
 export const FONT_FAMILY = 'sans-serif';

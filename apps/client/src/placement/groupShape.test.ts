@@ -1,3 +1,4 @@
+import { balance } from '@microwars/shared';
 import { describe, expect, it } from 'vitest';
 import { isoForArena } from '../iso/projection';
 import { groupScreenRadii, groupWorldRadius } from './groupShape';
@@ -10,7 +11,7 @@ describe('grup boyutu', () => {
   });
 
   it('izometrik elips 2:1 oranındadır', () => {
-    const { rx, ry } = groupScreenRadii(1, isoForArena({ width: 40, height: 24 }));
+    const { rx, ry } = groupScreenRadii(1, isoForArena(Object.values(balance.arenas)[0]!));
     expect(rx / ry).toBeCloseTo(2);
   });
 });

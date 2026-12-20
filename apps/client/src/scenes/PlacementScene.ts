@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { balance, defaultPlacements, type SlotIndex, type Vec2 } from '@microwars/shared';
-import { currentArena, getSession, SceneKey, updateSession } from '../flow/session';
+import { currentArena, getSession, isOnline, SceneKey, updateSession } from '../flow/session';
+import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { screenToWorld } from '../iso/projection';
 import {
@@ -50,6 +51,8 @@ const SPLIT_X = { minus: -138, label: -66, plus: 6, half: 107 } as const;
 
 /** İpucu: üst şeridin altında, arenanın sol üst boşluğunda. */
 const HINT = { x: 24, y: 84 } as const;
+/** Sunucu uyarısı ipucunun altında bu kadar görünür (ms). */
+const NOTICE = { dy: 24, ms: 2500 } as const;
 
 /** Rakip slotları: üst sol. */
 const OPPONENT = { left: 16, y: 32, width: 68, height: 48, gap: 6 } as const;
@@ -96,6 +99,11 @@ export class PlacementScene extends PhaseScene {
   /** Her yenilemede yeniden kurulan arena nesneleri (gruplar ve varsayılan önizleme). */
   private groupObjects: Phaser.GameObjects.GameObject[] = [];
   private locked = false;
+  /** Sunucuya en son gönderilen yerleşim (JSON); aynısı tekrar gönderilmez. */
+  private lastSent = '';
+  private readyButton!: Button;
+  private notice!: Phaser.GameObjects.Text;
+  private noticeTimer?: Phaser.Time.TimerEvent;
 
   constructor() {
     super(SceneKey.Placement);
@@ -108,6 +116,8 @@ export class PlacementScene extends PhaseScene {
   override create(): void {
     const session = getSession();
     this.locked = false;
+    this.lastSent = '';
+    this.noticeTimer = undefined;
     this.split = null;
     this.press = null;
     this.drag = null;
@@ -131,12 +141,19 @@ export class PlacementScene extends PhaseScene {
       FontSize.tiny,
     ).setOrigin(0, 0.5);
     this.ui.add(this.hint);
+    this.notice = this.addText(HINT.x, HINT.y + NOTICE.dy, '', FontSize.tiny, TextColors.warning)
+      .setOrigin(0, 0.5)
+      .setVisible(false);
+    this.ui.add(this.notice);
+    const match = isOnline(session) ? currentMatch() : null;
+    match?.onNotice((text) => this.showNotice(text));
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
     this.input.on(Phaser.Input.Events.POINTER_UP, this.onUp, this);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      match?.onNotice(undefined);
       this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
       this.input.off(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
       this.input.off(Phaser.Input.Events.POINTER_UP, this.onUp, this);
@@ -169,10 +186,10 @@ export class PlacementScene extends PhaseScene {
     this.undoButton = new Button(this, UNDO_X, CARD.y, 'Geri Al', () => this.applyUndo(), {
       width: ACTION_BUTTON_WIDTH,
     });
-    const ready = new Button(this, READY_X, CARD.y, 'Hazır', () => this.leave(), {
+    this.readyButton = new Button(this, READY_X, CARD.y, 'Hazır', () => this.onReady(), {
       width: ACTION_BUTTON_WIDTH,
     });
-    this.ui.add([this.undoButton, ready]);
+    this.ui.add([this.undoButton, this.readyButton]);
   }
 
   /** Rakibin slotları görünür, dizilimi gizli. */
@@ -341,8 +358,57 @@ export class PlacementScene extends PhaseScene {
   private refresh(): void {
     this.refreshCards();
     this.refreshSplitPanel();
-    this.undoButton.setEnabled(canUndo(this.draft));
+    this.undoButton.setEnabled(canUndo(this.draft) && !this.locked);
     this.refreshGroups();
+    this.sendPlacements();
+  }
+
+  /**
+   * Online'da her geçerli değişiklik sunucuya gider: süre bitince son hâli kaybolmaz.
+   * Taslak yalnızca kendi yarıdaki geçerli konumları tutar.
+   */
+  private sendPlacements(): void {
+    if (this.locked || !isOnline(getSession())) return;
+    const placements = toPlacements(this.draft);
+    const json = JSON.stringify(placements);
+    if (json === this.lastSent) return;
+    this.lastSent = json;
+    currentMatch()?.sendPlacements(placements);
+  }
+
+  /** Kısa uyarı (ör. sunucu yerleşimi reddetti); oyunu durdurmaz. */
+  private showNotice(text: string): void {
+    this.notice.setText(text).setVisible(true);
+    this.noticeTimer?.remove();
+    this.noticeTimer = this.time.delayedCall(NOTICE.ms, () => this.notice.setVisible(false));
+  }
+
+  /** Antrenmanda Savaş'a geçer; online'da son yerleşim + hazır, sonra rakip beklenir. */
+  private onReady(): void {
+    if (this.locked) return;
+    if (!isOnline(getSession())) {
+      this.leave();
+      return;
+    }
+    currentMatch()?.sendReady(toPlacements(this.draft));
+    this.lock();
+    this.hint.setText('Rakip bekleniyor…').setVisible(true);
+  }
+
+  /** Online'da süre bitti: sunucu son gönderilen yerleşimle savaşı başlatır. */
+  protected override onTimeUp(): void {
+    this.lock();
+  }
+
+  /** Girdiyi kapatır ve yerleşimi oturuma yazar. */
+  private lock(): void {
+    this.locked = true;
+    this.clearPress();
+    this.drag = null;
+    this.closeSplit();
+    this.readyButton.setEnabled(false);
+    updateSession({ placements: toPlacements(this.draft) });
+    this.refresh();
   }
 
   private refreshCards(): void {

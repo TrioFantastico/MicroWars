@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, PR 4 (savaş), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, PR 5 (Colyseus), KutaySerhat + Claude
 
 ## Bitenler
 
@@ -13,6 +13,8 @@
 - Küçük düzeltmeler: rakip yarı rakip rengine daha belirgin, üst 64 / alt 144 px yarı saydam UI şeritleri, metinlerde PR numarası yok.
 - Renkler bakış açısına göre (`src/ui/side.ts`, own/enemy): kendi taraf her zaman mavi birim + yeşil zemin, rakip kırmızı; `?team=1` aynı renkleri görür. Yerleşim ipucu ilk başarılı yerleştirmeden sonra gizlenir.
 - Savaş (PR 4): `BattleSource` arayüzü (start/stop/onFrame/onEvents/onEnd, `frameIntervalMs`); `LocalSimSource` (`createBattleEngine`, rAF + 50 ms sabit adım biriktiricisi `fixedStep`, karede en fazla 5 adım; girdi `buildLocalMatchInput`: kendi kadro + yerleşim, rakip kadro + boş yerleşim, players takım sırasına göre). `FrameBuffer` (saf): çizim bir kare aralığı geriden, konum lerp, can/durum ulaşılan kareden, olaylar çizilen tick'e ulaşınca bir kez; 3 aralıktan fazla gerideyse atlar. `UnitView`: unitRadius dairesi, own/enemy halka, `championLook` (balance sırasıyla iç renk + baş harf, bilinmeyende varsayılan), hasarlıysa can çubuğu, beyaz parlama, attacking'de ileri atılma, ölüm olayında 300 ms küçülüp solma; derinlik her karede ekranY. Alt şerit: solda kendi, sağda rakip 5 slot (yaşayan sayısı) + can oranı çubuğu (`teamSummary`: slot oranlarının ortalaması, slot başlangıç canı ilk kareden `slotStartHp` ile saklanır). Sayaç tick'ten; onEnd → 1,5 sn → Sonuç. Sonuç: Zafer/Yenilgi, Türkçe bitiş nedeni (`endReasonText`; `tiebreak` ve bilinmeyen neden: "Tam eşitlik! Kazananı kura belirledi."), slot başına sağ kalan, Tekrar Oyna / Menü.
+- Online (PR 5, `src/net/`): `@colyseus/sdk` 0.18.10 (sunucu Colyseus 0.18 / schema 5 ile uyumlu, 0.18 serisinin son sürümü). `serverEndpoints` VITE_SERVER_URL'den (ws/wss/http/https, sondaki / temizlenir) HTTP ve oda adresini üretir. `getDeviceId`: localStorage'da bir kez üretilir (randomUUID yoksa getRandomValues), geliştirmede `?device=2` ayrı kimlik. `guestLogin` POST /auth/guest. `connectMatch`: create(ROOM_NAME, { token, squad }) / joinById(kod, { token, squad }); hatalar `classifyJoinError` ile Türkçe. `OnlineMatch`: onStateChange → oturum (takım, rakip kadrosu, `phaseEndsAt` cihaz saatine çevrilmiş), yeni battleTick → `stateToFrame` → `ServerSource`; aşama değişince `sceneForPhase` ile sahne. `ServerSource` (100 ms) start'a kadar kare/olay/sonucu tamponlar. `ServerClock`: canlı görülen aşama değişiminde fark = phaseEndsAt − süre − şimdi.
+- Akış: Oda aç → Kadro → Lobby (büyük kod, Kopyala, Vazgeç). Katıl → kod → Kadro → Lobby (bağlanıyor) → Tanıtım. Online'da İleri yok, sayaç sahne değiştirmez. Yerleşim her değişiklikte `place` yollar (aynısı tekrar gitmez); Hazır = son `place` + `ready`, "Rakip bekleniyor". `invalidPlacement` kısa uyarı, `alreadyReady` sessiz. Savaş sunucu kaynağıyla; `battleResult` → Sonuç (online'da yalnızca Menü). Menü'ye her dönüş odadan çıkar. Hata ekranı (ErrorScene): ulaşılamadı, oda yok/dolu, kadro geçersiz, bağlantı koptu. Antrenman butonu yalnızca geliştirmede veya `?antrenman=1`.
 - `src/flow/` (oturum durumu, kadro taslağı, `PHASE_SCENE` eşlemesi, `secondsLeft`) + testler; `src/ui/` (Button, Countdown, tema).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
@@ -21,26 +23,29 @@
 
 ## Sıradaki 3 iş
 
-1. PR 5: Colyseus bağlantısı: `ServerSource implements BattleSource` (`frameIntervalMs` 100; units şeması → SimFrame, `battleEvents` → onEvents, `battleResult` → onEnd), `phaseEndsAt` → `session.phaseEndsAt`, rakip kadrosu sunucudan. BattleScene'de yalnızca kaynak seçimi değişir.
-2. PR 6: meteor hedefleme ve efekti (meteor olayları FrameBuffer.takeEvents'ten gelir).
+1. Küçük PR: yeniden bağlanma (şu an `room.reconnection.enabled = false`, kopunca hata ekranı; sunucu 30 sn koltuk tutuyor, kaçırılan sonucu yeniden yollar).
+2. PR 6: meteor hedefleme ve efekti (meteor olayları FrameBuffer.takeEvents'ten gelir; online'da `ability` mesajı).
 3. PR 7: asset yükleyici (atlas, yönler, takım rengi maskesi); `UnitView` daire yerine sprite.
 
 ## Bilinen buglar
 
-- (yok)
+- İki istemcili gerçek sunucu denemesi henüz yapılmadı (Kutay tünelle deneyecek).
 
 ## Nasıl çalıştırılır ve test edilir
 
 - `pnpm --filter @microwars/client dev` → http://localhost:5173
 - `pnpm --filter @microwars/client build` / `typecheck` / `test`
-- Geliştirme modunda `?team=1` ile takım 1 görünümü denenir.
+- Geliştirme modunda `?team=1` ile takım 1 görünümü denenir (antrenman).
+- Online: kök `.env` `VITE_SERVER_URL` (ör. `wss://<ad>.trycloudflare.com`); iki sekme, ikincisinde `?device=2`.
 
 ## Verilmiş kararlar ve nedenleri
 
 - Mantıksal çözünürlük 1280x720, `Scale.FIT`, `pixelArt: true`. Neden: yatay ekran, web + Android aynı oran, piksel sprite bulanıklaşmasın.
 - Workspace paketleri Vite içinde kaynaktan çözülür (`source` koşulu); önce build gerekmez.
 - Phaser 4 kullanılıyor; Phaser 3 örnekleri doğrulanmadan kullanılmaz.
-- Online seçenekleri (Oda aç / Katıl) şimdilik yerel akışı oynatır; bağlantı PR 5'te ServerSource ile.
+- Online'da sahneyi sunucunun `phase`'i sürer (yalnızca intro/placement/battle); Sonuç'a `battleResult` geçirir, geçiş/baskın aşamalarında Sonuç'ta kalınır. raidDecision gönderilmez.
+- Saat farkı yalnızca canlı aşama değişiminden ölçülür; katılırken gelen ilk durum da canlı sayılır (aşama katılımla değişir). Ağ gecikmesi kadar sayaç geç bitebilir; sahneyi sunucu değiştirdiği için zararsız.
+- Online oda tek maçlık: Sonuç'ta Tekrar Oyna yok.
 - Aşama sahneleri `PhaseScene` iskeletini kullanır (başlık, geri sayım, İleri); içerik sonraki PR'larda.
 - Sonuç `session.battleResult`'tan (yalnızca sim/sunucu); `winner` alanı kaldırıldı.
 - Renkler takım numarasına değil bakış açısına göre; zemin/birim/kart/slot hepsi `SIDE_COLORS` (ui/side.ts).
@@ -50,13 +55,13 @@
 - Can çubuğu daire çapında, 2 px, zemini yarı saydam (kalabalıkta birimleri kapatmasın).
 - İleri atılma yönü rakip tarafa doğru (hedef karede yok); süre görsel sabit.
 - Plan (PR 1-7): sahne akışı, arena, yerleşim, savaş + LocalSimSource, Colyseus, meteor, asset yükleyici.
-- İzdüşüm: 2:1, `isoForArena` arena ölçüsünden origin ve karo hesaplar; arena her ölçüde ekranda x 128-1152, y 64-576 kutusuna oturur (40x24 → origin 512, 24x40 → 768; ikisinde de karo 32x16). Grup/birim boyutu `arenaView.iso` ile; üst 64 / alt 144 px UI. Takım 1 için önce (W-x, H-y): her oyuncu kendi yarısını altta görür.
+- İzdüşüm: 2:1, `isoForArena` arena ölçüsünden origin ve karo hesaplar; arena her ölçüde ekranda x 128-1152, y 64-576 kutusuna oturur. Arena 24x40 (genişlik 24, yükseklik 40, dikey; PR #24) → origin 768, karo 32x16; takım 0 y 22-40, takım 1 y 0-18. Grup/birim boyutu `arenaView.iso` ile; üst 64 / alt 144 px UI. Takım 1 için önce (W-x, H-y): her oyuncu kendi yarısını altta görür.
 - UI ayrı kamerada (`PhaseScene.ui` + `uiCamera`); ana kamera yalnız arenayı çizer, böylece kamera zoom/pan UI'ı etkilemez. Yeni UI nesneleri `this.ui`'a eklenmeli.
 - Arena `session.arenaId`'den (şimdilik balance.arenas'taki ilk arena); online'da sunucudan gelecek.
 - Vitest'in workspace paketlerini kaynaktan çözmesi için vite.config'e `ssr.resolve.conditions` eklendi.
 - Grup görünümü: shared/sim'de dışa açık diziliş fonksiyonu yok; grup tek elips + "şampiyon sayı". Dünya yarıçapı `unitRadius * sqrt(count)` (alan asker sayısıyla orantılı). Sim dışa açık diziliş verirse o kullanılacak.
 - Antrenman rakibi: `TRAINING_OPPONENT_SQUAD` (session.ts) = balance.json'daki ilk slotCount şampiyon.
-- Sayaç: online ve `session.phaseEndsAt` varsa ona, yoksa yerel süreye göre (PhaseScene).
+- Sayaç: online ve `session.phaseEndsAt` varsa ona, yoksa yerel süreye göre (PhaseScene). Online'da bitince `onTimeUp` (Yerleşim girdiyi kilitler).
 - `session.placements` yalnızca oyuncunun yerleştirdiklerini tutar; kalanları sim varsayılan sıraya koyar.
 - Arena nesneleri `arenaView`'e, UI `this.ui`'a eklenir; container çocukları depth'e göre sıralanmadığından yenilemede `arenaView.sort('depth')`.
 - Yerleşim girdisi sahne düzeyi pointer olaylarıyla elle isabet testi yapar (kart dikdörtgeni, grup elipsi; dokunma alanı en az MIN_TOUCH). Böl butonu ve panel alanındaki basışlar sahne işleyicisinde atlanır, yoksa arkadaki kart sürükleme başlatır.
