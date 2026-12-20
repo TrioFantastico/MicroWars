@@ -86,6 +86,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Baskın ekonomisi: ganimet, %20 transfer, %5 sınırı, fetih bonusu (hesap + DB)
 - [x] Baskın ekonomisini odaya bağlama (`startRaid`, rapor)
 - [x] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
+- [x] Baskında geri bağlanan saldırana `raidStart`'ı yeniden yollama
 - [x] Gerçek motorla ganimetli uçtan uca baskın testi
 - [x] Köy kaydı (savunmacı yerleşimi): `PUT /me/village`, geçersiz kayıtlı köyü sıfırlama
 
