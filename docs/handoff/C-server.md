@@ -41,6 +41,8 @@ Onaylı sıra (Burak, 2026-12-20). Kadro aşaması iptal edildi (ekip, 2026-12-2
 
 Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar: render script'i, atlas, takım maskesi) main'de (PR #23). Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
+Okçu, dev, goblin ve büyücü aynı komutla üretilir. Son argüman olarak `okcu`, `dev`, `goblin` veya `buyucu` verin. Dev 96 px, diğerleri 64 px kare kullanır. Her atlasın ayak noktası (0.5, 0.75) konumundadır. İki takımın önizlemeleri `assets/renders/<id>/preview.png` dosyasındadır.
+
 ## Bilinen buglar
 
 - (yok)
