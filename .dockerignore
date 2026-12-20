@@ -1,0 +1,14 @@
+# Yalnızca sunucu imajının gerektirdiği dosyalar gönderilir (apps/server/Dockerfile).
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!packages
+!apps
+apps/*
+!apps/server
+**/node_modules
+**/dist
+**/generated
+**/.env*

@@ -1,9 +1,11 @@
 // Prisma şeması. Oyun değerleri burada değil, balance.json'dadır.
 
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
-  moduleFormat = "esm"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  // Verilmezse tsconfig'e göre tahmin edilir; Docker'da o dosya henüz yokken ".ts" seçiliyor.
+  importFileExtension = "js"
 }
 
 datasource db {

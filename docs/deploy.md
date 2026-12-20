@@ -1,0 +1,53 @@
+# Yayın: Railway
+
+Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `apps/server/Dockerfile`'dan derlenir, servis ayarları `apps/server/railway.json`'dadır. İstemcinin statik yayını bu belgenin konusu değil.
+
+## Kurulum
+
+1. **Proje:** Railway → New Project → Deploy from GitHub repo → bu repo. İlk derleme ayarlar tamamlanmadan başlarsa başarısız olabilir, sorun değil.
+2. **Postgres:** projede Create → Database → PostgreSQL. Servis adı `Postgres` kalsın; aşağıdaki başvuru bu adı kullanır.
+3. **Sunucu servisi → Settings:**
+   - Root Directory: boş (depo kökü). Derleme `packages/`'a ihtiyaç duyar.
+   - Config-as-code dosyası: `/apps/server/railway.json`
+   - Branch: `main`
+4. **Sunucu servisi → Variables:** aşağıdaki tablo.
+5. **Sunucu servisi → Settings → Networking → Generate Domain.** Port sorulursa Railway'in verdiği `PORT`'u seç.
+6. **Deploy**, sonra denetim: `curl https://<alan-adı>/health` → `{"status":"ok"}`
+
+## Değişkenler
+
+| Değişken                 | Zorunlu | Değer                                                                           |
+| ------------------------ | ------- | ------------------------------------------------------------------------------- |
+| `DATABASE_URL`           | evet    | `${{Postgres.DATABASE_URL}}`                                                    |
+| `SESSION_SECRET`         | evet    | `openssl rand -hex 32` çıktısı. Değişirse açık oturumlar düşer.                 |
+| `CLIENT_ORIGIN`          | evet    | İstemci adresi, yol olmadan: `https://oyun.example.com`. Birden çoksa virgülle. |
+| `ENFORCE_CHAMPION_LOCKS` | hayır   | `true`: kilitli şampiyonlu kadro reddedilir. Varsayılan kapalı.                 |
+| `PORT`                   | —       | Railway verir, elle girme.                                                      |
+| `NODE_ENV`               | —       | Dockerfile `production` yapar, elle girme.                                      |
+
+- Android (Capacitor) uygulamasının adresi varsayılan ayarla `https://localhost`'tur: APK yayınlanınca `CLIENT_ORIGIN`'e eklenmeli.
+- İstemci derlenirken `VITE_SERVER_URL=wss://<sunucu alan adı>` verilmeli.
+
+## Açılışta ne olur
+
+Ortam denetimi → `prisma migrate deploy` → sunucu. Biri başarısızsa sunucu açılmaz, `/health` yanıt vermez ve Railway eski sürümü yayında tutar; neden deploy loglarında yazar. Migration'lar geri alınmaz: eski sürüme dönülürse veritabanı yeni şemada kalır.
+
+## Sınırlar
+
+- **Tek kopya:** odalar sunucunun belleğindedir, `numReplicas` 1 kalmalı.
+- **Her yayın süren maçları bitirir.** Demo sırasında `main`'e merge etme ya da otomatik yayını kapat.
+
+## Yerelde deneme
+
+Kökte, `docker compose up -d` açıkken:
+
+```bash
+docker build -f apps/server/Dockerfile -t microwars-server .
+docker run --rm -p 4000:4000 -e PORT=4000 \
+  -e DATABASE_URL=postgresql://microwars:microwars@host.docker.internal:5432/microwars \
+  -e SESSION_SECRET=$(openssl rand -hex 32) \
+  -e CLIENT_ORIGIN=http://localhost:5173 \
+  microwars-server
+```
+
+Linux'ta ayrıca `--add-host=host.docker.internal:host-gateway` gerekir.
