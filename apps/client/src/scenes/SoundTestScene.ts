@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { sound, type PlayOptions } from '../audio/SoundManager';
 import { RECIPES, type SoundId } from '../audio/recipes';
+import { fileForSound, LOOP_FILES, type LoopFile } from '../audio/fileSounds';
 import { balance } from '@microwars/shared';
 import { COLLAPSE_FX } from '../effects/impactConfig';
 import { SceneKey } from '../flow/session';
@@ -9,7 +10,10 @@ import { addLabel, addTitle } from '../ui/text';
 import { FontSize, TextColors } from '../ui/theme';
 
 /** Izgara (px). */
-const GRID = { columns: 5, left: 140, top: 140, dx: 250, dy: 76, width: 236, height: 64 } as const;
+const GRID = { columns: 5, left: 140, top: 130, dx: 250, dy: 62, width: 236, height: 52 } as const;
+/** Etiketin sonunda kaynak: dosya mı, sentez mi. */
+const SOURCE_TEXT = { file: '[dosya]', synth: '[sentez]', loading: '[…]', none: '[yok]' } as const;
+const STATUS_REFRESH_MS = 500;
 const HINT_Y = 88;
 const PAN_STEPS = [0, -0.6, 0.6] as const;
 const PAN_TEXT: Record<(typeof PAN_STEPS)[number], string> = {
@@ -20,7 +24,8 @@ const PAN_TEXT: Record<(typeof PAN_STEPS)[number], string> = {
 
 interface Entry {
   label: string;
-  id: SoundId;
+  id?: SoundId;
+  loop?: LoopFile;
   options?: PlayOptions;
 }
 
@@ -57,19 +62,24 @@ export class SoundTestScene extends Phaser.Scene {
         options: { intensity: COLLAPSE_FX.minIntensity },
       },
       { label: 'bina (en büyük)', id: 'buildingCollapse', options: { intensity: 1 } },
+      ...LOOP_FILES.map((loop) => ({ label: `${loop} (aç/kapa)`, loop })),
     ];
-    entries.forEach((e, i) => {
+    const buttons = entries.map((e, i) => {
       const x = GRID.left + (i % GRID.columns) * GRID.dx;
       const y = GRID.top + Math.floor(i / GRID.columns) * GRID.dy;
-      new Button(
-        this,
-        x,
-        y,
-        e.label,
-        () => sound.play(e.id, { ...e.options, pan: this.pan || undefined }),
-        { width: GRID.width, height: GRID.height, fontSize: FontSize.small },
-      );
+      return new Button(this, x, y, this.labelOf(e), () => this.playEntry(e), {
+        width: GRID.width,
+        height: GRID.height,
+        fontSize: FontSize.tiny,
+      });
     });
+    // Dosyalar arkada iner; etiketler kaynak belli olana kadar yenilenir.
+    this.time.addEvent({
+      delay: STATUS_REFRESH_MS,
+      loop: true,
+      callback: () => entries.forEach((e, i) => buttons[i]!.setText(this.labelOf(e))),
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => sound.stopLoops('test:', 0.2));
     const rows = Math.ceil(entries.length / GRID.columns);
     const y = GRID.top + rows * GRID.dy + GRID.dy / 2;
     const panButton: Button = new Button(
@@ -93,5 +103,28 @@ export class SoundTestScene extends Phaser.Scene {
       height: GRID.height,
       fontSize: FontSize.small,
     });
+  }
+
+  private readonly playingLoops = new Set<LoopFile>();
+
+  private playEntry(e: Entry): void {
+    if (e.id) {
+      sound.play(e.id, { ...e.options, pan: this.pan || undefined });
+      return;
+    }
+    if (!e.loop) return;
+    const on = !this.playingLoops.has(e.loop);
+    if (on) this.playingLoops.add(e.loop);
+    else this.playingLoops.delete(e.loop);
+    sound.setLoop(`test:${e.loop}`, e.loop, on ? 1 : 0, this.pan);
+  }
+
+  /** "ad [dosya]" / "ad [sentez]"; döngünün sentezi yoksa "[yok]". */
+  private labelOf(e: Entry): string {
+    const name = e.loop ?? (e.id ? fileForSound(e.id) : undefined);
+    if (!name) return `${e.label} ${SOURCE_TEXT.synth}`;
+    const status = sound.fileStatus(name);
+    const text = status === 'synth' && e.loop ? SOURCE_TEXT.none : SOURCE_TEXT[status];
+    return `${e.label} ${text}`;
   }
 }
