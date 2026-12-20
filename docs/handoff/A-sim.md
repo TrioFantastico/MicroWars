@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — dikey arena 24x40 (Burak onayı bekleniyor)
+**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile) — köy doğrulama (`validateVillage`, PR açık, ekip onayı bekleniyor)
 
 ## Bitenler
 
@@ -19,6 +19,8 @@
 - `runBattle(balance, input, commands)` (`src/battle/run.ts`): savaşı baştan sona çalıştırır (CLI ve testler kullanır).
 - Not: C (Burak) #8 ile `src/validate.ts` ekledi (`validateSquad`, `validatePlacements`; istemci girdisinin kural denetimi, sunucu kullanır). Sim motoru bunlara bağlı değil.
 - Şampiyon kilidi (`feat/balance-kilit-acma`, shared): `champions.<id>.unlockCost` (barbar/okçu/goblin 0, dev 1500, büyücü 3000), `economy.startingGold` 1500; `upgrades.champion` kaldırıldı, `upgradeCost` yalnız `'defense'` izini alır. Sim etkilenmez (`applyLevel` aynen).
+- Geçiş `transition: TransitionFn` (`src/transition.ts`, testler `src/transition.test.ts`): yalnız kazananın slotları; sağ kalanlar eksik canın `healMissingHpRatio` kadarını iyileştirir, `floor(dead · reviveDeadRatio)` birim `applyLevel` azami canının `reviveHpRatio` katıyla döner (ayrıca iyileşmez), seviye taşınır. Oranlar `balance.transition`'dan.
+- Köy doğrulama `validateVillage(village, { ownedLevels }, balance)` (`src/validate.ts`, testler `src/validate.test.ts`): sabit binalar `balance.village.buildings` ile aynı id/tür/konumda ve eksiksiz; her yapı dikdörtgeni köy alanı içinde ve giriş şeridi dışında; yapılar çakışmaz; savunma sayısı `village.maxDefenses` sınırında; savunma seviyesi `ownedLevels[id]`'yi aşmaz (kayıtta olmayan savunma reddedilir). Shared: her yapıya `size: { w, h }` (belediye 4x4, maden/oduncu 3x3, savunmalar 2x2), `village.maxDefenses` (her tür 1), varsayılan okçu kulesi (16,7) → (17,7) (altın madeniyle çakışıyordu).
 - CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
@@ -27,9 +29,9 @@
 
 ## Sıradaki 3 iş
 
-1. Geçiş (`TransitionResult` / `TransitionFn`): %30 iyileşme, ölenlerin %25'i %40 canla döner (`feat/sim-gecis`).
-2. Blok 2 baskın hazırlığı (`RaidEngine`: slot bırakma, yapılar, savunma saldırıları, sancak, ganimet).
-3. Baskın kuralları: sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme, ganimet ve fetih olayları.
+1. Blok 2 baskın hazırlığı (`RaidEngine`: slot bırakma, yapılar, savunma saldırıları, sancak, ganimet).
+2. Baskın kuralları: sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme, ganimet ve fetih olayları.
+3. Dev ve goblin baskın davranışları (prioritizeDefenses, resourceDamage, resourceApproachSpeed).
 
 ## Bilinen buglar
 
@@ -61,7 +63,7 @@
 - İki takım aynı tick'te tükenirse süre dolmuş gibi karar verilir (oranlar 0 = eşit → ilk hasar). Hiç hasar verilmemişse kazanan tohumlu RNG ile seçilir (aşağıdaki karar).
 - (2026-12-20, kullanıcı kararı) Eşzamanlı tick: kararlar tick başı görüntüsünden, hasarlar birlikte, ölümler en sonda. Neden: id sırasına göre işleme ayna maçta küçük id'li takıma avantaj veriyordu. Bu tick'te ölen birim de o tick'in saldırısını yapar.
 - (2026-12-20, kullanıcı kararı) "İlk hasar" belirleyici değilse (hiç hasar yok veya iki takım ilk hasarı aynı tick'te verdi) kazanan maçın tohumlu RNG'siyle (`MatchInput.seed`, mulberry32) seçilir. Uygulama: motor ilk hasarın tick'ini ve o tick'te hasar veren takımları tutar; tek takımsa o kazanır, değilse `createRng(seed).int(0, 1)`. RNG yalnız bu kararda, tohumdan taze kurulur (başka çekiliş yok). Bu durumda `reason` `'tiebreak'` (shared `BattleEndReason`, #22). Ayna maç artık tohuma göre karar verir.
-- (2026-12-20, kullanıcı onaylı, Kutay önerisi) Arena dikey: `acik_ova` 24x40, `neutralDepth` 4; takım 1 y 0-18, takım 0 y 22-40. Sim ve shared ölçüyü yalnız balance'tan okur (defaultPlacements, validate, meteor arena kontrolü, clampToArena); testler (sim, shared, sunucu MatchRoom) koordinatları balance.arenas'tan hesaplar (merkez, ön hatlar, yarı ortaları); 24x40 ve 40x24 ile ikisinde de geçtiği doğrulandı. `ayna-meteor` hedefi (11.7, 17.3): tick 140'ta takım 1'in en yoğun noktası (12 birim). Fixture'lar (90 sn sınır): ayna 32.6 sn takım 1 tiebreak (iki takım aynı tick'te tükendi), ayna-meteor 29.85 sn takım 0 yok etme, dev-buyucu-vs-goblin-okcu-barbar 27.45 sn takım 0 yok etme; süre dolarak biten yok.
+- (2026-12-20, kullanıcı onaylı, Kutay önerisi; onaylandı ve PR #24 ile merge edildi) Arena dikey: `acik_ova` 24x40, `neutralDepth` 4; takım 1 y 0-18, takım 0 y 22-40. Sim ve shared ölçüyü yalnız balance'tan okur (defaultPlacements, validate, meteor arena kontrolü, clampToArena); testler (sim, shared, sunucu MatchRoom) koordinatları balance.arenas'tan hesaplar (merkez, ön hatlar, yarı ortaları); 24x40 ve 40x24 ile ikisinde de geçtiği doğrulandı. `ayna-meteor` hedefi (11.7, 17.3): tick 140'ta takım 1'in en yoğun noktası (12 birim). Fixture'lar (90 sn sınır): ayna 32.6 sn takım 1 tiebreak (iki takım aynı tick'te tükendi), ayna-meteor 29.85 sn takım 0 yok etme, dev-buyucu-vs-goblin-okcu-barbar 27.45 sn takım 0 yok etme; süre dolarak biten yok.
 - Grup ızgarasını ters açma yalnızca sim'de (`src/battle/units.ts`); shared'daki `defaultPlacements` değişmedi.
 - `EPSILON` (1e-9) yalnızca kayan nokta toleransıdır: menzil sınırı ve eşit mesafe karşılaştırmasında aynalı konumların yuvarlama farkı sonucu bozmasın diye.
 - Takım 1'in grup ızgarası y'de ters açılır (ilk sıra altta); aynalı kadrolar id sırasında da aynalı olur.
@@ -69,4 +71,6 @@
 - (2026-12-20, kullanıcı kararı) Meteor dengesi: hasar 95 (önce 140 → 75 → 95), yarıçap 2.0 (balance.json + PROJECT.md). Ayna maç + tick 100 meteor: 75 ile 23.85 sn/5 sağ, 95 ile 22.45 sn/10 sağ. 95 hasar seviye 1 okçuyu (90) ve seviye 1-2 goblini (85 / 93.5) öldürür; seviye 2+ okçu (99 / 108) ve seviye 3 goblin (102) hayatta kalır.
 - Baskına özel trait'ler (prioritizeDefenses, resourceDamage, resourceApproachSpeed) meydanda etkisizdir.
 - (2026-12-20, ekip onaylı) Şampiyonlar altınla yükseltilmez, altın kilit açar (`unlockCost`). `SquadSlot.level` kalır (ileride çağ kademesi), sunucu şimdilik hep 1 doldurur; sim seviyeyi yine `applyLevel` ile uygular. Kilit kontrolü sunucuda (`ENFORCE_CHAMPION_LOCKS`), balance.json'da alanı yok.
+- Geçiş: kazananın her slotu sonuçta kalır (hiç birimi kalmayan slot `units: []`, `revived: 0`). `units` sırası: önce iyileşen sağ kalanlar (BattleResult sırasıyla), sonra dönenler. Can değerleri yuvarlanmaz (sim kayan noktayla çalışır). Dönenlerin azami canı slot seviyesine göre `applyLevel` ile hesaplanır. Girdi değiştirilmez.
+- (2026-12-20, kullanıcı kararı) Köy geometrisi: yapı konumu dikdörtgenin merkezi, boyut `balance.{buildings,defenses}.<tür>.size`; kodda boyut veya kare varsayımı yok. Kenar teması çakışma değildir (yalnız pozitif alanlı kesişme); sol kenar `entryLane.maxX`'e değebilir. Sahip olunan seviyeler yapı id'sine göre gelir (`Record<id, Level>`, sunucu `Village.defenses` kaydından). Sonuç temizlenmiş kopya: köy ölçüsü balance'tan, sabit binalarda `level` yok, savunmalarda `level` (yoksa 1). İlk hatada durur; hata metni Türkçe. Balance şemasının kendi köy denetimi (merkez noktası) daha gevşektir; asıl geometri denetimi `validateVillage`'dadır ve varsayılan köy testte bundan geçer.
 - Oyuncu yerleşiminde slot kapasitesini aşan sayı kırpılır, geçersiz slot yok sayılır (asıl doğrulama sunucuda).

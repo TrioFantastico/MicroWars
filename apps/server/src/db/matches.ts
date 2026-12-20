@@ -1,4 +1,4 @@
-import type { BattleResult } from '@microwars/shared';
+import type { BattleResult, Resources } from '@microwars/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Db } from './client.js';
 
@@ -10,24 +10,41 @@ export interface MatchRecord {
   /** Takım sırasına göre oyuncu id'leri. */
   playerIds: readonly [string, string];
   result: BattleResult;
+  /** Takım sırasına göre bakiyelere eklenecek ödüller. */
+  rewards: readonly [Resources, Resources];
 }
 
 export interface MatchStore {
+  /** Maçı kaydeder ve ödülleri dağıtır; ikisi birden olur ya da hiçbiri olmaz. */
   saveMatch(record: MatchRecord): Promise<void>;
 }
 
 export function createMatchStore(db: Db): MatchStore {
   return {
-    async saveMatch({ seed, playerIds, result }) {
-      await db.match.create({
-        data: {
-          seed,
-          player0Id: playerIds[0],
-          player1Id: playerIds[1],
-          winnerTeam: result.winner,
-          result: result as unknown as Prisma.InputJsonValue,
-        },
-      });
+    async saveMatch({ seed, playerIds, result, rewards }) {
+      const payouts = [
+        { id: playerIds[0], reward: rewards[0] },
+        { id: playerIds[1], reward: rewards[1] },
+      ];
+      // Sabit kilit sırası: aynı oyuncuların eşzamanlı maçları birbirini kilitlemez.
+      payouts.sort((a, b) => (a.id < b.id ? -1 : 1));
+      await db.$transaction([
+        db.match.create({
+          data: {
+            seed,
+            player0Id: playerIds[0],
+            player1Id: playerIds[1],
+            winnerTeam: result.winner,
+            result: result as unknown as Prisma.InputJsonValue,
+          },
+        }),
+        ...payouts.map(({ id, reward }) =>
+          db.player.update({
+            where: { id },
+            data: { gold: { increment: reward.gold }, wood: { increment: reward.wood } },
+          }),
+        ),
+      ]);
     },
   };
 }

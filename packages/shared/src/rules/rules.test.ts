@@ -76,7 +76,7 @@ describe('createDefaultVillage', () => {
       ['belediye', 22, 10],
       ['altin_madeni', 14, 5],
       ['oduncu', 14, 15],
-      ['okcu_kulesi', 16, 7],
+      ['okcu_kulesi', 17, 7],
       ['havan', 18, 10],
       ['barikat', 8, 10],
     ]);

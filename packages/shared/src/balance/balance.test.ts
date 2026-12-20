@@ -84,6 +84,24 @@ describe('köy', () => {
     b.village.buildings.pop();
     expect(() => parseBalance(b)).toThrow(/tam bir kez/);
   });
+
+  it('her savunma türünün sayı sınırı olmalı, bilinmeyen tür sınırı olmamalı', () => {
+    const missing = draft();
+    delete missing.village.maxDefenses.havan;
+    expect(() => parseBalance(missing)).toThrow(/maxDefenses|savunma türleri/);
+    const unknown = draft();
+    unknown.village.maxDefenses.kale = 1;
+    expect(() => parseBalance(unknown)).toThrow(/savunma türleri/);
+  });
+
+  it('her yapının boyutu olmalı', () => {
+    const b = draft();
+    delete b.defenses.havan.size;
+    expect(() => parseBalance(b)).toThrow();
+    const zero = draft();
+    zero.buildings.belediye.size.w = 0;
+    expect(() => parseBalance(zero)).toThrow();
+  });
 });
 
 describe('kilit açma', () => {

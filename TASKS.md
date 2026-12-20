@@ -27,7 +27,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Şampiyon kilidi: balance.json `unlockCost` + `economy.startingGold`, şampiyon yükseltme bedeli kaldırıldı
 - [x] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hasar, hak, dost ateşi, arena dışı), barbar pasifi, ilk hasar belirleyici değilse tohumlu RNG
 - [x] Sonuç nedeni `tiebreak` (shared `BattleEndReason`)
-- [ ] Dikey arena 24x40 (balance + testler + fixture; Burak onayı bekleniyor)
+- [x] Dikey arena 24x40 (balance + testler + fixture; onaylandı ve merge edildi, PR #24)
 
 ### B — client
 
@@ -56,7 +56,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ### A — sim
 
-- [ ] Geçiş (iyileşme + geri dönme)
+- [x] Geçiş (iyileşme + geri dönme): `transition` (`TransitionFn`)
+- [ ] Köy doğrulama `validateVillage` + balance yapı boyutları (`size`) ve `village.maxDefenses` (PR açık, shared değişikliği: ekip onayı bekleniyor)
 - [ ] Baskın simülasyonu: slot bırakma, yapılar, savunma saldırıları, havan gecikmesi
 - [ ] Sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme
 - [ ] Ganimet ve fetih (belediye) olayları; dev ve goblin baskın davranışları
@@ -71,9 +72,11 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 ### C — server
 
 - [x] Gerçek motoru bağlama (BattleEngine)
-- [ ] Ekonomi: zafer/yenilgi ödülü, ganimet, %20 transfer, %5 sınırı, fetih bonusu
+- [x] Ekonomi: zafer/yenilgi ödülü, `report` mesajı
+- [x] Geçiş: `transition` mesajı, `raidDecision` (baskın aşaması şimdilik süreyle)
+- [ ] Baskın ekonomisi: ganimet, %20 transfer, %5 sınırı, fetih bonusu
 - [ ] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
-- [ ] Köy kaydı (savunmacı yerleşimi)
+- [ ] Köy kaydı (savunmacı yerleşimi) — Batu'nun `validateVillage`'ını bekliyor
 
 ## Blok 3 (saat 20-30)
 

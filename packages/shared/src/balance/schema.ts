@@ -64,8 +64,13 @@ export const DefenseAttackSchema = z.strictObject({
   impactDelay: nonNegative,
 });
 
+/** Köydeki yapının taban dikdörtgeni; yapı konumu dikdörtgenin merkezidir. */
+export const StructureSizeSchema = z.strictObject({ w: positive, h: positive });
+export type StructureSize = z.infer<typeof StructureSizeSchema>;
+
 export const DefenseStatsSchema = z.strictObject({
   hp: positive,
+  size: StructureSizeSchema,
   attack: DefenseAttackSchema.optional(),
   blocksMovement: z.boolean().default(false),
 });
@@ -76,9 +81,10 @@ export type ResourceKind = z.infer<typeof ResourceKindSchema>;
 
 /** Belediye ganimet vermez; düşünce yalnızca fetih bonusu (economy.conquestBonus) verilir. */
 export const BuildingStatsSchema = z.discriminatedUnion('role', [
-  z.strictObject({ hp: positive, role: z.literal('townHall') }),
+  z.strictObject({ hp: positive, size: StructureSizeSchema, role: z.literal('townHall') }),
   z.strictObject({
     hp: positive,
+    size: StructureSizeSchema,
     role: z.literal('resource'),
     resource: ResourceKindSchema,
     /** Tam yıkımda verilen ganimet; kısmi hasarda (verilen hasar / azami can) oranında. */
@@ -123,6 +129,8 @@ export const VillageConfigSchema = z.strictObject({
   buildings: z.array(VillageStructureSchema),
   /** Yeni köyün savunmaları; oyuncu köy ekranında taşıyabilir. */
   defaultDefenses: z.array(VillageStructureSchema),
+  /** Savunma türü -> köyde en fazla kaç tane; her savunma türü için zorunlu. */
+  maxDefenses: z.record(z.string(), z.number().int().nonnegative()),
 });
 export type VillageConfig = z.infer<typeof VillageConfigSchema>;
 
@@ -226,6 +234,15 @@ function checkVillage(
       seenIds.add(item.id);
       if (item.x > village.width || item.y > village.height) issue('köy alanı dışında');
       if (item.x <= village.entryLane.maxX) issue('giriş şeridine yapı konamaz');
+    });
+  }
+  const defenseTypes = Object.keys(balance.defenses).sort();
+  const limitTypes = Object.keys(village.maxDefenses).sort();
+  if (defenseTypes.join() !== limitTypes.join()) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['village', 'maxDefenses'],
+      message: `anahtarlar savunma türleri olmalı: ${defenseTypes.join(', ')}`,
     });
   }
   for (const type of Object.keys(balance.buildings)) {
