@@ -78,8 +78,12 @@ class FakeRoom {
 function open(scene: string, resumed = false) {
   const scenes = new FakeScenes([scene, SceneKey.Status]);
   const room = new FakeRoom();
-  new OnlineMatch({ scene: scenes } as unknown as Phaser.Game, room as unknown as Room, resumed);
-  return { scenes, room };
+  const match = new OnlineMatch(
+    { scene: scenes } as unknown as Phaser.Game,
+    room as unknown as Room,
+    resumed,
+  );
+  return { scenes, room, match };
 }
 
 describe('OnlineMatch sahne geçişi', () => {
@@ -101,6 +105,37 @@ describe('OnlineMatch sahne geçişi', () => {
     room.receive(ServerMessage.RaidStart, { seed: 1 });
     scenes.step();
     expect(scenes.active).toEqual([SceneKey.Status, SceneKey.Raid]);
+  });
+
+  it('canlı baskın önceki tekrar verisini boş nesneyle değiştirir', () => {
+    const { scenes, room } = open(SceneKey.Transition);
+    room.patch('raid', 0);
+    room.receive(ServerMessage.RaidStart, { seed: 2 });
+    scenes.step();
+    expect(scenes.active).toEqual([SceneKey.Status, SceneKey.Raid]);
+    // Phaser veri verilmezse sahnenin önceki verisini korur.
+    expect(scenes.data).toEqual({});
+  });
+
+  it('bekleme ve rapor aynı karede gelince yalnız Sonuç açılır', () => {
+    const { scenes, room, match } = open(SceneKey.Transition);
+    room.patch('raid', 0);
+    room.receive(ServerMessage.RaidStart, { seed: 1 });
+    scenes.step();
+    match.showWaitingForReport();
+    expect(scenes.data).toEqual({ reason: 'report' });
+    room.receive(ServerMessage.Report, {});
+    match.showWaitingForReport();
+    scenes.step();
+    expect(scenes.active).toEqual([SceneKey.Status, SceneKey.Result]);
+  });
+
+  it('iptalden sonra gelen noOpponent hata ekranını açmaz', () => {
+    const { scenes, room, match } = open(SceneKey.Lobby);
+    match.leave();
+    room.receive(ServerMessage.Error, { code: 'noOpponent', message: '' });
+    scenes.step();
+    expect(scenes.active).toEqual([SceneKey.Lobby, SceneKey.Status]);
   });
 
   it('hızlı maçta rakip bulunamayınca oda bırakılır, uyarı ekranı açılır', () => {

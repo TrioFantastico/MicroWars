@@ -326,6 +326,11 @@ export class OnlineMatch {
     this.send(ClientMessage.RaidSubmit, payload);
   }
 
+  showWaitingForReport(): void {
+    if (this.left || this.reportSeen || this.background) return;
+    this.startScene({ key: SceneKey.Waiting, data: { reason: 'report' } });
+  }
+
   leave(): void {
     if (this.left) return;
     this.left = true;
@@ -384,11 +389,11 @@ export class OnlineMatch {
     this.raidKey = key;
     if (!canPlayRaid(Date.now(), getSession().phaseEndsAt)) {
       this.submitRaid([]);
-      this.startScene({ key: SceneKey.Waiting, data: { reason: 'report' } });
+      this.showWaitingForReport();
       return;
     }
     updateSession({ raidInput: input });
-    this.startScene({ key: SceneKey.Raid });
+    this.startScene({ key: SceneKey.Raid, data: {} });
   }
 
   /** Maç raporu: dönüş bilgisi artık silinir; rapor ekranı açılır (açıksa yenilenir). */
@@ -413,6 +418,7 @@ export class OnlineMatch {
 
   /** Sunucu hatası oyunu bozmaz: tanınanlar kısa uyarı, diğerleri yalnızca konsola. */
   private onError({ code, message }: ServerMessagePayloads['error']): void {
+    if (this.left) return;
     if (code === 'noOpponent') {
       // Hızlı maçta süre doldu; sunucu odayı kapatıyor.
       this.leave();
