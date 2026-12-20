@@ -98,8 +98,8 @@
 
 | Şampiyon | Kapasite | Can  | Hasar | Aralık (sn) | Menzil | Hız  | Davranış | Özel                                                        |
 | -------- | -------- | ---- | ----- | ----------- | ------ | ---- | -------- | ----------------------------------------------------------- |
-| barbar   | 10       | 180  | 32    | 1.2         | 0.8    | 1.3  | melee    | Bina çarpanı 1.2; can %40 altında saldırı hızı +%30         |
-| okcu     | 6        | 90   | 22    | 1.0         | 5      | 1.3  | ranged   | —                                                           |
+| barbar   | 10       | 180  | 32    | 1.2         | 0.8    | 1.5  | melee    | Bina çarpanı 1.2; can %40 altında saldırı hızı +%30         |
+| okcu     | 6        | 90   | 22    | 1.0         | 5      | 1.5  | ranged   | —                                                           |
 | dev      | 2        | 1200 | 60    | 2.0         | 0.8    | 0.78 | tank     | Baskında savunma yapılarını önceler                         |
 | goblin   | 8        | 85   | 15    | 0.7         | 0.6    | 2.08 | raider   | Kaynak tesisine 2.5 kat hasar; kaynağa yaklaşırken hız +%35 |
 | buyucu   | 2        | 260  | 70    | 2.2         | 4      | 1.17 | aoe      | Alan yarıçapı 1.5                                           |
