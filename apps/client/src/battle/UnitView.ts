@@ -2,7 +2,13 @@ import Phaser from 'phaser';
 import type { FrameUnit, Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { ANIM_FOR_STATE, animKey, SPRITE_ORIGIN, type AnimName } from '../sprites/atlas';
-import { animDurationMs, SPRITE_SCALE, type ChampionSprite } from '../sprites/championSprites';
+import {
+  animDurationMs,
+  SHADOW_TEXTURE,
+  SPRITE_SCALE,
+  type ChampionSprite,
+} from '../sprites/championSprites';
+import { ARENA_BOX } from '../iso/projection';
 import {
   createFacing,
   drawnFacing,
@@ -12,6 +18,7 @@ import {
 } from '../sprites/facing';
 import { Colors, FONT_FAMILY } from '../ui/theme';
 import type { ChampionLook } from './championLook';
+import { animStartFrame, brightnessTint, depthShade, idBrightness, scaleColor } from './unitLook';
 
 /** Görsel süreler ve ölçüler (oyun değeri değil). */
 const FLASH_MS = 120;
@@ -23,8 +30,13 @@ const LUNGE_PERIOD_MS = 500;
 /** İleri atılma, yarıçapın bu katı kadar. */
 const LUNGE_RATIO = 0.5;
 const RING_WIDTH = 2;
-/** Sprite'lı birimin ayak elipsi: ince kenar + hafif dolgu. */
-const FEET = { stroke: 1, fillAlpha: 0.25 } as const;
+/**
+ * Sprite'lı birimin ayağı: koyu yumuşak gölge (elipsten geniş) + own/enemy renginde belirgin
+ * halka (hafif dolgu; kalabalıkta leke olmasın diye düşük).
+ */
+const FEET = { stroke: 2, fillAlpha: 0.12, shadowScale: 1.35 } as const;
+/** Gölgelendirme bu adımlarla yuvarlanır; tint yalnızca değişince güncellenir. */
+const SHADE_STEP = 0.01;
 /** Can çubuğu: genişlik daire çapını aşmaz; ince ve yarı saydam zeminli (kalabalıkta kapatmasın). */
 const HP_BAR = { height: 2, gap: 2, backAlpha: 0.45 } as const;
 const FONT_RATIO = 1.3;
@@ -42,6 +54,8 @@ export interface UnitViewStyle {
   sprite?: ChampionSprite;
   /** Sprite'lı birimin başlangıç yönü. */
   initialFacing: Facing;
+  /** Birim id'si: sabit parlaklık farkı ve animasyon başlangıç karesi. */
+  id: number;
 }
 
 interface SpriteParts {
@@ -52,6 +66,10 @@ interface SpriteParts {
   facing: FacingState;
   anim: AnimName | null;
   deathMs: number;
+  /** id'ye göre sabit parlaklık çarpanı. */
+  brightness: number;
+  /** Son uygulanan derinlik gölgesi (yuvarlanmış). */
+  shade: number | null;
 }
 
 /**
@@ -120,6 +138,9 @@ export class UnitView {
     children: Phaser.GameObjects.GameObject[],
   ): SpriteParts {
     const { feet, ring } = this.style;
+    const shadow = scene.add
+      .image(0, 0, SHADOW_TEXTURE)
+      .setDisplaySize(feet.rx * 2 * FEET.shadowScale, feet.ry * 2 * FEET.shadowScale);
     const ellipse = scene.add
       .ellipse(0, 0, feet.rx * 2, feet.ry * 2, ring, FEET.fillAlpha)
       .setStrokeStyle(FEET.stroke, ring);
@@ -135,7 +156,7 @@ export class UnitView {
       .setTint(Colors.flash)
       .setTintMode(Phaser.TintModes.FILL)
       .setVisible(false);
-    children.push(ellipse, body, ...(mask ? [mask] : []), flash);
+    children.push(shadow, ellipse, body, ...(mask ? [mask] : []), flash);
     return {
       data,
       body,
@@ -144,6 +165,8 @@ export class UnitView {
       facing: createFacing(this.style.initialFacing),
       anim: null,
       deathMs: animDurationMs(data, 'death'),
+      brightness: idBrightness(this.style.id),
+      shade: null,
     };
   }
 
@@ -179,6 +202,7 @@ export class UnitView {
       this.playAnim(p, ANIM_FOR_STATE[unit.state]);
       p.flash.setVisible(flashAlpha > 0).setAlpha(flashAlpha);
       this.syncOverlays(p);
+      this.applyShade(p, screen.y);
     } else {
       this.circleFlash?.setAlpha(flashAlpha);
       if (unit.state === 'attacking') {
@@ -206,10 +230,32 @@ export class UnitView {
       if (anim === 'attack' && !body.anims.isPlaying) body.play(key);
       return;
     }
-    const sameAnim = p.anim === anim && p.data.atlas.anims[anim].loop;
-    const startFrame = sameAnim ? (body.anims.currentFrame?.index ?? 1) - 1 : 0;
+    const info = p.data.atlas.anims[anim];
+    const sameAnim = p.anim === anim && info.loop;
+    // Yeni başlayan döngülü animasyon id'ye göre farklı kareden: hepsi aynı adımı atmasın.
+    const startFrame = sameAnim
+      ? (body.anims.currentFrame?.index ?? 1) - 1
+      : info.loop
+        ? animStartFrame(this.style.id, info.frames)
+        : 0;
     body.play({ key, startFrame });
     p.anim = anim;
+  }
+
+  /**
+   * Gövdeye id parlaklığı × derinlik gölgesi; maskeye yalnızca derinlik (takım rengi her birimde
+   * aynı belirginlikte kalsın). Yuvarlanmış değer değişmedikçe dokunulmaz.
+   */
+  private applyShade(p: SpriteParts, screenY: number): void {
+    const raw = depthShade(screenY, ARENA_BOX.top, ARENA_BOX.top + ARENA_BOX.height);
+    const shade = Math.round(raw / SHADE_STEP) * SHADE_STEP;
+    if (shade === p.shade) return;
+    p.shade = shade;
+    const { mode, tint } = brightnessTint(p.brightness * shade);
+    p.body
+      .setTint(tint)
+      .setTintMode(mode === 'screen' ? Phaser.TintModes.SCREEN : Phaser.TintModes.MULTIPLY);
+    p.mask?.setTint(scaleColor(this.style.ring, shade));
   }
 
   /** Maske ve parlama gövdeyle aynı kare ve aynalama. */
