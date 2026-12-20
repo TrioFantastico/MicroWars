@@ -89,7 +89,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
 - [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
 - [x] aoe yan hedef hasar oranı `splashDamageRatio` (shared + sim; merge edildi, PR #42)
-- [x] Denge aracı akıllı bırakma seçeneği `--akilli` (PR açık)
+- [x] Denge aracı akıllı bırakma seçeneği `--akilli` (merge edildi, PR #46)
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [ ] Web yayını

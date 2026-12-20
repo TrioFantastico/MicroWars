@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 1, A (Claude ile): denge aracına `--akilli` bırakma (PR açık); `splashDamageRatio` merge edildi (PR #42)
+**Son güncelleme:** 2026-12-20, Blok 3, A (Claude ile): Blok 3 denge notları (ölçüm, balance.json değişmedi); akıllı bırakma merge edildi (PR #46)
 
 ## Bitenler
 
@@ -45,10 +45,38 @@
   - Meteor: aynı maç takım 0 meteorlu tekrar oynanır. Hedef: ilk temas (ilk `damage` olayı) frame'inde meteor yarıçapında en çok takım 1 birimi toplayan birimin komşularının merkezi; komut temas tick'i + 1. Rapor: takım 0 zafer oranı meteorsuz/meteorlu ve dönen maç sayıları.
   - Baskın: meteorsuz maçın kazananı `transition` sonrası kadroyla varsayılan köye; birimi olan tüm slotlar şerit ortasından (x şerit ortası, y köy yarısı) tick 1'de bırakılır ("tick 0" ilk adım demek; `runRaid` komutu frame.tick'e göre uygular). Rapor: ortalama ganimet, belediye düşme oranı, ortalama süre, neden dağılımı, savunma türü başına baskın başına ortalama hasar ve en çok hasar veren savunma.
   - Baskın şampiyon katkısı (splash PR'ına eklendi, PR #42): şampiyon başına baskına inen slot sayısı, slot başına ortalama yapı hasarı ve ganimet payı (her kaynak tesisinin ganimeti o tesise verilen hasar oranında şampiyonlara bölünür; paylar toplamı = baskın ganimeti, testli). 200 maç, tohum 1, slot başına: okçu 1209 hasar / 393 altın + 335 odun, büyücü 1046 / 486 + 340, barbar 300 / 17 + 42, dev 279 / 5 + 0, goblin 13 / 3 + 14 (goblin ve yakın dövüşçüler tesise ulaşamadan ölüyor).
-  - Akıllı bırakma (`--akilli`, PR açık; varsayılan değil): `dropCommands` (`cli/denge-report.ts`). Tank tick 1, melee/ranged/aoe 2 sn, raider 4 sn sonra (`SMART_DROP_DELAY_SECONDS`, araç ayarı, balance değil). Hepsi şerit ortası x; raider y = şerit ortasına en yakın kaynak tesisinin y değeri (varsayılan köyde eşit uzaklık, köy sırasıyla altın madeni), diğerleri köy yarısı. Rapor `smartDrop` alanını taşır. Testli (bırakma komutları, determinizm).
+  - Akıllı bırakma (`--akilli`, merge edildi, PR #46; varsayılan değil): `dropCommands` (`cli/denge-report.ts`). Tank tick 1, melee/ranged/aoe 2 sn, raider 4 sn sonra (`SMART_DROP_DELAY_SECONDS`, araç ayarı, balance değil). Hepsi şerit ortası x; raider y = şerit ortasına en yakın kaynak tesisinin y değeri (varsayılan köyde eşit uzaklık, köy sırasıyla altın madeni), diğerleri köy yarısı. Rapor `smartDrop` alanını taşır. Testli (bırakma komutları, determinizm).
   - 200 maç, tohum 1 (~4 sn): büyücü %61.8, okçu %51.0, dev %50.0, barbar %49.3, goblin %37.9; ort. savaş 27.1 sn, süre dolan %0, neden %99.5 yok etme. Meteor takım 0 zaferini %50.0 → %54.0 (+4 puan; 14 maç lehine, 6 aleyhine döndü). Baskın: ort. 980 altın + 787 odun, belediye %0.5 düştü, ort. 29.7 sn, %95 saldıranlar öldü; havan baskın başına 1159 hasar (okçu kulesi 303).
 - aoe yan hedef hasar oranı (merge edildi, PR #42): şampiyona isteğe bağlı `splashDamageRatio` (0-1, yoksa 1). Meydanda ana hedef tam hasar, alandaki diğer düşmanlar `hasar × oran` alır (seviye uygulanmış hasar üzerinden). balance.json değişmedi (büyücüde alan yok, oran 1). Baskında birimler tek hedefe vurduğu için etkisiz.
   - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit: ayna c6a27d02 / 399f3d5e, ayna-meteor a3eb5616 / 25f542d4, dev-büyücü 163028b7 / 97454d57). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
+
+## Blok 3 denge notları (karar değil, balance.json değişmedi)
+
+- Denge aracı komutu: `pnpm --filter @microwars/sim run denge -- --matches 200 --seed 1 --balance <geçici>.json [--akilli]`. Geçici balance dosyası yalnız ölçüm içindir, commit edilmez.
+- Havan hasarı 70 + büyücü `splashDamageRatio` 0.5 meydanı dengeliyor: en yüksek kazanma oranı büyücü %55.5.
+- Ekip görüşü: açıkta duran oduncu bilinçli tasarım; goblin kaynak yağmacısı. Oduncu konumu tercihi (9,17).
+- Oduncu tam yıkım hedefi %40-70 (Kutay %40-50, Burak %60-70); oduncu canıyla ayarlanacak.
+- Belediye düşme hedefi %15-25; havan konumuyla ayarlanacak.
+- Slot kapasitesi 8 → 12 son çare.
+- Kesin değerler baskın ekranı bittikten sonra elle oynanarak üç kişiyle seçilecek.
+
+Ölçüm (200 maç, tohum 1, geçici balance: havan hasarı 70, büyücü `splashDamageRatio` 0.5, oduncu (9,17); "orta" = varsayılan bırakma, "akıllı" = `--akilli`; goblin hasarı = goblin slotu başına yapı hasarı, 126 slot; ganimet = baskın başına ortalama altın + odun):
+
+| Deneme | Oduncu canı | Havan   | Bırakma | Oduncu tam yıkım | Goblin hasarı | Ganimet     | Belediye düştü |
+| ------ | ----------- | ------- | ------- | ---------------- | ------------- | ----------- | -------------- |
+| W      | 2000        | (18,10) | orta    | %98.0            | 978           | 1060 + 1494 | %3.5           |
+| W      | 2000        | (18,10) | akıllı  | %98.0            | 1167          | 1055 + 1493 | %0.5           |
+| X      | 2400        | (18,10) | orta    | %96.5            | 1054          | 981 + 1488  | %2.0           |
+| X      | 2400        | (18,10) | akıllı  | %97.5            | 1340          | 994 + 1489  | %0.0           |
+| Y1     | 2400        | (15,10) | orta    | %32.5            | 366           | 199 + 891   | %0.5           |
+| Y1     | 2400        | (15,10) | akıllı  | %29.5            | 635           | 129 + 879   | %1.0           |
+| Y2     | 2400        | (26,10) | orta    | %100.0           | 1425          | 1933 + 1500 | %15.5          |
+| Y2     | 2400        | (26,10) | akıllı  | %100.0           | 1350          | 1923 + 1500 | %13.0          |
+
+- Y1 havanı belediyeden 3 birim batıya (girişe doğru), Y2 4 birim doğuya (köyün arkasına) kaydırır; ikisi de `validateVillage`'dan geçti. Meydan iki satırda da aynı (en yüksek büyücü %55.5).
+- Gözlem: oduncunun tam yıkımını oduncu canından çok havanın oduncuyu menziline alıp almadığı belirliyor. 2000 → 2400 can tam yıkımı yalnız ~1 puan düşürüyor; havan (18,10)'da (9,17)'deki oduncuya ulaşamıyor.
+- Havan batıya gidince (Y1) giriş ve oduncu havan alanına giriyor, belediye daha az düşüyor; doğuya gidince (Y2) belediye hedefe giriyor (%13-15.5) ama oduncu ve altın madeni hep tam yıkılıyor.
+- Ek denemeler (oduncu canı 2400, orta / akıllı bırakma, belediye düştü): (22,15) %13.5 / %11.5, (22,5) %12.5 / %10.5, (26,15) %55.5 / %54.0; üçünde de oduncu %100 yıkıldı. Havan (12,10): oduncu %7.0 / %17.0, belediye %0.5 / %4.5.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
