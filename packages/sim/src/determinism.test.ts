@@ -41,13 +41,14 @@ describe('determinizm', () => {
     expect(balance.champions['barbar']?.behavior).toBe('melee');
   });
 
+  const arena = balance.arenas['acik_ova']!;
   const input: MatchInput = {
     seed: 7,
     arenaId: 'acik_ova',
     players: [
       {
         squad: ['barbar', 'okcu', 'dev', 'goblin', 'buyucu'].map((championId) => ({ championId })),
-        placements: [{ slot: 0, x: 10, y: 15, count: 4 }],
+        placements: [{ slot: 0, x: arena.width / 3, y: arena.height * 0.65, count: 4 }],
       },
       {
         squad: ['dev', 'barbar', 'barbar', 'okcu', 'buyucu'].map((championId, i) => ({
@@ -59,7 +60,14 @@ describe('determinizm', () => {
     ],
   };
   const commands: Command[] = [
-    { type: 'ability', tick: 200, team: 0, abilityId: 'meteor', x: 20, y: 8 },
+    {
+      type: 'ability',
+      tick: 200,
+      team: 0,
+      abilityId: 'meteor',
+      x: arena.width / 2,
+      y: arena.height * 0.3,
+    },
   ];
 
   const run = () => runBattle(balance, input, commands);

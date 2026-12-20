@@ -4,17 +4,21 @@ import { runBattle } from './run.js';
 
 const squad = ['barbar', 'okcu', 'dev'].map((championId) => ({ championId }));
 
+const arena = balance.arenas['acik_ova']!;
+const cx = arena.width / 2;
+/** Takım 0 yarısının ön sınırı (alt yarı, y büyük). */
+const front = (arena.height + arena.neutralDepth) / 2;
+
 /** Takım 0 yerleşimi; takım 1 bunun y ekseninde (arena ortası) aynası. */
 const team0Placements: Placement[] = [
-  ...Array.from({ length: 10 }, (_, k) => ({ slot: 0, x: 14 + k, y: 15.5, count: 1 })),
-  ...Array.from({ length: 6 }, (_, k) => ({ slot: 1, x: 16 + k, y: 19.5, count: 1 })),
-  { slot: 2, x: 19, y: 14.5, count: 1 },
-  { slot: 2, x: 21, y: 14.5, count: 1 },
+  ...Array.from({ length: 10 }, (_, k) => ({ slot: 0, x: cx - 4.5 + k, y: front + 1.5, count: 1 })),
+  ...Array.from({ length: 6 }, (_, k) => ({ slot: 1, x: cx - 2.5 + k, y: front + 5.5, count: 1 })),
+  { slot: 2, x: cx - 1, y: front + 0.5, count: 1 },
+  { slot: 2, x: cx + 1, y: front + 0.5, count: 1 },
 ];
 
 function mirrored(placements: Placement[]): Placement[] {
-  const height = balance.arenas['acik_ova']!.height;
-  return placements.map((p) => ({ ...p, y: height - p.y }));
+  return placements.map((p) => ({ ...p, y: arena.height - p.y }));
 }
 
 function survivorsByTick(input: MatchInput) {
