@@ -84,8 +84,10 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 ## Blok 3 (saat 20-30)
 
 - [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme)
+- [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
-- [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (PR açık)
+- [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
+- [x] aoe yan hedef hasar oranı `splashDamageRatio` (shared + sim; PR açık, ekip onayı bekliyor)
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [ ] Web yayını

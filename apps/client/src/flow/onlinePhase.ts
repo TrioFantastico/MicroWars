@@ -8,8 +8,6 @@ import { SceneKey } from './session';
  */
 const ONLINE_PHASE_SCENE: Record<MatchPhase, SceneKey | null> = {
   waiting: null,
-  // Kadro seçim ekranı gelene kadar Lobby'de kalınır; başlangıç kadrosu geçerlidir.
-  squad: null,
   intro: SceneKey.Intro,
   placement: SceneKey.Placement,
   battle: SceneKey.Battle,

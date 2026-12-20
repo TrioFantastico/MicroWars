@@ -24,7 +24,7 @@ export const ROOM_CODE_LENGTH = 6;
 export interface CreateRoomOptions {
   /** Misafir girişinden dönen oturum anahtarı. */
   token: string;
-  /** Başlangıç kadrosu; `squad` aşamasında değiştirilebilir. */
+  /** Eşleşmeden önce kilitlenen kadro. */
   squad: Squad;
 }
 
@@ -34,14 +34,14 @@ export interface JoinRoomOptions extends CreateRoomOptions {
 }
 
 export type MatchPhase =
-  'waiting' | 'squad' | 'intro' | 'placement' | 'battle' | 'transition' | 'raid' | 'result';
+  'waiting' | 'intro' | 'placement' | 'battle' | 'transition' | 'raid' | 'result';
 
 // ---- Oda durum alanları (sunucuda Colyseus Schema, istemcide salt okunur) ----
 
 export interface PlayerStateShape {
   sessionId: string;
   team: Team;
-  /** Rakibin kadrosu `squad` aşaması bitene kadar boştur, sonra açılır. */
+  /** Rakibin kadrosu baştan görünür. */
   squad: ChampionId[];
   ready: boolean;
   connected: boolean;
@@ -76,7 +76,6 @@ export interface MatchStateShape {
 // ---- İstemci -> sunucu mesajları ----
 
 export const ClientMessage = {
-  Squad: 'squad',
   Place: 'place',
   Ready: 'ready',
   Ability: 'ability',
@@ -86,11 +85,6 @@ export const ClientMessage = {
 export type ClientMessageType = (typeof ClientMessage)[keyof typeof ClientMessage];
 
 export interface ClientMessagePayloads {
-  /**
-   * `squad` aşamasında birden çok kez yollanabilir, son geçerli kadro kalır. Geçersizse `error`
-   * (code: `invalidSquad`) döner ve önceki kadro korunur.
-   */
-  squad: { squad: Squad };
   place: { placements: Placement[] };
   ready: Record<string, never>;
   ability: { abilityId: AbilityId; x: number; y: number };

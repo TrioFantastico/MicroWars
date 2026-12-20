@@ -1,6 +1,12 @@
 import { balance, createDefaultVillage, type VillageStructure } from '@microwars/shared';
 import { describe, expect, it } from 'vitest';
-import { moveDefenses, readStoredVillage, resetVillage, splitVillage } from './village.js';
+import {
+  moveDefenses,
+  readStoredVillage,
+  resetVillage,
+  splitVillage,
+  upgradeDefense,
+} from './village.js';
 
 const village = createDefaultVillage(balance);
 const { buildings, defenses } = splitVillage(village.structures, balance);
@@ -108,5 +114,37 @@ describe('moveDefenses', () => {
       ok: false,
       error: expect.stringContaining('türü değişemez') as string,
     });
+  });
+});
+
+describe('upgradeDefense', () => {
+  const { maxLevel, defense } = balance.upgrades;
+  const withHavan = (level?: number) => ({
+    ...village,
+    structures: [...buildings, ...withDefense('havan', { level })],
+  });
+  const havanId = defenses.find((d) => d.type === 'havan')!.id;
+
+  it.each([
+    [undefined, 2],
+    [1, 2],
+    [2, 3],
+  ])('seviye %s → %i; bedel balance’tan, diğer yapılar aynı kalır', (from, to) => {
+    expect(upgradeDefense(withHavan(from), havanId, balance)).toEqual({
+      ok: true,
+      village: withHavan(to),
+      cost: { resource: defense.resource, amount: defense.costByLevel[String(to)] },
+    });
+  });
+
+  it('azami seviyeyi aşmaz', () => {
+    expect(upgradeDefense(withHavan(maxLevel), havanId, balance)).toEqual({
+      ok: false,
+      error: 'maxLevel',
+    });
+  });
+
+  it.each([buildings[0]!.id, 'yok', ''])('savunma değil: "%s"', (id) => {
+    expect(upgradeDefense(village, id, balance)).toEqual({ ok: false, error: 'unknownDefense' });
   });
 });

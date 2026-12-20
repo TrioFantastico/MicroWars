@@ -33,6 +33,14 @@ describe('balance.json', () => {
     delete b.champions.buyucu.splashRadius;
     expect(() => parseBalance(b)).toThrow(/splashRadius/);
   });
+
+  it('splashDamageRatio 0-1 aralığı dışında reddedilir', () => {
+    const b = draft();
+    b.champions.buyucu.splashDamageRatio = 1.5;
+    expect(() => parseBalance(b)).toThrow(/splashDamageRatio/);
+    b.champions.buyucu.splashDamageRatio = 0.5;
+    expect(parseBalance(b).champions['buyucu']!.splashDamageRatio).toBe(0.5);
+  });
 });
 
 describe('ganimet', () => {

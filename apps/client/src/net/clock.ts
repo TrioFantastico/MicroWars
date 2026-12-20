@@ -5,7 +5,6 @@ import { MS_PER_SECOND } from '../flow/time';
 export function phaseDurationMs(phase: MatchPhase, timings = balance.timings): number | null {
   const seconds: Record<MatchPhase, number | null> = {
     waiting: null,
-    squad: timings.squadSeconds,
     intro: timings.introSeconds,
     placement: timings.placementSeconds,
     battle: timings.battleMaxSeconds,

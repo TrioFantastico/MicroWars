@@ -1,20 +1,35 @@
 import { randomInt } from 'node:crypto';
 import express, { type Application, type NextFunction, type Request, type Response } from 'express';
 import { signToken, verifyToken } from './auth/token.js';
-import type { PlayerProfile, PlayerStore, UnlockFailure } from './db/players.js';
+import type { PlayerProfile, PlayerStore, UnlockFailure, UpgradeFailure } from './db/players.js';
 
 const MAX_DEVICE_ID_LENGTH = 128;
 const MAX_NAME_LENGTH = 20;
 
-const UNLOCK_ERRORS: Record<UnlockFailure, { status: number; code: string; message: string }> = {
+interface HttpError {
+  status: number;
+  code: string;
+  message: string;
+}
+
+const PLAYER_NOT_FOUND: HttpError = {
+  status: 401,
+  code: 'unauthorized',
+  message: 'Oyuncu bulunamadı, yeniden giriş yap',
+};
+
+const UNLOCK_ERRORS: Record<UnlockFailure, HttpError> = {
   unknownChampion: { status: 400, code: 'unknownChampion', message: 'Bilinmeyen şampiyon' },
   alreadyUnlocked: { status: 409, code: 'alreadyUnlocked', message: 'Şampiyon zaten açık' },
   insufficientGold: { status: 400, code: 'insufficientGold', message: 'Altın yetmiyor' },
-  playerNotFound: {
-    status: 401,
-    code: 'unauthorized',
-    message: 'Oyuncu bulunamadı, yeniden giriş yap',
-  },
+  playerNotFound: PLAYER_NOT_FOUND,
+};
+
+const UPGRADE_ERRORS: Record<UpgradeFailure, HttpError> = {
+  unknownDefense: { status: 400, code: 'unknownDefense', message: 'Bilinmeyen savunma' },
+  maxLevel: { status: 409, code: 'maxLevel', message: 'Savunma azami seviyede' },
+  insufficientWood: { status: 400, code: 'insufficientWood', message: 'Odun yetmiyor' },
+  playerNotFound: PLAYER_NOT_FOUND,
 };
 
 function sendError(res: Response, status: number, code: string, message: string): void {
@@ -91,6 +106,22 @@ export function registerHttpRoutes(app: Application, players: PlayerStore): void
     if (!result) sendError(res, 401, 'unauthorized', 'Oyuncu bulunamadı, yeniden giriş yap');
     else if (!result.ok) sendError(res, 400, 'invalidVillage', result.error);
     else res.json(result.value);
+  });
+
+  app.post('/me/village/upgrade', express.json({ limit: '10kb' }), async (req, res) => {
+    const playerId = authenticate(req, res);
+    if (!playerId) return;
+    const { structureId } = (req.body ?? {}) as { structureId?: unknown };
+    const result =
+      typeof structureId === 'string'
+        ? await players.upgradeDefense(playerId, structureId)
+        : ({ ok: false, error: 'unknownDefense' } as const);
+    if (result.ok) {
+      res.json({ player: toPlayerResponse(result.player), village: result.village });
+      return;
+    }
+    const { status, code, message } = UPGRADE_ERRORS[result.error];
+    sendError(res, status, code, message);
   });
 
   app.post('/champions/unlock', express.json({ limit: '10kb' }), async (req, res) => {

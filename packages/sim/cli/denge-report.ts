@@ -10,10 +10,11 @@ import {
   type Command,
   type MatchInput,
   type RaidEndReason,
+  type Resources,
   type SimFrame,
   type SquadSlot,
 } from '@microwars/shared';
-import { createRng, runBattle, runRaid, transition, type Rng } from '../src/index.js';
+import { createRng, runBattle, runRaid, transition, type RaidRun, type Rng } from '../src/index.js';
 
 const METEOR_ID = 'meteor';
 
@@ -53,7 +54,22 @@ export interface DengeReport {
     /** Savunma türü → baskın başına ortalama verilen hasar. */
     defenseDamage: Record<string, number>;
     topDefense: string | null;
+    /** Şampiyon başına katkı, baskına inen slot başına ortalama; yapı hasarına göre azalan. */
+    champions: RaidChampionStat[];
   };
+}
+
+export interface RaidChampionStat {
+  championId: ChampionId;
+  /** Baskına inen (en az bir birimi olan) slot sayısı. */
+  slots: number;
+  /** Slot başına ortalama verilen yapı hasarı (tüm yapılar). */
+  structureDamage: number;
+  /**
+   * Slot başına ortalama ganimet payı: her kaynak tesisinin ganimeti, o tesise verilen hasar
+   * oranında hasarı veren şampiyonlara bölünür.
+   */
+  loot: Resources;
 }
 
 const secondsOf = (tick: number) => (tick * TICK_MS) / 1000;
@@ -74,6 +90,45 @@ export function randomSquad(rng: Rng, balance: Balance): SquadSlot[] {
     squad.push({ championId });
   }
   return squad;
+}
+
+/** Bir baskında şampiyon başına yapı hasarı ve ganimet payı (toplam, slot başına değil). */
+function raidContribution(
+  raid: RaidRun,
+): Map<ChampionId, { structureDamage: number; loot: Resources }> {
+  const championOf = new Map(raid.frames.at(-1)?.units.map((u) => [u.id, u.championId]) ?? []);
+  const out = new Map<ChampionId, { structureDamage: number; loot: Resources }>();
+  // Tesis id -> şampiyon -> verilen hasar; tesis id -> ganimet.
+  const byStructure = new Map<string, Map<ChampionId, number>>();
+  const lootOf = new Map<string, Resources>();
+  for (const event of raid.frames.flatMap((f) => f.events)) {
+    if (event.type === 'loot') {
+      const sum = lootOf.get(event.structureId) ?? { gold: 0, wood: 0 };
+      lootOf.set(event.structureId, {
+        gold: sum.gold + event.amount.gold,
+        wood: sum.wood + event.amount.wood,
+      });
+    }
+    if (event.type !== 'damage' || typeof event.sourceId !== 'number') continue;
+    if (typeof event.targetId !== 'string') continue;
+    const championId = championOf.get(event.sourceId)!;
+    const stat = out.get(championId) ?? { structureDamage: 0, loot: { gold: 0, wood: 0 } };
+    stat.structureDamage += event.amount;
+    out.set(championId, stat);
+    const perChampion = byStructure.get(event.targetId) ?? new Map<ChampionId, number>();
+    perChampion.set(championId, (perChampion.get(championId) ?? 0) + event.amount);
+    byStructure.set(event.targetId, perChampion);
+  }
+  for (const [structureId, amount] of lootOf) {
+    const perChampion = byStructure.get(structureId)!;
+    const total = [...perChampion.values()].reduce((a, b) => a + b, 0);
+    for (const [championId, damage] of perChampion) {
+      const stat = out.get(championId)!;
+      stat.loot.gold += (amount.gold * damage) / total;
+      stat.loot.wood += (amount.wood * damage) / total;
+    }
+  }
+  return out;
 }
 
 /**
@@ -126,6 +181,15 @@ export function buildDengeReport(
   let raidTicks = 0;
   let townHalls = 0;
   const loot = { gold: 0, wood: 0 };
+  const raidChamp = new Map<
+    ChampionId,
+    { slots: number; structureDamage: number; loot: Resources }
+  >(
+    Object.keys(balance.champions).map((id) => [
+      id,
+      { slots: 0, structureDamage: 0, loot: { gold: 0, wood: 0 } },
+    ]),
+  );
 
   for (let m = 0; m < options.matches; m++) {
     const squads = [randomSquad(rng, balance), randomSquad(rng, balance)] as const;
@@ -163,9 +227,14 @@ export function buildDengeReport(
 
     // Baskın: kazananın geçiş sonrası kadrosu, tüm slotlar şerit ortasından ilk tick'te.
     const attacker = transition(base.result, balance);
-    const drops: Command[] = attacker.slots
-      .filter((s) => s.units.length > 0)
-      .map((s) => ({ type: 'raidDrop', tick: 1, slot: s.slot, x: dropX, y: dropY }));
+    const dropped = attacker.slots.filter((s) => s.units.length > 0);
+    const drops: Command[] = dropped.map((s) => ({
+      type: 'raidDrop',
+      tick: 1,
+      slot: s.slot,
+      x: dropX,
+      y: dropY,
+    }));
     const raid = runRaid(balance, { seed: input.seed, attacker, village }, drops);
     raidTicks += raid.result.endTick;
     raidReasons[raid.result.reason] = (raidReasons[raid.result.reason] ?? 0) + 1;
@@ -176,6 +245,13 @@ export function buildDengeReport(
       if (event.type !== 'damage' || typeof event.sourceId !== 'string') continue;
       const type = typeById.get(event.sourceId) ?? event.sourceId;
       defenseTotals[type] = (defenseTotals[type] ?? 0) + event.amount;
+    }
+    for (const s of dropped) raidChamp.get(s.championId)!.slots++;
+    for (const [championId, c] of raidContribution(raid)) {
+      const stat = raidChamp.get(championId)!;
+      stat.structureDamage += c.structureDamage;
+      stat.loot.gold += c.loot.gold;
+      stat.loot.wood += c.loot.wood;
     }
   }
 
@@ -218,6 +294,14 @@ export function buildDengeReport(
       reasons: raidReasons,
       defenseDamage,
       topDefense,
+      champions: [...raidChamp]
+        .map(([championId, s]) => ({
+          championId,
+          slots: s.slots,
+          structureDamage: ratio(s.structureDamage, s.slots),
+          loot: { gold: ratio(s.loot.gold, s.slots), wood: ratio(s.loot.wood, s.slots) },
+        }))
+        .sort((a, b) => b.structureDamage - a.structureDamage),
     },
   };
 }

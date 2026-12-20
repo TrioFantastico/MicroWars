@@ -1,0 +1,73 @@
+{
+  "frames": {
+    "intact_00": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 144,
+        "h": 144
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 144,
+        "h": 144
+      },
+      "sourceSize": {
+        "w": 144,
+        "h": 144
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.75
+      }
+    },
+    "destroyed_00": {
+      "frame": {
+        "x": 144,
+        "y": 0,
+        "w": 144,
+        "h": 144
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 144,
+        "h": 144
+      },
+      "sourceSize": {
+        "w": 144,
+        "h": 144
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.75
+      }
+    }
+  },
+  "meta": {
+    "image": "altin_madeni.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 288,
+      "h": 144
+    },
+    "scale": "1",
+    "animations": {
+      "intact": {
+        "frames": 1,
+        "fps": 1,
+        "loop": false
+      },
+      "destroyed": {
+        "frames": 1,
+        "fps": 1,
+        "loop": false
+      }
+    }
+  }
+}

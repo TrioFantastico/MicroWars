@@ -1,7 +1,6 @@
 {
   "version": 1,
   "timings": {
-    "squadSeconds": 20,
     "introSeconds": 10,
     "placementSeconds": 30,
     "battleMaxSeconds": 90,
