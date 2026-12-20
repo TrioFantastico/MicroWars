@@ -71,9 +71,10 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 - [x] Gerçek motoru bağlama (BattleEngine)
 - [x] Ekonomi: zafer/yenilgi ödülü, `report` mesajı
+- [x] Geçiş: `transition` mesajı, `raidDecision` (baskın aşaması şimdilik süreyle)
 - [ ] Baskın ekonomisi: ganimet, %20 transfer, %5 sınırı, fetih bonusu
 - [ ] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
-- [ ] Köy kaydı (savunmacı yerleşimi)
+- [ ] Köy kaydı (savunmacı yerleşimi) — Batu'nun `validateVillage`'ını bekliyor
 
 ## Blok 3 (saat 20-30)
 

@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), PR 7 (meydan ödülü)
+**Son güncelleme:** 2026-12-20, Burak (C), PR 8 (geçiş)
 
 ## Bitenler
 
@@ -16,18 +16,18 @@
 - Şampiyon kilidi: `POST /champions/unlock { championId }` (Bearer token) → güncel profil. Hatalar: 409 `alreadyUnlocked`, 400 `insufficientGold` / `unknownChampion`, 401. Profil yanıtlarında (`/auth/guest`, `/me`, unlock) `unlockedChampions: string[]` var.
 - `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı).
 - Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın alanları şimdilik boş (`raid: null`, `conquestBonus: null`, `defenderLoss` 0).
+- Geçiş (`MatchRoom.ts`: `transitionResult`, `handleRaidDecision`): savaş bitince sim'in `transition`'ı kazanana uygulanır, `transition` mesajı iki oyuncuya da `battleResult`'ın hemen ardından gider. `raidDecision { raid }` yalnızca geçişte ve kazanandan kabul edilir: `true` baskını hemen başlatır, `false` doğrudan `result`, karar gelmezse süre dolunca baskın. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidDecision`.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
-- (yok)
+- Baskın aşaması yalnızca süreyle ilerler. `MatchRoom.startRaid()` boş bekliyor: `RaidEngine` gelince `RaidInput` (`transitionResult` + savunmacının köyü) orada kurulup `raidStart` yollanacak.
 
 ## Sıradaki 3 iş
 
 Onaylı PR sırası (2026-12-20). **[SIM]** işaretlilerde Batu'nun fonksiyonu main'de yoksa başlamadan kullanıcıya sorulur.
 
-1. **[SIM: köy doğrulayıcı]** Köy kaydı: savunma yerleşimi `PUT /me/village`.
-2. **[SIM: `TransitionFn`]** Geçiş: `transition`, `raidDecision`.
-3. **[SIM: `RaidEngine`]** Baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından baskın ekonomisi (ganimet, %20 transfer, %5 sınırı, fetih), sonra baskının `Match`'e kaydı ve kopma durumları.
+1. **[SIM: `validateVillage`, Batu yazıyor]** Köy kaydı: savunma yerleşimi `PUT /me/village`.
+2. **[SIM: `RaidEngine`]** Baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından baskın ekonomisi (ganimet, %20 transfer, %5 sınırı, fetih), sonra baskının `Match`'e kaydı ve kopma durumları.
 
 Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
@@ -47,7 +47,7 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kar
 ## Verilmiş kararlar ve nedenleri
 
 - Ödül (Burak'ın kararı, 2026-12-20): kopan oyuncu, dönemese de ödül alır; savaş bitmeden `room.leave()` ile çıkan kazansa bile almaz (yalnızca `CloseCode.CONSENTED` çıkış sayılır).
-- Baskın kararları (Burak, 2026-12-20; henüz kodda yok): `raidDecision` 10 sn içinde gelmezse baskın başlar, yalnızca açıkça vazgeçilirse atlanır; `raidSubmit` için 5 sn ağ payı, gelmezse ganimet 0, meydan ödülü korunur.
+- Baskın kararları (Burak, 2026-12-20): `raidDecision` 10 sn içinde gelmezse baskın başlar, yalnızca açıkça vazgeçilirse atlanır. Henüz kodda yok: `raidSubmit` için 5 sn ağ payı, gelmezse ganimet 0, meydan ödülü korunur.
 - `report` kaydı bekler ve gerçekten verilen ödülü gösterir: kayıt başarısızsa `earned` 0. Kopukken yollanan rapor dönünce bir kez gelir. Terk edilen savaşta (oda hemen kapanır) ödül yazılır, rapor yollanmaz.
 - Colyseus 0.18 + `@colyseus/schema` 5 (`schema()` + `t` builder; dekoratör yok). Neden: TS ayarında dekoratör gerekmiyor.
 - Prisma 7: `prisma.config.ts` + `prisma-client` generator, çıktı `src/generated/prisma` (git dışı). Bağlantı `@prisma/adapter-pg` ile, `src/db/client.ts`.
@@ -63,13 +63,13 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kar
 - Aşama adları shared'daki gibi: ilk aşama `waiting`. Koordinatlar her zaman dünya koordinatı; takım 1 için çevirme istemcide.
 - `place` her seferinde tüm yerleşimi değiştirir; `ready` sonrası yerleşim kilitlenir. İki taraf hazırsa savaş erken başlar.
 - `opponentPlacements` yerleşmeyen askerleri de varsayılan sırada içerir.
-- Geçiş ve baskın şimdilik yalnızca süreyle ilerler; `raidDecision`, `raidSubmit` mesajlarına `unsupportedMessage` hatası döner.
+- `raidSubmit` mesajına şimdilik `unsupportedMessage` hatası döner.
 - Savaşı zamanlayıcı değil motor bitirir; `phaseEndsAt` yalnızca en uzun süreyi gösterir.
 - Komut tick'i = uygulanacağı `frame.tick` (son işlenen tick + 1; ilk step tick 1). Sunucu yalnızca biçimi denetler; hak sayısını ve arena sınırını motor uygular, fazla veya arena dışı komut hata dönmeden yok sayılır. İstemci onayı `meteor` `cast` olayıdır.
-- Yayın sırası: durum yaması → `battleEvents` (varsa) → savaş bittiyse `battleResult`. Ölen birimler `units`'te `dead` olarak kalır.
+- Yayın sırası: durum yaması → `battleEvents` (varsa) → savaş bittiyse `battleResult` → `transition`. Bunlar `broadcast` ile gider: Colyseus, `client.send(..., { afterNextPatch })` mesajlarını aynı yamadaki `broadcast`'lerden önce iletir, karıştırılırsa sıra bozulur. Ölen birimler `units`'te `dead` olarak kalır.
 - Oda döngüsü oda boyunca açıktır: Colyseus'ta döngü durdurulursa `clock` (aşama süreleri) de durur.
 - Kopma (`onDrop`) ile çıkma (`room.leave()` → `onLeave`) ayrıdır: çıkan geri dönemez. İkisinde de `connected` false olur ve maç sürer.
-- Dönen oyuncu güncel durumu Colyseus'tan alır. Kaçırdığı `battleEvents` tekrarlanmaz; savaş o yokken bittiyse `battleResult` bir kez yollanır.
+- Dönen oyuncu güncel durumu Colyseus'tan alır. Kaçırdığı `battleEvents` tekrarlanmaz; o yokken giden `battleResult`, `transition` ve `report` sırasıyla bir kez yollanır. Kazanan kopuksa karar süresi işler, dönerse süre dolana kadar karar verebilir.
 - Savaşta bağlı oyuncu kalmayınca 30 sn beklenmez: motor tek seferde sonuna kadar çalışır (en uzun savaş ölçümde ~57 ms), maç kaydedilir, oda kapanır. İkisi de savaştan önce koptuysa aynı şey savaş başlarken olur; savaş başlamadan iki koltuk da boşalırsa maç kaydı oluşmaz.
 - İstemci SDK'sı kopmada kendiliğinden yeniden bağlanır, ama yalnızca odada en az 5 sn kalmışsa (`room.reconnection.minUptime`). Sayfa yenilenirse `client.reconnect(room.reconnectionToken)` gerekir; token'ı istemci saklamalı.
 - Maç kaydı yazılamazsa hata loglanır, maç sürer. Motor hata fırlatırsa yalnızca o oda kapanır.
