@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/SoundManager';
+import { countUpResources, popIn } from '../ui/resultFx';
 import type { SlotSurvivors } from '@microwars/shared';
 import { endReasonText } from '../battle/resultText';
 import { getSession, isOnline, resetSession, SceneKey } from '../flow/session';
@@ -23,6 +25,9 @@ const BUTTON_Y = 640;
 const BUTTON_DX = 160;
 const BUTTON_WIDTH = 260;
 
+/** Sonuç sesi bir sonuç için bir kez (rapor gelince sahne yeniden açılır). */
+let lastOutcomeKey: string | null = null;
+
 const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
 /**
@@ -46,7 +51,12 @@ export class ResultScene extends Phaser.Scene {
       addTitle(this, 'Sonuç bekleniyor', OUTCOME_Y);
     } else {
       const won = result.winner === session.team;
-      addTitle(this, won ? 'Zafer!' : 'Yenilgi', OUTCOME_Y);
+      popIn(this, addTitle(this, won ? 'Zafer!' : 'Yenilgi', OUTCOME_Y));
+      const key = `${result.winner}:${result.reason}:${result.endTick}`;
+      if (key !== lastOutcomeKey) {
+        lastOutcomeKey = key;
+        sound.play(won ? 'victory' : 'defeat');
+      }
       addLabel(this, width / 2, REASON_Y, endReasonText(result.reason, won), TextColors.primary);
       const defender = report ? defenderReport(report, session.team) : null;
       if (defender) {
@@ -108,6 +118,7 @@ export class ResultScene extends Phaser.Scene {
       () => this.scene.start(SceneKey.Menu),
       { width: BUTTON_WIDTH },
     );
+    countUpResources(this);
   }
 
   private addColumn(x: number, side: Side, slots: readonly SlotSurvivors[]): void {
