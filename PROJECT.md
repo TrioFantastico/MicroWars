@@ -63,6 +63,7 @@
 - Sancak: sahadaki bir slota hedef/konum emri, toplam 2 hak; geçersiz emir hak tüketmez.
 - Kazanan baskından vazgeçebilir veya istediği an geri çekilebilir, o ana kadarki ganimet korunur.
 - Belediye düşünce fetih bonusu verilir, baskın sürebilir.
+- Dev, baskında yalnız saldıran savunmaları (attack alanı olan) önceler; barikatı atlar.
 
 ### Ekonomi (örnek değerler)
 
