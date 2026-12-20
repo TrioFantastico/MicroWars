@@ -1,6 +1,14 @@
-import { balance, defaultPlacements, type Balance, type Team } from '@microwars/shared';
+import {
+  balance,
+  createDefaultVillage,
+  defaultPlacements,
+  type Balance,
+  type Team,
+  type VillageLayout,
+  type VillageStructure,
+} from '@microwars/shared';
 import { describe, expect, it } from 'vitest';
-import { validatePlacements, validateSquad } from './validate.js';
+import { validatePlacements, validateSquad, validateVillage } from './validate.js';
 
 const ids = Object.keys(balance.champions);
 const { slotCount, maxSameChampion } = balance.squad;
@@ -100,3 +108,152 @@ describe('validatePlacements', () => {
     expect(check(placements).ok).toBe(false);
   });
 });
+
+describe('validateVillage', () => {
+  const cfg = balance.village;
+  const owned = (b: Balance = balance) =>
+    Object.fromEntries(b.village.defaultDefenses.map((d) => [d.id, 1]));
+  const village = (b: Balance = balance): VillageLayout => createDefaultVillage(b);
+  const sizeOf = (type: string, b: Balance = balance) =>
+    (b.defenses[type] ?? b.buildings[type])!.size;
+  const find = (v: VillageLayout, id: string): VillageStructure =>
+    v.structures.find((s) => s.id === id)!;
+  const [tower, mortar, barricade] = cfg.defaultDefenses.map((d) => d.id) as [
+    string,
+    string,
+    string,
+  ];
+  const check = (v: unknown, b: Balance = balance) =>
+    validateVillage(v, { ownedLevels: owned(b) }, b);
+  const errorOf = (v: unknown, b: Balance = balance) => {
+    const r = check(v, b);
+    return r.ok ? undefined : r.error;
+  };
+  /** Varsayılan köyde verilen savunmayı (x, y)'ye taşır. */
+  const moved = (id: string, x: number, y: number, b: Balance = balance) => {
+    const v = village(b);
+    Object.assign(find(v, id), { x, y });
+    return v;
+  };
+
+  it('varsayılan köy geçer; sonuç temizlenmiş kopyadır', () => {
+    const v = village();
+    (v.structures[0] as unknown as Record<string, unknown>).extra = 1;
+    const r = check(v);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value).toEqual(village());
+      expect(r.value.structures[0]).not.toBe(v.structures[0]);
+    }
+  });
+
+  it('köy dışı: kenara değen geçer, taşan reddedilir (dört yön)', () => {
+    const type = find(village(), tower).type;
+    const { w, h } = sizeOf(type);
+    const free = { x: cfg.width - w / 2, y: cfg.height - h / 2 };
+    expect(check(moved(tower, free.x, free.y)).ok).toBe(true);
+    expect(errorOf(moved(tower, free.x + 0.1, free.y))).toMatch(/köy alanı dışında/);
+    expect(errorOf(moved(tower, free.x, free.y + 0.1))).toMatch(/köy alanı dışında/);
+    expect(check(moved(tower, free.x, h / 2)).ok).toBe(true);
+    expect(errorOf(moved(tower, free.x, h / 2 - 0.1))).toMatch(/köy alanı dışında/);
+    // Sol kenar: giriş şeridi minX 0'da olduğundan şerit kuralı da tutar; şeridi daraltıp ölçeriz.
+    const b = patched((x) => (x.village.entryLane = { minX: 0, maxX: 0 }));
+    expect(check(moved(tower, w / 2, free.y, b), b).ok).toBe(true);
+    expect(errorOf(moved(tower, w / 2 - 0.1, free.y, b), b)).toMatch(/köy alanı dışında/);
+  });
+
+  it("giriş şeridi: sol kenar maxX'e değebilir, şeride giremez", () => {
+    const { w } = sizeOf(find(village(), barricade).type);
+    const y = find(village(), barricade).y;
+    expect(check(moved(barricade, cfg.entryLane.maxX + w / 2, y)).ok).toBe(true);
+    expect(errorOf(moved(barricade, cfg.entryLane.maxX + w / 2 - 0.1, y))).toMatch(/giriş şeridi/);
+  });
+
+  it('savunmalar birbiriyle ve sabit binalarla çakışamaz; kenar teması serbest', () => {
+    const a = find(village(), mortar);
+    const { w } = sizeOf(a.type);
+    const tw = sizeOf(find(village(), tower).type).w;
+    const touching = a.x - w / 2 - tw / 2; // havanın soluna bitişik
+
+    expect(check(moved(tower, touching, a.y)).ok).toBe(true);
+    expect(errorOf(moved(tower, touching + 0.1, a.y))).toMatch(/çakışıyor/);
+
+    const hall = find(village(), 'belediye');
+    expect(errorOf(moved(tower, hall.x, hall.y))).toMatch(/çakışıyor: belediye/);
+  });
+
+  it('kare olmayan boyut (1x3): genişlik ve yükseklik ayrı uygulanır', () => {
+    const b = patched((x) => (x.defenses[find(village(), barricade).type]!.size = { w: 1, h: 3 }));
+    const hall = find(village(b), 'belediye');
+    const hallSize = sizeOf('belediye', b);
+    const m = find(village(b), mortar);
+    const mortarRight = m.x + sizeOf(m.type, b).w / 2;
+    const hallLeft = hall.x - hallSize.w / 2;
+    expect(hallLeft - mortarRight).toBe(1); // varsayılan köyde havan ile belediye arası 1 birim
+    // 1 genişlik aradaki boşluğa tam sığar (iki yana değer); 2x2 olsaydı çakışırdı.
+    expect(check(moved(barricade, mortarRight + 0.5, m.y, b), b).ok).toBe(true);
+    expect(errorOf(moved(barricade, mortarRight + 0.4, m.y, b), b)).toMatch(/çakışıyor/);
+    expect(errorOf(moved(barricade, mortarRight + 0.5, m.y, balance))).toMatch(/çakışıyor/);
+    // Üst kenar yükseklikle (3) ölçülür, genişlikle (1) değil.
+    const x = find(village(b), barricade).x;
+    expect(check(moved(barricade, x, 1.5, b), b).ok).toBe(true);
+    expect(errorOf(moved(barricade, x, 1.4, b), b)).toMatch(/köy alanı dışında/);
+  });
+
+  it('tür başına sayı sınırı ve bilinmeyen tür', () => {
+    const v = village();
+    const t = find(v, tower);
+    v.structures.push({ ...t, id: 'okcu_kulesi_2', x: t.x, y: t.y + 5 });
+    const ownedWithExtra = { ...owned(), okcu_kulesi_2: 1 };
+    const r = validateVillage(v, { ownedLevels: ownedWithExtra }, balance);
+    expect(r.ok ? '' : r.error).toMatch(/en fazla 1 tane/);
+    const b = patched((x) => (x.village.maxDefenses[t.type] = 2));
+    expect(validateVillage(v, { ownedLevels: ownedWithExtra }, b).ok).toBe(true);
+
+    const unknown = village();
+    find(unknown, tower).type = 'kale';
+    expect(errorOf(unknown)).toMatch(/bilinmeyen yapı türü/);
+  });
+
+  it('seviye kayıttaki seviyeyi aşamaz; kayıtta olmayan savunma reddedilir', () => {
+    const v = village();
+    find(v, tower).level = 2;
+    expect(errorOf(v)).toMatch(/seviyesi en fazla 1/);
+    expect(validateVillage(v, { ownedLevels: { ...owned(), [tower]: 2 } }, balance).ok).toBe(true);
+    expect(validateVillage(v, { ownedLevels: { ...owned(), [tower]: 3 } }, balance).ok).toBe(true);
+    find(v, tower).level = 1.5;
+    expect(errorOf(v)).toMatch(/geçersiz seviye/);
+    const rest = Object.fromEntries(Object.entries(owned()).filter(([id]) => id !== mortar));
+    expect(validateVillage(village(), { ownedLevels: rest }, balance)).toEqual({
+      ok: false,
+      error: `sahip olunmayan savunma: ${mortar}`,
+    });
+  });
+
+  it('sabit binalar yerinden oynatılamaz, eksik olamaz', () => {
+    const hall = find(village(), 'belediye');
+    expect(errorOf(moved('belediye', hall.x + 1, hall.y))).toMatch(/yerinden oynatılamaz/);
+    const swapped = village();
+    find(swapped, 'belediye').type = 'oduncu';
+    expect(errorOf(swapped)).toMatch(/yerinden oynatılamaz/);
+    const missing = village();
+    missing.structures = missing.structures.filter((s) => s.id !== 'oduncu');
+    expect(errorOf(missing)).toMatch(/sabit bina eksik: oduncu/);
+  });
+
+  it('bozuk girdi', () => {
+    expect(errorOf(null)).toMatch(/köy bekleniyor/);
+    expect(errorOf({})).toMatch(/yapı listesi/);
+    const dup = village();
+    dup.structures.push({ ...dup.structures[0]! });
+    expect(errorOf(dup)).toMatch(/yinelenen/);
+    expect(errorOf(moved(tower, Number.NaN, 5))).toMatch(/geçersiz konum/);
+  });
+});
+
+/** balance'ın derin kopyası, patch uygulanmış. */
+function patched(patch: (b: Balance) => void): Balance {
+  const b = JSON.parse(JSON.stringify(balance)) as Balance;
+  patch(b);
+  return b;
+}
