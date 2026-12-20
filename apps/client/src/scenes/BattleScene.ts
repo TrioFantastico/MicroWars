@@ -369,6 +369,7 @@ export class BattleScene extends PhaseScene {
         forward: this.forward[u.team],
         sprite: championSprite(u.championId),
         initialFacing: INITIAL_FACING[side],
+        id: u.id,
       });
       this.uiCamera.ignore(view.container);
       this.views.set(u.id, view);

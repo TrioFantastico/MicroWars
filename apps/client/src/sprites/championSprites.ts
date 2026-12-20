@@ -11,9 +11,23 @@ import {
   type AtlasInfo,
 } from './atlas';
 import { DRAWN_DIRECTIONS, type DrawnDirection } from './facing';
+import { outlineRgba, spriteScaleFromQuery, type Rect } from '../battle/unitLook';
 
-/** Tüm şampiyon sprite'larının ölçeği (görsel). */
-export const SPRITE_SCALE = 1;
+/** Savaştaki şampiyon sprite ölçeğinin varsayılanı (görsel). */
+const DEFAULT_SPRITE_SCALE = 0.8;
+
+/** Tüm şampiyon sprite'larının ölçeği; geliştirmede `?olcek=0.7` ile denenir. */
+export const SPRITE_SCALE = spriteScaleFromQuery(
+  typeof location === 'undefined' ? '' : location.search,
+  import.meta.env.DEV,
+  DEFAULT_SPRITE_SCALE,
+);
+
+/** Karakter çevresindeki kontur (yüklemede bir kez dokuya işlenir). */
+const OUTLINE_COLOR = { r: 12, g: 14, b: 20, a: 255 } as const;
+/** Ayak gölgesi dokusu: yumuşak kenarlı koyu daire. */
+export const SHADOW_TEXTURE = 'unit:shadow';
+const SHADOW = { size: 64, alpha: 0.55 } as const;
 
 export interface ChampionSprite {
   id: ChampionId;
@@ -53,6 +67,7 @@ export async function loadChampionSprites(scene: Phaser.Scene): Promise<void> {
     ids.map(async (id) => ({ id, atlas: await fetchAtlas(championPaths(id).json) })),
   );
   const queued = found.filter((f) => f.atlas !== null);
+  addShadowTexture(scene);
   if (queued.length === 0) return;
 
   const load = scene.load;
@@ -70,18 +85,90 @@ export async function loadChampionSprites(scene: Phaser.Scene): Promise<void> {
     const texture = textureKey(id);
     if (!scene.textures.exists(texture)) continue;
     const mask = maskTextureKey(id);
-    registerAnims(scene, id, atlas!.info);
+    const drawn = addOutlinedTexture(scene, id, atlas!.info) ?? texture;
+    registerAnims(scene, id, drawn, atlas!.info);
     loaded.set(id, {
       id,
       atlas: atlas!.info,
-      texture,
+      texture: drawn,
       mask: scene.textures.exists(mask) ? mask : null,
     });
   }
 }
 
+/** Atlastaki tüm karelerin dikdörtgenleri (doğrulanmış adlarla). */
+function frameRects(texture: Phaser.Textures.Texture, info: AtlasInfo): Rect[] {
+  const rects: Rect[] = [];
+  for (const name of ANIM_NAMES) {
+    for (const dir of DRAWN_DIRECTIONS) {
+      for (let i = 0; i < info.anims[name].frames; i++) {
+        const f = texture.get(frameName(name, dir, i));
+        rects.push({ x: f.cutX, y: f.cutY, w: f.cutWidth, h: f.cutHeight });
+      }
+    }
+  }
+  return rects;
+}
+
+/**
+ * Renkli atlasın 1 px koyu konturlu kopyasını bir kez üretir (kare başına maliyet yok).
+ * Kareler aynı adlarla kopyalanır; başarısızsa null (konturusuz doku kullanılır).
+ */
+function addOutlinedTexture(scene: Phaser.Scene, id: ChampionId, info: AtlasInfo): string | null {
+  const key = `${textureKey(id)}:outlined`;
+  if (scene.textures.exists(key)) return key;
+  const source = scene.textures.get(textureKey(id));
+  const image = source.getSourceImage();
+  if (!(image instanceof HTMLImageElement || image instanceof HTMLCanvasElement)) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0);
+  const rects = frameRects(source, info);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  pixels.data.set(outlineRgba(pixels.data, canvas.width, rects, OUTLINE_COLOR));
+  ctx.putImageData(pixels, 0, 0);
+  const outlined = scene.textures.addCanvas(key, canvas);
+  if (!outlined) return null;
+  for (const name of ANIM_NAMES) {
+    for (const dir of DRAWN_DIRECTIONS) {
+      for (let i = 0; i < info.anims[name].frames; i++) {
+        const fn = frameName(name, dir, i);
+        const f = source.get(fn);
+        outlined.add(fn, 0, f.cutX, f.cutY, f.cutWidth, f.cutHeight);
+      }
+    }
+  }
+  return key;
+}
+
+/** Ayak gölgesi: merkezden kenara solan koyu daire, bir kez üretilir. */
+function addShadowTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists(SHADOW_TEXTURE)) return;
+  const tex = scene.textures.createCanvas(SHADOW_TEXTURE, SHADOW.size, SHADOW.size);
+  if (!tex) return;
+  const ctx = tex.getContext();
+  const r = SHADOW.size / 2;
+  const g = ctx.createRadialGradient(r, r, 0, r, r, r);
+  g.addColorStop(0, `rgba(0,0,0,${SHADOW.alpha})`);
+  g.addColorStop(0.55, `rgba(0,0,0,${SHADOW.alpha * 0.7})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, SHADOW.size, SHADOW.size);
+  tex.refresh();
+  // pixelArt açıkken bile gölge yumuşak kalsın.
+  tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+}
+
 /** Animasyonlar oyun genelinde bir kez tanımlanır (AnimationManager globaldir). */
-function registerAnims(scene: Phaser.Scene, id: ChampionId, info: AtlasInfo): void {
+function registerAnims(
+  scene: Phaser.Scene,
+  id: ChampionId,
+  texture: string,
+  info: AtlasInfo,
+): void {
   for (const name of ANIM_NAMES) {
     const { frames, fps, loop } = info.anims[name];
     for (const dir of DRAWN_DIRECTIONS) {
@@ -90,7 +177,7 @@ function registerAnims(scene: Phaser.Scene, id: ChampionId, info: AtlasInfo): vo
       scene.anims.create({
         key,
         frames: Array.from({ length: frames }, (_, i) => ({
-          key: textureKey(id),
+          key: texture,
           frame: frameName(name, dir, i),
         })),
         frameRate: fps,

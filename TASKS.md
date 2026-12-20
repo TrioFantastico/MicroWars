@@ -36,7 +36,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Yerleşim ekranı (kendi yarı alan, slot gruplara bölme, 30 sn sayaç)
 - [x] Savaş oynatma + LocalSimSource (createBattleEngine, ara değerleme ile 10 Hz → akıcı çizim) — PR 4
 - [x] Colyseus istemci bağlantısı (oda kodu, misafir girişi, ServerSource) — PR 5
-- [x] Yeniden bağlanma (istemci) — PR 8 (PR açık)
+- [x] Yeniden bağlanma (istemci) — PR 8
 
 ### C — server
 
@@ -69,7 +69,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Meteor hedefleme ve efekti — PR 6 (iki bilgisayarda online denendi)
 - [x] Kadro menüde ve localStorage'da; oda akışında kadro ekranı yok — PR 6
 - [ ] Geçiş ekranı
-- [x] Gerçek sprite'lar — PR 7 asset yükleyici (atlas yükleme, 5 yön + aynalama, takım rengi maskesi) (PR açık)
+- [x] Gerçek sprite'lar — PR 7 asset yükleyici (atlas yükleme, 5 yön + aynalama, takım rengi maskesi)
+- [x] Kalabalıkta okunurluk (istemci): ölçek 0.8, ayak gölgesi + halka, kontur, id'ye göre parlaklık/animasyon kayması, derinlik gölgesi (PR açık)
 
 ### C — server
 
