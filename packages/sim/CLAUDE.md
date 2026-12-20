@@ -12,9 +12,11 @@ src/
   rng.ts               mulberry32 tohumlu RNG (tek rastgelelik kaynağı)
   hash.ts              determinizm testleri için stableHash
   determinism.test.ts  RNG + aynı girdi = aynı hash testi
+  battle/              meydan motoru (birimler, tick, zafer, runBattle)
+  transition.ts        geçiş (TransitionFn)
 ```
 
-Planlanan: `battle/` (hedefleme, hareket, saldırı, zafer), `transition.ts`, `raid/` (bırakma, sancak, yapılar, ganimet), `behaviors/` (melee, ranged, tank, raider, aoe).
+Planlanan: `raid/` (bırakma, sancak, yapılar, ganimet), `behaviors/` (melee, ranged, tank, raider, aoe).
 
 ## Komutlar
 
