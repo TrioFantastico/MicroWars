@@ -20,6 +20,7 @@ import {
   structureAt,
   structureShot,
 } from '../raid/raid';
+import { floaterText, LootTally } from '../raid/lootTally';
 import { RaidSource } from '../raid/RaidSource';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
@@ -40,7 +41,10 @@ const UI_DEPTH = (DepthLayer.effect + 1) * LAYER_SPAN;
 const BAR_ALPHA = 0.85;
 const TITLE_Y = 32;
 const TIMER_X = 1200;
-const HINT = { x: 24, y: 32 } as const;
+const HINT = { x: 24, y: 20, lineGap: 24 } as const;
+/** Canlı ganimet sayacı (üst çubuk) ve yapının üstünde uçan +sayı. */
+const LOOT_TEXT = { x: 960, y: 32 } as const;
+const FLOATER = { dy: -40, rise: 40, ms: 900, intervalMs: 400, color: '#ffd24a' } as const;
 
 /** Alt çubuk slot kartları (px). */
 const CARD = { width: 120, height: 96, gap: 16, y: 648, nameDy: -22, countDy: 16 } as const;
@@ -107,6 +111,8 @@ export class RaidScene extends Phaser.Scene {
   private retreatButton!: Button;
   private confirm: Phaser.GameObjects.Container | null = null;
   private timerText!: Phaser.GameObjects.Text;
+  private lootText!: Phaser.GameObjects.Text;
+  private loot = new LootTally();
   private ended = false;
   private forward!: Vec2;
 
@@ -124,6 +130,7 @@ export class RaidScene extends Phaser.Scene {
     this.flags = new Map();
     this.alive = [];
     this.confirm = null;
+    this.loot = new LootTally();
     this.ended = false;
     const attacker = getSession().transitionResult;
     if (!attacker) {
@@ -161,11 +168,40 @@ export class RaidScene extends Phaser.Scene {
     }
     this.village.update(buffer.structures(), now);
     for (const e of buffer.takeEvents()) this.playEvent(e, now);
+    this.showLoot(now);
     this.timerText.setText(String(battleSecondsLeft(tick, balance.timings.raidMaxSeconds)));
     this.refreshCards(units);
   }
 
+  private showLoot(now: number): void {
+    const { gold, wood } = this.loot.total;
+    this.lootText.setText(`Altın ${gold} · Odun ${wood}`);
+    for (const f of this.loot.takeFloaters(now, FLOATER.intervalMs)) {
+      const base = this.village.structure(f.structureId)?.base;
+      if (!base) continue;
+      const t = this.text(
+        base.x,
+        base.y + FLOATER.dy,
+        floaterText(f),
+        FontSize.small,
+        FLOATER.color,
+      );
+      t.setDepth(depthFromScreenY(base.y, DepthLayer.effect));
+      this.tweens.add({
+        targets: t,
+        y: t.y - FLOATER.rise,
+        alpha: 0,
+        duration: FLOATER.ms,
+        onComplete: () => t.destroy(),
+      });
+    }
+  }
+
   private playEvent(e: SimEvent, now: number): void {
+    if (e.type === 'loot') {
+      this.loot.add(e);
+      return;
+    }
     if (e.type === 'death') {
       this.views.get(e.unitId)?.die(now);
       return;
@@ -259,8 +295,15 @@ export class RaidScene extends Phaser.Scene {
       this.text(
         HINT.x,
         HINT.y,
-        'Kartı sol alttaki şeride sürükle · Sahadaki karta dokun, sonra hedefe: sancak',
-        FontSize.small,
+        'Kartı sol alttaki şeride sürükle',
+        FontSize.tiny,
+        TextColors.muted,
+      ).setOrigin(0, 0.5),
+      this.text(
+        HINT.x,
+        HINT.y + HINT.lineGap,
+        'Sahadaki karta dokun, sonra hedefe: sancak',
+        FontSize.tiny,
         TextColors.muted,
       ).setOrigin(0, 0.5),
     ]);
@@ -271,6 +314,8 @@ export class RaidScene extends Phaser.Scene {
       FontSize.heading,
     );
     ui.add(this.timerText);
+    this.lootText = this.text(LOOT_TEXT.x, LOOT_TEXT.y, '', FontSize.body);
+    ui.add(this.lootText);
     this.ordersText = this.text(ORDERS_TEXT.x, ORDERS_TEXT.y, '', FontSize.body);
     ui.add(this.ordersText);
     this.retreatButton = new Button(
@@ -521,6 +566,9 @@ export class RaidScene extends Phaser.Scene {
     this.cancelDrag();
     this.closeConfirm();
     this.retreatButton.setEnabled(false);
+    // Kesin ganimet canlı sayaç değil, sonuçtur.
+    const { gold, wood } = result.loot;
+    this.lootText.setText(`Altın ${Math.floor(gold)} · Odun ${Math.floor(wood)}`);
     updateSession({ raidResult: result });
     this.time.delayedCall(END_DELAY_MS, () =>
       this.scene.start(SceneKey.RaidResult, { village: this.raid.village }),
