@@ -2,10 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { balance } from '@microwars/shared';
 import {
   cameraToScreen,
+  clampView,
+  FULL_VIEW,
   focusView,
+  isDoubleTap,
   ownHalfBounds,
+  pinchView,
   PLACEMENT_ZOOM,
   screenToCamera,
+  TOUCH_RADIUS_CSS,
+  touchRadii,
+  wheelView,
+  ZOOM_RANGE,
+  type CameraView,
   type Viewport,
 } from './camera';
 import { isoForArena, screenToWorld, worldToScreen } from './projection';
@@ -44,5 +53,109 @@ describe('yerleşim kamerası', () => {
   it('dar bantta zoom sığacak kadar düşer', () => {
     const b = { left: 0, right: 100, top: 0, bottom: 400 };
     expect(focusView(b, vp).zoom).toBeCloseTo((720 - 64 - 144) / 400, 9);
+  });
+});
+
+describe('yerleşimde elle yakınlaştırma', () => {
+  const full = FULL_VIEW(vp);
+  const mid: CameraView = { zoom: 1.5, centerX: 640, centerY: 360 };
+  /** Şeritler arasındaki bant tam görünümün gösterdiği alanın içinde mi. */
+  const expectInside = (view: CameraView) => {
+    const tl = screenToCamera({ x: 0, y: vp.topBar }, view, vp);
+    const br = screenToCamera({ x: vp.width, y: vp.height - vp.bottomBar }, view, vp);
+    expect(tl.x).toBeGreaterThanOrEqual(-1e-6);
+    expect(tl.y).toBeGreaterThanOrEqual(vp.topBar - 1e-6);
+    expect(br.x).toBeLessThanOrEqual(vp.width + 1e-6);
+    expect(br.y).toBeLessThanOrEqual(vp.height - vp.bottomBar + 1e-6);
+  };
+
+  it.each([0, 1] as const)('takım %i: sınır başlangıç zoomunu değiştirmez', (team) => {
+    const start = focusView(ownHalfBounds(arena, team, iso), vp);
+    const view = clampView(start, vp);
+    expect(view.zoom).toBe(start.zoom);
+    expect(Math.abs(view.centerX - start.centerX)).toBeLessThan(1e-6);
+    expect(Math.abs(view.centerY - start.centerY)).toBeLessThan(10);
+    expectInside(view);
+  });
+
+  it('parmaklar açılınca yakınlaşır, ortadaki nokta parmakların altında kalır', () => {
+    const from = [
+      { x: 600, y: 300 },
+      { x: 700, y: 300 },
+    ] as const;
+    const to = [
+      { x: 590, y: 310 },
+      { x: 730, y: 310 },
+    ] as const;
+    const view = pinchView(mid, from, to, vp);
+    expect(view.zoom).toBeCloseTo(1.5 * 1.4, 9);
+    const held = screenToCamera({ x: 650, y: 300 }, mid, vp);
+    const now = cameraToScreen(held, view, vp);
+    expect(now.x).toBeCloseTo(660, 6);
+    expect(now.y).toBeCloseTo(310, 6);
+  });
+
+  it('iki parmak birlikte kayınca yalnız kaydırır', () => {
+    const from = [
+      { x: 600, y: 300 },
+      { x: 700, y: 300 },
+    ] as const;
+    const to = [
+      { x: 630, y: 280 },
+      { x: 730, y: 280 },
+    ] as const;
+    const view = pinchView(mid, from, to, vp);
+    expect(view.zoom).toBeCloseTo(mid.zoom, 9);
+    expect(view.centerX).toBeCloseTo(mid.centerX - 30 / mid.zoom, 9);
+    expect(view.centerY).toBeCloseTo(mid.centerY + 20 / mid.zoom, 9);
+  });
+
+  it('zoom 1-2.5 arasında kalır, kamera harita dışına çıkmaz; zoom 1 tam görünümdür', () => {
+    expect([ZOOM_RANGE.min, ZOOM_RANGE.max]).toEqual([1, 2.5]);
+    for (const zoom of [0.2, 1, 1.45, 2, 9])
+      for (const centerX of [-5000, 640, 5000])
+        for (const centerY of [-5000, 360, 5000]) {
+          const view = clampView({ zoom, centerX, centerY }, vp);
+          expect(view.zoom).toBeGreaterThanOrEqual(1);
+          expect(view.zoom).toBeLessThanOrEqual(2.5);
+          expectInside(view);
+        }
+    const out = clampView({ zoom: 0.3, centerX: 0, centerY: 0 }, vp);
+    expect(out.centerX).toBeCloseTo(full.centerX, 9);
+    expect(out.centerY).toBeCloseTo(full.centerY, 9);
+    // Aynı noktaya inen parmaklar (uzaklık 0) bozuk görünüm üretmez.
+    const p = { x: 640, y: 320 };
+    expect(Number.isFinite(pinchView(mid, [p, p], [p, p], vp).centerX)).toBe(true);
+  });
+
+  it('tekerlek: imlecin altındaki nokta kalır, geri çevirince aynı zoom', () => {
+    const at = { x: 700, y: 330 };
+    const near = wheelView(mid, at, -100, vp);
+    expect(near.zoom).toBeGreaterThan(mid.zoom);
+    const before = screenToCamera(at, mid, vp);
+    const after = screenToCamera(at, near, vp);
+    expect(after.x).toBeCloseTo(before.x, 6);
+    expect(after.y).toBeCloseTo(before.y, 6);
+    expect(wheelView(near, at, 100, vp).zoom).toBeCloseTo(mid.zoom, 9);
+  });
+
+  it('dokunma alanı her zoomda ekranda en az aynı CSS pikseli', () => {
+    for (const displayScale of [0.8, 1, 1.8])
+      for (const zoom of [1, 1.45, 2.5]) {
+        const r = touchRadii({ rx: 1, ry: 1 }, zoom, displayScale);
+        expect((r.rx * zoom) / displayScale).toBeCloseTo(TOUCH_RADIUS_CSS.x, 9);
+        expect((r.ry * zoom) / displayScale).toBeCloseTo(TOUCH_RADIUS_CSS.y, 9);
+      }
+    expect(touchRadii({ rx: 200, ry: 100 }, 1, 1)).toEqual({ rx: 200, ry: 100 });
+  });
+
+  it('çift dokunuş: yakın ve hızlı', () => {
+    const first = { x: 100, y: 100, at: 1000 };
+    expect(isDoubleTap(null, first, 1)).toBe(false);
+    expect(isDoubleTap(first, { x: 110, y: 100, at: 1200 }, 1)).toBe(true);
+    expect(isDoubleTap(first, { x: 110, y: 100, at: 1400 }, 1)).toBe(false);
+    expect(isDoubleTap(first, { x: 145, y: 100, at: 1200 }, 1)).toBe(false);
+    // Telefonda 45 oyun pikseli 25 CSS pikselidir.
+    expect(isDoubleTap(first, { x: 145, y: 100, at: 1200 }, 1.8)).toBe(true);
   });
 });

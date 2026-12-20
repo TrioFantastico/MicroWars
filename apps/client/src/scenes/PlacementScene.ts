@@ -4,7 +4,18 @@ import { balance, defaultPlacements, type SlotIndex, type Vec2 } from '@microwar
 import { currentArena, getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
-import { screenToCamera, type CameraView } from '../iso/camera';
+import {
+  clampView,
+  FULL_VIEW,
+  isDoubleTap,
+  pinchView,
+  screenToCamera,
+  touchRadii,
+  wheelView,
+  type CameraView,
+  type FingerPair,
+  type Tap,
+} from '../iso/camera';
 import { screenToWorld } from '../iso/projection';
 import {
   addGroup,
@@ -26,13 +37,15 @@ import { addChampionFigure, addChampionThumb } from '../sprites/championSprites'
 import { Button } from '../ui/Button';
 import { displayName } from '../ui/names';
 import { SIDE_COLORS } from '../ui/side';
-import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TextColors } from '../ui/theme';
-import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
+import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
+import { BOTTOM_BAR_HEIGHT, PhaseScene, TOP_BAR_HEIGHT } from './PhaseScene';
 
 /** Girdi eşikleri (oyun değeri değil). */
 const LONG_PRESS_MS = 350;
 /** Ekran (CSS) pikseli; oyun pikseline displayScale ile çevrilir. */
 const DRAG_THRESHOLD_PX = 10;
+/** Bundan uzun basış dokunuş (tap) sayılmaz. */
+const TAP_MAX_MS = 250;
 /** Bölmek için slotta kalması gereken en az asker. */
 const MIN_SPLIT = 2;
 
@@ -86,7 +99,8 @@ interface CardView {
 
 /**
  * Yerleşim: alt çubuktaki slot kartlarından arenaya sürükle-bırak, basılı tutarak böl,
- * yerleşmiş grubu taşı veya alt çubuğa bırakıp geri çek, Geri Al, Hazır.
+ * yerleşmiş grubu taşı veya alt çubuğa bırakıp geri çek, Geri Al, Hazır. İki parmakla veya
+ * fare tekerleğiyle yakınlaştır, iki parmakla kaydır, çift dokunuşla tam görünüm.
  * Kurallar saf taslakta (placement/draft); bu sahne yalnızca girdi ve çizim yapar.
  */
 export class PlacementScene extends PhaseScene {
@@ -105,6 +119,9 @@ export class PlacementScene extends PhaseScene {
   private ghost: Figure[] = [];
   /** Kendi yarıya yakın kamera; girdi bu görünüme göre dünyaya çevrilir. */
   private view!: CameraView;
+  /** İki parmak hareketi; bütün parmaklar kalkana kadar tek parmak girdisi başlamaz. */
+  private pinch: { view: CameraView; from: FingerPair } | null = null;
+  private lastTap: Tap | null = null;
   /** İlk başarılı yerleştirmeden sonra gizlenir. */
   private hint!: Phaser.GameObjects.Text;
   /** Her yenilemede yeniden kurulan arena nesneleri (gruplar ve varsayılan önizleme). */
@@ -131,6 +148,8 @@ export class PlacementScene extends PhaseScene {
     this.split = null;
     this.press = null;
     this.drag = null;
+    this.pinch = null;
+    this.lastTap = null;
     this.cards = [];
     this.groupObjects = [];
     const match = isOnline(session) ? currentMatch() : null;
@@ -144,8 +163,7 @@ export class PlacementScene extends PhaseScene {
     // Açılıştaki taslak gönderilmez: boş yerleşim sunucudakini ezmesin.
     this.lastSent = JSON.stringify(toPlacements(this.draft));
     super.create();
-    this.view = this.placementView();
-    this.applyView(this.view);
+    this.setView(clampView(this.placementView(), this.viewport));
 
     this.ghost = [];
     this.arenaView.setGrid('faint');
@@ -169,12 +187,14 @@ export class PlacementScene extends PhaseScene {
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
     this.input.on(Phaser.Input.Events.POINTER_UP, this.onUp, this);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
+    this.input.on(Phaser.Input.Events.POINTER_WHEEL, this.onWheel, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       match?.onNotice(undefined);
       this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
       this.input.off(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
       this.input.off(Phaser.Input.Events.POINTER_UP, this.onUp, this);
       this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
+      this.input.off(Phaser.Input.Events.POINTER_WHEEL, this.onWheel, this);
     });
     this.refresh();
     // Hazır dedikten sonra dönüldü: yerleşim kilitli, rakip beklenir.
@@ -261,6 +281,12 @@ export class PlacementScene extends PhaseScene {
   // ---- Girdi ----
 
   private onDown(pointer: Phaser.Input.Pointer): void {
+    const fingers = this.fingersDown();
+    if (fingers.length === 2) {
+      this.startPinch([fingers[0]!, fingers[1]!]);
+      return;
+    }
+    this.pinch = null;
     if (this.locked || this.press || this.drag) return;
     const p = { x: pointer.x, y: pointer.y };
     // Butonlar (Böl, panel) tıklamayı kendileri alır; arkadaki kart sürükleme başlatmaz.
@@ -280,6 +306,11 @@ export class PlacementScene extends PhaseScene {
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
+    if (this.pinch) {
+      const [a, b] = this.fingersDown();
+      if (a && b) this.setView(pinchView(this.pinch.view, this.pinch.from, [a, b], this.viewport));
+      return;
+    }
     if (this.locked) return;
     const p = { x: pointer.x, y: pointer.y };
     if (this.press && !this.drag) {
@@ -298,6 +329,11 @@ export class PlacementScene extends PhaseScene {
   }
 
   private onUp(pointer: Phaser.Input.Pointer): void {
+    if (this.pinch) {
+      if (this.fingersDown().length === 0) this.pinch = null;
+      return;
+    }
+    if (!this.drag) this.onTap(pointer);
     if (this.locked) return;
     if (this.drag) {
       this.drop({ x: pointer.x, y: pointer.y });
@@ -305,6 +341,53 @@ export class PlacementScene extends PhaseScene {
     }
     // Basılı tutma bırakılınca panel açık kalır; kısa dokunma bir şey değiştirmez.
     this.clearPress();
+  }
+
+  /** Ekrana basan parmaklar (fare sayılmaz). */
+  private fingersDown(): Vec2[] {
+    return [this.input.pointer1, this.input.pointer2]
+      .filter((p) => p?.isDown)
+      .map((p) => ({ x: p.x, y: p.y }));
+  }
+
+  /** İkinci parmak indi: süren basış veya sürükleme iptal, grup eski yerinde kalır. */
+  private startPinch(from: FingerPair): void {
+    this.clearPress();
+    this.lastTap = null;
+    if (this.drag) {
+      this.drag = null;
+      this.clearGhost();
+      this.arenaView.setGrid('faint');
+      this.refresh();
+    }
+    this.pinch = { view: this.view, from };
+  }
+
+  /** Arenada kısa dokunuş; ikincisi tam görünüme döner. */
+  private onTap(pointer: Phaser.Input.Pointer): void {
+    const tap = { x: pointer.x, y: pointer.y, at: pointer.upTime };
+    const scale = this.scale.displayScale.x;
+    const moved = Math.hypot(tap.x - pointer.downX, tap.y - pointer.downY) / scale;
+    const inArena = tap.y >= TOP_BAR_HEIGHT && tap.y < this.scale.height - BOTTOM_BAR_HEIGHT;
+    const isTap = pointer.upTime - pointer.downTime <= TAP_MAX_MS && moved <= DRAG_THRESHOLD_PX;
+    if (!isTap || !inArena || this.inSplitPanel(tap)) {
+      this.lastTap = null;
+      return;
+    }
+    const double = isDoubleTap(this.lastTap, tap, scale);
+    this.lastTap = double ? null : tap;
+    if (double) this.setView(FULL_VIEW(this.viewport));
+  }
+
+  private onWheel(pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number): void {
+    const p = { x: pointer.x, y: pointer.y };
+    this.setView(wheelView(this.view, p, dy, this.viewport));
+    if (this.drag) this.drawGhost(p);
+  }
+
+  private setView(view: CameraView): void {
+    this.view = view;
+    this.applyView(view);
   }
 
   private onLongPress(slot: SlotIndex): void {
@@ -632,13 +715,12 @@ export class PlacementScene extends PhaseScene {
     let best: { id: number; y: number } | null = null;
     for (const g of this.draft.groups) {
       const s = this.arenaView.toScreen(g);
-      const { rx, ry } = groupScreenRadii(
-        groupWorldRadius(g.count, balance.battle.unitRadius),
-        this.arenaView.iso,
+      const { rx, ry } = touchRadii(
+        groupScreenRadii(groupWorldRadius(g.count, balance.battle.unitRadius), this.arenaView.iso),
+        this.view.zoom,
+        this.scale.displayScale.x,
       );
-      const hx = Math.max(rx, MIN_TOUCH / 2);
-      const hy = Math.max(ry, MIN_TOUCH / 4);
-      const inside = ((p.x - s.x) / hx) ** 2 + ((p.y - s.y) / hy) ** 2 <= 1;
+      const inside = ((p.x - s.x) / rx) ** 2 + ((p.y - s.y) / ry) ** 2 <= 1;
       if (inside && (!best || s.y > best.y)) best = { id: g.id, y: s.y };
     }
     return best?.id ?? null;
