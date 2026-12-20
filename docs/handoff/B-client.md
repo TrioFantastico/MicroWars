@@ -6,7 +6,7 @@
 
 ## 5 dakikada durum
 
-Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı yok.
+Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / Antrenman) → Tanıtım → Yerleşim → Savaş → Sonuç. Online'da sahneyi sunucunun `phase`'i sürer; antrenmanda sim tarayıcıda çalışır. Kazanınca Geçiş → Baskın; antrenmanda Baskın Sonucu, online'da sunucunun raporu (Sonuç ekranı). Online'da kaybeden "Rakip karar veriyor" / "Rakip köyüne saldırıyor" bekleme ekranını görür. Köy ekranı: iskelet var (salt okunur); taşıma, yükseltme, kilit sırada.
 
 ## Bitenler
 
