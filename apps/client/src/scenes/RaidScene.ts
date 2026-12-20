@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import {
   balance,
+  type Command,
   type FrameUnit,
   type RaidInput,
   type RaidResult,
@@ -24,16 +25,18 @@ import { currentMatch } from '../net/OnlineMatch';
 import { RAID_DEADLINE_LEAD_MS } from '../net/raidSubmit';
 import { scheduleDeadline } from '../raid/deadline';
 import { floaterText, LootTally } from '../raid/lootTally';
-import { sound } from '../audio/SoundManager';
+import { panAt, sound } from '../audio/SoundManager';
+import { Shaker } from '../effects/Shaker';
 import { CombatFeedback } from '../effects/CombatFeedback';
 import { HitEffects } from '../effects/HitEffects';
 import { RaidSource } from '../raid/RaidSource';
+import { attackerSide, nextSpeed, type ReplayView } from '../raid/replay';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
 import { Button } from '../ui/Button';
-import { SIDE_COLORS } from '../ui/side';
+import { SIDE_COLORS, type Side } from '../ui/side';
 import { addTitle } from '../ui/text';
-import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
+import { Colors, FONT_FAMILY, FontSize, mixColor, TextColors } from '../ui/theme';
 import { structureSizeOf } from '../village/StructureView';
 import { VillageView } from '../village/VillageView';
 import { BOTTOM_BAR_HEIGHT, TOP_BAR_HEIGHT } from './PhaseScene';
@@ -70,6 +73,14 @@ const CONFIRM = {
   buttonDx: 120,
   buttonWidth: 200,
 } as const;
+/** Tekrar izleme alt çubuğu: solda hız, sağda Baştan ve Kapat. */
+const REPLAY_BAR = {
+  speed: { x: 140, width: 200 },
+  restart: { x: 1060, width: 140 },
+  close: { x: 1205, width: 130 },
+} as const;
+/** Savunanın tekrarında kendi yapılarına verilen ton (kendi rengi beyazla açılmış). */
+const OWN_STRUCTURE_TINT = mixColor(0xffffff, Colors.ownUnit, 0.45);
 const GROUND_NOTE = { dy: -52, holdMs: 1400, fadeMs: 400 } as const;
 const GHOST_ALPHA = { fill: 0.3, stroke: 0.9 } as const;
 const RETURN_MS = 200;
@@ -121,15 +132,23 @@ export class RaidScene extends Phaser.Scene {
   private lootText!: Phaser.GameObjects.Text;
   private loot = new LootTally();
   private feedback!: CombatFeedback;
+  /** Üst ve alt şerit (tek kamera): sarsıntıda yerinde tutulur. */
+  private uiLayer: Phaser.GameObjects.Container | null = null;
   private ended = false;
   private online = false;
   private forward!: Vec2;
+  /** Salt izleme kipi (rapordan veya antrenman sonucundan); null: canlı baskın. */
+  private replay: ReplayView | null = null;
+  /** Saldıran birimlerin bakış açısına göre rengi. */
+  private attackers: Side = 'own';
 
   constructor() {
     super(SceneKey.Raid);
   }
 
-  create(): void {
+  create(data?: { replay?: ReplayView }): void {
+    this.replay = data?.replay ?? null;
+    this.attackers = this.replay ? attackerSide(this.replay.viewer) : 'own';
     this.views = new Map();
     this.screenById = new Map();
     this.cards = [];
@@ -142,8 +161,10 @@ export class RaidScene extends Phaser.Scene {
     this.loot = new LootTally();
     this.ended = false;
     const session = getSession();
-    this.online = isOnline(session);
-    if (this.online) {
+    this.online = !this.replay && isOnline(session);
+    if (this.replay) {
+      this.raid = this.replay.input;
+    } else if (this.online) {
       if (!session.raidInput) {
         this.scene.start(SceneKey.Waiting, { reason: 'report' });
         return;
@@ -159,20 +180,40 @@ export class RaidScene extends Phaser.Scene {
     }
     this.village = new VillageView(this, this.raid.village, balance.village.entryLane);
     this.forward = this.forwardDir();
-    this.feedback = new CombatFeedback(
-      new HitEffects(this),
-      (r) => groupScreenRadii(r, this.village.iso),
-      (id) => this.village.structure(id)?.base,
-    );
+    if (this.replay?.viewer === 'defender') {
+      for (const s of this.raid.village.structures)
+        this.village.structure(s.id)?.setTint(OWN_STRUCTURE_TINT);
+    }
+    this.uiLayer = null;
+    const shaker = new Shaker(this, () => (this.uiLayer ? [this.uiLayer] : []));
+    this.feedback = new CombatFeedback({
+      effects: new HitEffects(this, shaker, undefined, UI_DEPTH - 1),
+      shaker,
+      radii: (r) => groupScreenRadii(r, this.village.iso),
+      panOf: (p) => panAt(p.x - this.cameras.main.scrollX, this.scale.width),
+      structureBase: (id) => this.village.structure(id)?.base,
+      structureArea: (id) => {
+        const type = this.village.structure(id)?.type;
+        const size = type ? structureSizeOf(type) : { w: 1, h: 1 };
+        return size.w * size.h;
+      },
+    });
     this.buildUi();
 
-    this.source = new RaidSource(balance, this.raid);
+    this.source = new RaidSource(balance, this.raid, undefined, {
+      replay: this.replay?.commands,
+    });
+    if (this.replay) {
+      this.source.setSpeed(this.replay.speed ?? 1);
+      this.source.onCommands((commands) => this.showReplayCommands(commands));
+    }
     this.buffer = new FrameBuffer(this.source.frameIntervalMs);
     this.source.onFrame((f) => this.buffer.pushFrame(f));
     this.source.onEvents((e) => this.buffer.pushEvents(e));
     this.source.onEnd((r) => this.finish(r));
     this.raid.attacker.slots.forEach((s) => s.units.length === 0 && this.dropped.add(s.slot));
-    this.setupDrag();
+    // Tekrarda girdi kapalı: kart sürükleme, sancak ve geri çekilme yok.
+    if (!this.replay) this.setupDrag();
     const endsAt = session.phaseEndsAt;
     const cancelDeadline =
       this.online && endsAt
@@ -202,7 +243,7 @@ export class RaidScene extends Phaser.Scene {
     this.village.update(structures, now);
     const events = buffer.takeEvents();
     for (const e of events) this.playEvent(e, now);
-    this.feedback.units(units, (u) => this.screenById.get(u.id) ?? this.village.toScreen(u));
+    this.feedback.units(units, (u) => this.screenById.get(u.id) ?? this.village.toScreen(u), now);
     this.feedback.structures(structures);
     this.feedback.events(events);
     this.showLoot(now);
@@ -291,12 +332,13 @@ export class RaidScene extends Phaser.Scene {
       view = new UnitView(this, {
         radius: radii.rx,
         feet: radii,
-        ring: SIDE_COLORS.own.unit,
+        ring: SIDE_COLORS[this.attackers].unit,
         look: championLook(u.championId, Object.keys(balance.champions)),
         forward: this.forward,
         sprite: championSprite(u.championId),
         initialFacing: INITIAL_FACING.own,
         id: u.id,
+        onCue: (cue) => this.feedback.unitCue(u.id, cue),
       });
       this.views.set(u.id, view);
     }
@@ -315,6 +357,7 @@ export class RaidScene extends Phaser.Scene {
   private buildUi(): void {
     const { width, height } = this.scale;
     const ui = this.add.container(0, 0).setDepth(UI_DEPTH);
+    this.uiLayer = ui;
     ui.add([
       this.add.rectangle(0, 0, width, TOP_BAR_HEIGHT, Colors.background, BAR_ALPHA).setOrigin(0),
       this.add
@@ -327,22 +370,26 @@ export class RaidScene extends Phaser.Scene {
           BAR_ALPHA,
         )
         .setOrigin(0),
-      addTitle(this, 'Baskın', TITLE_Y),
-      this.text(
-        HINT.x,
-        HINT.y,
-        'Kartı sol alttaki şeride sürükle',
-        FontSize.tiny,
-        TextColors.muted,
-      ).setOrigin(0, 0.5),
-      this.text(
-        HINT.x,
-        HINT.y + HINT.lineGap,
-        'Sahadaki karta dokun, sonra hedefe: sancak',
-        FontSize.tiny,
-        TextColors.muted,
-      ).setOrigin(0, 0.5),
+      addTitle(this, this.replay ? 'Tekrar' : 'Baskın', TITLE_Y),
     ]);
+    if (!this.replay) {
+      ui.add([
+        this.text(
+          HINT.x,
+          HINT.y,
+          'Kartı sol alttaki şeride sürükle',
+          FontSize.tiny,
+          TextColors.muted,
+        ).setOrigin(0, 0.5),
+        this.text(
+          HINT.x,
+          HINT.y + HINT.lineGap,
+          'Sahadaki karta dokun, sonra hedefe: sancak',
+          FontSize.tiny,
+          TextColors.muted,
+        ).setOrigin(0, 0.5),
+      ]);
+    }
     this.timerText = this.text(
       TIMER_X,
       TITLE_Y,
@@ -365,6 +412,11 @@ export class RaidScene extends Phaser.Scene {
       },
     );
     ui.add(this.retreatButton);
+    if (this.replay) {
+      this.ordersText.setVisible(false);
+      this.retreatButton.setVisible(false);
+      this.buildReplayBar(ui);
+    }
 
     const slots = this.raid.attacker.slots;
     const total = slots.length * CARD.width + Math.max(0, slots.length - 1) * CARD.gap;
@@ -373,7 +425,7 @@ export class RaidScene extends Phaser.Scene {
       const x = left + CARD.width / 2 + i * (CARD.width + CARD.gap);
       const bg = this.add
         .rectangle(x, CARD.y, CARD.width, CARD.height, Colors.panel)
-        .setStrokeStyle(2, SIDE_COLORS.own.unit);
+        .setStrokeStyle(2, SIDE_COLORS[this.attackers].unit);
       const name = this.text(x, CARD.y + CARD.nameDy, s.championId, FontSize.small);
       const count = this.text(x, CARD.y + CARD.countDy, String(s.units.length), FontSize.body);
       ui.add([bg, name, count]);
@@ -393,14 +445,16 @@ export class RaidScene extends Phaser.Scene {
       card.count.setText(String(alive[i] ?? 0));
       const slot = this.raid.attacker.slots[i]!.slot;
       if (this.dropped.has(slot) && (alive[i] ?? 0) === 0) this.clearFlag(slot);
-      const usable =
-        !this.ended && (!this.dropped.has(slot) || (ordersLeft > 0 && this.canOrder(slot)));
+      // Tekrarda kart yalnız bilgi: henüz bırakılmamış slot parlak.
+      const usable = this.replay
+        ? !this.dropped.has(slot)
+        : !this.ended && (!this.dropped.has(slot) || (ordersLeft > 0 && this.canOrder(slot)));
       card.bg.setFillStyle(usable ? Colors.panel : Colors.panelDisabled);
       card.bg.setAlpha(usable ? 1 : CARD_USED_ALPHA);
       const selected = this.selected === slot;
       card.bg.setStrokeStyle(
         selected ? CARD_SELECTED_STROKE : 2,
-        selected ? Colors.accent : SIDE_COLORS.own.unit,
+        selected ? Colors.accent : SIDE_COLORS[this.attackers].unit,
       );
     });
   }
@@ -462,7 +516,7 @@ export class RaidScene extends Phaser.Scene {
 
   private placeFlag(slot: number, at: Vec2, structureId: string | null): void {
     this.clearFlag(slot);
-    const color = SIDE_COLORS.own.unit;
+    const color = SIDE_COLORS[this.attackers].unit;
     const g = this.add.graphics().setDepth(depthFromScreenY(at.y, DepthLayer.effect));
     g.lineStyle(FLAG.lineWidth, Colors.accent, 1);
     g.lineBetween(at.x, at.y, at.x, at.y - FLAG.pole);
@@ -606,6 +660,8 @@ export class RaidScene extends Phaser.Scene {
     // Kesin ganimet canlı sayaç değil, sonuçtur.
     const { gold, wood } = result.loot;
     this.lootText.setText(`Altın ${Math.floor(gold)} · Odun ${Math.floor(wood)}`);
+    // Tekrar hiçbir şey göndermez, oturumu değiştirmez; Baştan veya Kapat beklenir.
+    if (this.replay) return;
     if (this.online) {
       // Sekme arkadayken de hemen gider; sonucu sunucu hesaplar, sahneyi aşama değiştirir.
       currentMatch()?.submitRaid(this.source.commands);
@@ -616,8 +672,63 @@ export class RaidScene extends Phaser.Scene {
     }
     updateSession({ raidResult: result });
     this.time.delayedCall(END_DELAY_MS, () =>
-      this.scene.start(SceneKey.RaidResult, { village: this.raid.village }),
+      this.scene.start(SceneKey.RaidResult, {
+        village: this.raid.village,
+        replay: { input: this.raid, commands: [...this.source.commands] },
+      }),
     );
+  }
+
+  /** Tekrar alt çubuğu: hız (1x/2x), Baştan, Kapat (geldiği ekrana döner). */
+  private buildReplayBar(ui: Phaser.GameObjects.Container): void {
+    const replay = this.replay!;
+    const label = () => `Hız: ${this.source.speed}x`;
+    const speed: Button = new Button(
+      this,
+      REPLAY_BAR.speed.x,
+      CARD.y,
+      `Hız: ${replay.speed ?? 1}x`,
+      () => {
+        this.source.setSpeed(nextSpeed(this.source.speed));
+        speed.setText(label());
+      },
+      { width: REPLAY_BAR.speed.width },
+    );
+    const restart = new Button(
+      this,
+      REPLAY_BAR.restart.x,
+      CARD.y,
+      'Baştan',
+      () => this.scene.restart({ replay: { ...replay, speed: this.source.speed } }),
+      { width: REPLAY_BAR.restart.width },
+    );
+    const close = new Button(
+      this,
+      REPLAY_BAR.close.x,
+      CARD.y,
+      'Kapat',
+      () => this.scene.start(replay.back.scene, replay.back.data),
+      { width: REPLAY_BAR.close.width },
+    );
+    ui.add([speed, restart, close]);
+  }
+
+  /** Tekrarda motora verilen komutlar: bırakılan slot kartı, sancak bayrağı. */
+  private showReplayCommands(commands: readonly Command[]): void {
+    for (const c of commands) {
+      if (c.type === 'raidDrop') {
+        this.dropped.add(c.slot);
+        sound.play('place');
+      } else if (c.type === 'raidOrder') {
+        const t = c.target;
+        if (t.kind === 'structure') {
+          const base = this.village.structure(t.structureId)?.base;
+          if (base) this.placeFlag(c.slot, base, t.structureId);
+        } else {
+          this.placeFlag(c.slot, this.village.toScreen(t), null);
+        }
+      }
+    }
   }
 
   private text(

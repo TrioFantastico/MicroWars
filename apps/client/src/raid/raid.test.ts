@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   balance,
   secondsToTicks,
+  type Command,
   type FrameUnit,
+  type RaidInput,
   type RaidResult,
   type SimFrame,
   type TransitionResult,
@@ -17,7 +19,7 @@ import {
   structureAt,
   structureShot,
 } from './raid';
-import { RaidSource } from './RaidSource';
+import { RaidSource, type ReplaySpeed } from './RaidSource';
 
 const lane = balance.village.entryLane;
 const championIds = Object.keys(balance.champions).slice(0, balance.squad.slotCount);
@@ -264,5 +266,73 @@ describe('baskın yardımcıları', () => {
       totalDamage: 150.5,
       loot: { gold: 12, wood: 3 },
     });
+  });
+});
+
+describe('RaidSource tekrar izleme', () => {
+  const mid = { x: (lane.minX + lane.maxX) / 2, y: balance.village.height / 2 };
+
+  /** Canlı baskın: iki bırakma, bir sancak; sonuna kadar oynar. */
+  function live() {
+    const c = fakeClock();
+    const input = buildLocalRaidInput(7, attacker, balance);
+    const source = new RaidSource(balance, input, c.clock);
+    let result: RaidResult | null = null;
+    source.onEnd((r) => (result = r));
+    source.start();
+    c.frame(50);
+    source.drop(0, mid.x, mid.y);
+    c.frame(50);
+    c.frame(50);
+    source.drop(1, mid.x, mid.y - 1);
+    c.frame(500);
+    source.order(0, { kind: 'structure', structureId: input.village.structures[0]!.id });
+    for (let i = 0; i < 10_000 && !result; i++) c.frame(250);
+    return { input, commands: [...source.commands], result: result! };
+  }
+
+  function replay(
+    input: RaidInput,
+    commands: readonly Command[],
+    speed: ReplaySpeed,
+    frameMs: number,
+  ) {
+    const c = fakeClock();
+    const source = new RaidSource(balance, input, c.clock, { replay: commands });
+    source.setSpeed(speed);
+    let result: RaidResult | null = null;
+    const seen: Command[] = [];
+    let steps = 0;
+    source.onCommands((cmds) => seen.push(...cmds));
+    source.onFrame(() => steps++);
+    source.onEnd((r) => (result = r));
+    source.start();
+    let frames = 0;
+    for (; frames < 100_000 && !result; frames++) c.frame(frameMs);
+    return { result: result!, seen, frames, steps, source };
+  }
+
+  it('kaydedilen komutlarla 1x ve 2x tekrar RaidResult ile birebir aynı', () => {
+    const { input, commands, result } = live();
+    expect(commands.map((c) => c.type)).toEqual(['raidDrop', 'raidDrop', 'raidOrder']);
+    const one = replay(input, commands, 1, 16);
+    const two = replay(input, commands, 2, 16);
+    expect(one.result).toEqual(result);
+    expect(two.result).toEqual(result);
+    expect(one.seen).toEqual(commands);
+    expect(two.seen).toEqual(commands);
+    expect(two.steps).toBe(one.steps);
+    // 2x aynı tick sayısına yaklaşık yarı sürede varır.
+    expect(two.frames).toBeLessThan(one.frames * 0.6);
+  });
+
+  it('tekrarda bırakma, sancak ve geri çekilme kapalı', () => {
+    const { input, commands } = live();
+    const { source } = replay(input, commands, 1, 16);
+    expect(source.isReplay).toBe(true);
+    const fresh = new RaidSource(balance, input, fakeClock().clock, { replay: commands });
+    expect(fresh.drop(2, mid.x, mid.y)).toBe(false);
+    expect(fresh.order(0, { kind: 'position', x: 5, y: 5 })).toBe(false);
+    expect(fresh.retreat()).toBe(false);
   });
 });

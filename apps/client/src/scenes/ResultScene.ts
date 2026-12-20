@@ -7,6 +7,8 @@ import { getSession, isOnline, resetSession, SceneKey } from '../flow/session';
 import { defenderReport, reportRows } from '../raid/report';
 import { leaveMatch } from '../net/OnlineMatch';
 import { Button } from '../ui/Button';
+import { buttonRowX } from '../ui/layout';
+import { replayViewer, type ReplayView } from '../raid/replay';
 import { SIDE_COLORS, type Side } from '../ui/side';
 import { addLabel, addTitle } from '../ui/text';
 import { FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -83,40 +85,49 @@ export class ResultScene extends Phaser.Scene {
     // Online oda tek maçlıktır: yeni maç Menü'den (Menü odadan çıkar).
     const online = isOnline(session);
     const defended = report ? defenderReport(report, session.team) !== null : false;
+    const buttons: { label: string; onClick: () => void }[] = [];
     if (defended) {
       // Köy ekranı Menü'den geçmez: eski odadan burada çıkılır.
-      new Button(
-        this,
-        width / 2 - BUTTON_DX,
-        BUTTON_Y,
-        'Köyümü Güçlendir',
-        () => {
+      buttons.push({
+        label: 'Köyümü Güçlendir',
+        onClick: () => {
           leaveMatch();
           this.scene.start(SceneKey.Village);
         },
-        { width: BUTTON_WIDTH },
-      );
+      });
     } else if (!online) {
-      new Button(
-        this,
-        width / 2 - BUTTON_DX,
-        BUTTON_Y,
-        'Tekrar Oyna',
-        () => {
+      buttons.push({
+        label: 'Tekrar Oyna',
+        onClick: () => {
           // Aynı (kayıtlı) kadroyla yeni antrenman.
           resetSession(session.intent);
           this.scene.start(SceneKey.Intro);
         },
-        { width: BUTTON_WIDTH },
-      );
+      });
     }
-    new Button(
-      this,
-      online && !defended ? width / 2 : width / 2 + BUTTON_DX,
-      BUTTON_Y,
-      'Menü',
-      () => this.scene.start(SceneKey.Menu),
-      { width: BUTTON_WIDTH },
+    const replay = report?.replay;
+    if (report && replay) {
+      buttons.push({
+        label: 'Tekrar İzle',
+        onClick: () => {
+          // Maç bitti (rapor geldi): oda kapanınca izlerken hata ekranı açılmasın.
+          leaveMatch();
+          const view: ReplayView = {
+            input: replay.input,
+            commands: replay.commands,
+            viewer: replayViewer(report, session.team),
+            back: { scene: SceneKey.Result },
+          };
+          this.scene.start(SceneKey.Raid, { replay: view });
+        },
+      });
+    }
+    buttons.push({ label: 'Menü', onClick: () => this.scene.start(SceneKey.Menu) });
+    buttonRowX(buttons.length, width / 2, BUTTON_DX * 2).forEach(
+      (x, i) =>
+        new Button(this, x, BUTTON_Y, buttons[i]!.label, buttons[i]!.onClick, {
+          width: BUTTON_WIDTH,
+        }),
     );
     countUpResources(this);
   }

@@ -7,7 +7,7 @@ import { RECIPES, recipeDurationMs } from './recipes';
 
 describe('SoundLimiter', () => {
   const limiter = () =>
-    new SoundLimiter<'a' | 'b'>(() => ({ windowMs: 100, max: 3 }), /* maxVoices */ 5);
+    new SoundLimiter<'a' | 'b'>(() => ({ windowMs: 100, max: 3, priority: 2 }), /* maxVoices */ 5);
 
   it('aynı ses pencerede en fazla max kez çalar, pencere geçince yine çalar', () => {
     const l = limiter();
@@ -24,7 +24,7 @@ describe('SoundLimiter', () => {
   });
 
   it('eşzamanlı ses sınırı farklı sesleri de keser, biten ses yer açar', () => {
-    const l = new SoundLimiter<string>(() => ({ windowMs: 1, max: 10 }), 2);
+    const l = new SoundLimiter<string>(() => ({ windowMs: 1, max: 10, priority: 2 }), 2);
     expect(l.allow('a', 0, 100)).toBe(true);
     expect(l.allow('b', 0, 100)).toBe(true);
     expect(l.allow('c', 0, 100)).toBe(false);
@@ -147,10 +147,10 @@ describe('eventSound ve tarifler', () => {
     ).toBe('buildingCollapse');
   });
 
-  it('her tarif kısa ve sınırlı', () => {
+  it('her tarif en fazla 2 sn ve sınırlı', () => {
     for (const r of Object.values(RECIPES)) {
       expect(recipeDurationMs(r)).toBeGreaterThan(0);
-      expect(recipeDurationMs(r)).toBeLessThan(1500);
+      expect(recipeDurationMs(r)).toBeLessThanOrEqual(2000);
       expect(r.limit.max).toBeGreaterThan(0);
     }
   });

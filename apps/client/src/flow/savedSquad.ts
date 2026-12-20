@@ -23,8 +23,22 @@ export function isValidSquad(
   return true;
 }
 
-/** Kayıt yoksa: balance.json'daki ilk slotCount şampiyon. */
-export function defaultSquad(rules: SquadRules, championIds: readonly ChampionId[]): ChampionId[] {
+/**
+ * Kayıt yoksa: bedelsiz şampiyonlar (balance sırasıyla) slotlara döngüsel dağıtılır. Bedelsiz
+ * şampiyon yoksa veya döngü aynı şampiyon sınırını aşarsa balance.json'daki ilk slotCount şampiyon.
+ */
+export function defaultSquad(
+  rules: SquadRules,
+  championIds: readonly ChampionId[],
+  freeIds: readonly ChampionId[] = [],
+): ChampionId[] {
+  if (freeIds.length > 0) {
+    const cycled = Array.from(
+      { length: rules.slotCount },
+      (_, slot) => freeIds[slot % freeIds.length]!,
+    );
+    if (isValidSquad(cycled, rules, championIds)) return cycled;
+  }
   return championIds.slice(0, rules.slotCount);
 }
 
@@ -33,6 +47,7 @@ export function parseSquad(
   raw: string | null | undefined,
   rules: SquadRules,
   championIds: readonly ChampionId[],
+  freeIds: readonly ChampionId[] = [],
 ): ChampionId[] {
   if (raw) {
     try {
@@ -42,7 +57,7 @@ export function parseSquad(
       // Bozuk kayıt: varsayılan.
     }
   }
-  return defaultSquad(rules, championIds);
+  return defaultSquad(rules, championIds, freeIds);
 }
 
 export function squadStorageKey(search: string, dev: boolean): string {
@@ -55,6 +70,7 @@ export function loadSquad(
   key: string,
   rules: SquadRules,
   championIds: readonly ChampionId[],
+  freeIds: readonly ChampionId[] = [],
 ): ChampionId[] {
   let raw: string | null = null;
   try {
@@ -62,7 +78,7 @@ export function loadSquad(
   } catch {
     // Gizli mod vb.: depolama okunamıyor.
   }
-  return parseSquad(raw, rules, championIds);
+  return parseSquad(raw, rules, championIds, freeIds);
 }
 
 /** Yalnızca geçerli kadro kaydedilir; kaydedildiyse true. */

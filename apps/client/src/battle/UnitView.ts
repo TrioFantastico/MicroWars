@@ -16,6 +16,7 @@ import {
   type Facing,
   type FacingState,
 } from '../sprites/facing';
+import { ANIM_CUES, cueFrame } from '../audio/championSounds';
 import { Colors, FONT_FAMILY } from '../ui/theme';
 import type { ChampionLook } from './championLook';
 import { animStartFrame, brightnessTint, depthShade, idBrightness, scaleColor } from './unitLook';
@@ -40,6 +41,11 @@ const SHADE_STEP = 0.01;
 /** Can çubuğu: genişlik daire çapını aşmaz; ince ve yarı saydam zeminli (kalabalıkta kapatmasın). */
 const HP_BAR = { height: 2, gap: 2, backAlpha: 0.45 } as const;
 const FONT_RATIO = 1.3;
+/** Sprite'sız (daire) birimde adım aralığı (ms); saldırı tetiği atılma döngüsünün tepesinde. */
+const CIRCLE_STEP_MS = 300;
+
+/** Animasyondan ses tetiği: saldırının atış/vuruş karesi, yürümenin yere basma karesi. */
+export type UnitCue = 'attack' | 'step';
 
 export interface UnitViewStyle {
   /** Ekran yarıçapı (px). */
@@ -56,6 +62,8 @@ export interface UnitViewStyle {
   initialFacing: Facing;
   /** Birim id'si: sabit parlaklık farkı ve animasyon başlangıç karesi. */
   id: number;
+  /** Ses tetikleri (yalnızca görünür birimde, animasyon karesinden). */
+  onCue?: (cue: UnitCue) => void;
 }
 
 interface SpriteParts {
@@ -86,6 +94,8 @@ export class UnitView {
   private lastHp: number | null = null;
   private flashUntil = 0;
   private dyingSince: number | null = null;
+  /** Daire görünümünde son tetiklenen döngü (saldırı) ve adım dilimi. */
+  private circleCycle = { attack: -1, step: -1 };
 
   constructor(
     scene: Phaser.Scene,
@@ -157,6 +167,7 @@ export class UnitView {
       .setTintMode(Phaser.TintModes.FILL)
       .setVisible(false);
     children.push(shadow, ellipse, body, ...(mask ? [mask] : []), flash);
+    this.listenCues(body, data);
     return {
       data,
       body,
@@ -168,6 +179,43 @@ export class UnitView {
       brightness: idBrightness(this.style.id),
       shade: null,
     };
+  }
+
+  /** Atış/vuruş ve yere basma kareleri (ANIM_CUES); kare değişiminde ve animasyon başında. */
+  private listenCues(body: Phaser.GameObjects.Sprite, data: ChampionSprite): void {
+    const onCue = this.style.onCue;
+    if (!onCue) return;
+    const attackFrame = cueFrame(data.atlas.anims.attack.frames, ANIM_CUES.attack);
+    const walkFrames = new Set(
+      ANIM_CUES.steps.map((r) => cueFrame(data.atlas.anims.walk.frames, r)),
+    );
+    const check = (frameIndex: number) => {
+      if (this.dyingSince !== null) return;
+      const anim = this.parts?.anim;
+      const i = frameIndex - 1;
+      if (anim === 'attack' && i === attackFrame) onCue('attack');
+      else if (anim === 'walk' && walkFrames.has(i)) onCue('step');
+    };
+    const onFrame = (_a: unknown, frame: Phaser.Animations.AnimationFrame) => check(frame.index);
+    body.on(Phaser.Animations.Events.ANIMATION_UPDATE, onFrame);
+    body.on(Phaser.Animations.Events.ANIMATION_START, onFrame);
+    body.on(Phaser.Animations.Events.ANIMATION_RESTART, onFrame);
+  }
+
+  /** Sprite'sız birimde tetikler zamandan: atılmanın tepesi ve sabit adım aralığı. */
+  private circleCues(state: FrameUnit['state'], now: number): void {
+    const onCue = this.style.onCue;
+    if (!onCue) return;
+    if (state === 'attacking') {
+      const cycle = Math.floor(now / LUNGE_PERIOD_MS + 1 - ANIM_CUES.attack);
+      if (this.circleCycle.attack >= 0 && cycle !== this.circleCycle.attack) onCue('attack');
+      this.circleCycle.attack = cycle;
+    } else this.circleCycle.attack = -1;
+    if (state === 'moving') {
+      const step = Math.floor(now / CIRCLE_STEP_MS);
+      if (this.circleCycle.step >= 0 && step !== this.circleCycle.step) onCue('step');
+      this.circleCycle.step = step;
+    } else this.circleCycle.step = -1;
   }
 
   /** Ölüm olayı çizilen tick'e ulaşınca çağrılır. */
@@ -205,6 +253,7 @@ export class UnitView {
       this.applyShade(p, screen.y);
     } else {
       this.circleFlash?.setAlpha(flashAlpha);
+      this.circleCues(unit.state, now);
       if (unit.state === 'attacking') {
         const phase = (now % LUNGE_PERIOD_MS) / LUNGE_PERIOD_MS;
         const push = Math.max(0, Math.sin(phase * Math.PI * 2)) * this.style.radius * LUNGE_RATIO;

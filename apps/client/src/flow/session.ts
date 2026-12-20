@@ -56,6 +56,10 @@ function initialTeam(): Team {
 }
 
 const CHAMPION_IDS: readonly ChampionId[] = Object.keys(balance.champions);
+/** Bedelsiz (unlockCost 0) şampiyonlar, balance sırasıyla; varsayılan kadro bunlardan kurulur. */
+const FREE_CHAMPION_IDS: readonly ChampionId[] = CHAMPION_IDS.filter(
+  (id) => balance.champions[id]?.unlockCost === 0,
+);
 
 function squadStore(): { storage: Storage | null; key: string } {
   const storage = typeof localStorage === 'undefined' ? null : localStorage;
@@ -63,10 +67,10 @@ function squadStore(): { storage: Storage | null; key: string } {
   return { storage, key: squadStorageKey(search, import.meta.env.DEV) };
 }
 
-/** Menüdeki kadro: localStorage'dan; yoksa veya geçersizse balance'taki ilk slotCount şampiyon. */
+/** Menüdeki kadro: localStorage'dan; yoksa veya geçersizse bedelsiz şampiyonlardan varsayılan. */
 export function getSavedSquad(): ChampionId[] {
   const { storage, key } = squadStore();
-  return loadSquad(storage, key, balance.squad, CHAMPION_IDS);
+  return loadSquad(storage, key, balance.squad, CHAMPION_IDS, FREE_CHAMPION_IDS);
 }
 
 /** Kadroyu kaydeder ve oturuma yazar; eksik/geçersizse kaydetmez ve false döner. */
@@ -134,6 +138,8 @@ export const SceneKey = {
   /** Köy ekranı (Menü → Köyüm). */
   Village: 'Village',
   Error: 'Error',
+  /** Geliştirme: ?sestest=1 ses listesi. */
+  SoundTest: 'SoundTest',
   /** Her sahnenin üstünde duran bağlantı bandı. */
   Status: 'Status',
 } as const;
