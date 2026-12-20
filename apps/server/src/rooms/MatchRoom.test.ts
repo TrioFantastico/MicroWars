@@ -14,8 +14,9 @@ import {
   type MatchReport,
   type Placement,
   type ServerMessagePayloads,
+  type TransitionResult,
 } from '@microwars/shared';
-import { runBattle } from '@microwars/sim';
+import { runBattle, transition } from '@microwars/sim';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { signToken } from '../auth/token.js';
 import { config } from '../config.js';
@@ -70,6 +71,12 @@ const BATTLE_ROOM = 'battle-test';
 /** Aynı savaş, yeniden bağlanma süresi kısa. */
 const IMPATIENT_ROOM = 'impatient-test';
 const RECONNECT_SECONDS = 0.4;
+/** Kısa savaş, uzun geçiş: karar süre dolmadan verilebilsin. */
+const DECISION_ROOM = 'decision-test';
+const decisionBalance: Balance = {
+  ...testBalance,
+  timings: { ...testBalance.timings, transitionSeconds: 5 },
+};
 
 const profiles = new Map<string, PlayerProfile>(
   ['p0', 'p1', 'p2'].map((id) => [
@@ -118,6 +125,7 @@ describe('MatchRoom', () => {
     };
     server.define(ROOM_NAME, createMatchRoom({ players, matches, balance: testBalance }));
     server.define(BATTLE_ROOM, createMatchRoom({ players, matches, balance: battleBalance }));
+    server.define(DECISION_ROOM, createMatchRoom({ players, matches, balance: decisionBalance }));
     server.define(
       IMPATIENT_ROOM,
       createMatchRoom({
@@ -162,6 +170,10 @@ describe('MatchRoom', () => {
     const batches: { events: BattleEvent[]; stateTick: number }[] = [];
     const results: { result: BattleResult; batchesBefore: number }[] = [];
     const reports: MatchReport[] = [];
+    const transitions: { transition: TransitionResult; resultsBefore: number }[] = [];
+    room.onMessage(ServerMessage.Transition, (m: TransitionResult) =>
+      transitions.push({ transition: m, resultsBefore: results.length }),
+    );
     room.onMessage(ServerMessage.Report, (report: MatchReport) => reports.push(report));
     const state = () => room.state as unknown as MatchState;
     room.onMessage(ServerMessage.BattleEvents, (m: ServerMessagePayloads['battleEvents']) =>
@@ -170,7 +182,7 @@ describe('MatchRoom', () => {
     room.onMessage(ServerMessage.BattleResult, (result: BattleResult) =>
       results.push({ result, batchesBefore: batches.length }),
     );
-    return { room, errors, reveals, batches, results, reports, state };
+    return { room, errors, reveals, batches, results, transitions, reports, state };
   };
   const create = async (overrides?: object, roomName: string = ROOM_NAME) =>
     track(await new Client(endpoint).create(roomName, options('p0', overrides)));
@@ -417,6 +429,83 @@ describe('MatchRoom', () => {
     );
   });
 
+  describe('geçiş', () => {
+    /** Savaşı bitmiş, geçişte bekleyen maç. */
+    const startTransition = async () => {
+      const { a, b } = await startMatch(DECISION_ROOM);
+      a.room.send(ClientMessage.Ready, {});
+      b.room.send(ClientMessage.Ready, {});
+      await Promise.all([a, b].map((p) => until(() => expect(p.transitions).toHaveLength(1))));
+      const [winner, loser] = a.results[0]!.result.winner === 0 ? [a, b] : [b, a];
+      const seen: string[] = [];
+      winner.room.onStateChange(() => seen.push(winner.state().phase));
+      return { winner, loser, seen };
+    };
+
+    it('kazananın birlikleri sim ile aynı hesaplanır, iki oyuncuya da sonuçtan sonra gider', async () => {
+      const { winner, loser } = await startTransition();
+      const { result } = winner.results[0]!;
+      expect(winner.state().phase).toBe('transition');
+      for (const p of [winner, loser]) {
+        expect(p.transitions).toEqual([
+          { transition: transition(result, decisionBalance), resultsBefore: 1 },
+        ]);
+      }
+    });
+
+    it('vazgeçilirse baskın atlanır, ödül korunur', async () => {
+      const { winner, loser, seen } = await startTransition();
+      const endsAt = winner.state().phaseEndsAt;
+      winner.room.send(ClientMessage.RaidDecision, { raid: false });
+      await until(() => expect([winner, loser].map((p) => p.reports.length)).toEqual([1, 1]));
+      expect(Date.now()).toBeLessThan(endsAt);
+      expect(winner.state().phase).toBe('result');
+      expect(seen).not.toContain('raid');
+      expect(winner.reports[0]).toMatchObject({ raid: null, earned: balance.economy.battleWin });
+    });
+
+    it('kabul edilirse baskın süre dolmadan başlar', async () => {
+      const { winner, loser } = await startTransition();
+      const endsAt = winner.state().phaseEndsAt;
+      winner.room.send(ClientMessage.RaidDecision, { raid: true });
+      await untilPhase(loser, 'raid');
+      expect(Date.now()).toBeLessThan(endsAt);
+      await untilPhase(loser, 'result');
+    });
+
+    it('yenilenin, biçimsiz veya geçiş dışı karar reddedilir', async () => {
+      const { winner, loser } = await startTransition();
+      loser.room.send(ClientMessage.RaidDecision, { raid: false });
+      winner.room.send(ClientMessage.RaidDecision);
+      winner.room.send(ClientMessage.RaidDecision, { raid: 'false' });
+      await until(() => {
+        expect(loser.errors).toEqual(['notWinner']);
+        expect(winner.errors).toEqual(['invalidRaidDecision', 'invalidRaidDecision']);
+      });
+      expect(winner.state().phase).toBe('transition');
+
+      winner.room.send(ClientMessage.RaidDecision, { raid: false });
+      winner.room.send(ClientMessage.RaidDecision, { raid: true });
+      await until(() => expect(winner.errors.at(-1)).toBe('wrongPhase'));
+      await untilPhase(winner, 'result');
+    });
+
+    it('kazanan kopukken karar beklenir; dönünce karar verebilir', async () => {
+      const { winner, loser } = await startTransition();
+      const token = winner.room.reconnectionToken;
+      void winner.room.leave(false);
+      await until(() =>
+        expect(loser.state().players.get(winner.room.sessionId)?.connected).toBe(false),
+      );
+      expect(loser.state().phase).toBe('transition');
+      const back = track(await new Client(endpoint).reconnect(token));
+      back.room.send(ClientMessage.RaidDecision, { raid: false });
+      await untilPhase(loser, 'result');
+      // Kopmadan önce aldığı mesajlar tekrarlanmaz.
+      expect(back.transitions).toEqual([]);
+    });
+  });
+
   it('olay olmayan savaşta battleEvents gelmez; kayıt hatası maçı durdurmaz', async () => {
     failSave = true;
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -593,6 +682,8 @@ describe('MatchRoom', () => {
       expect(back.results[0]!.result).toEqual(b.results[0]!.result);
       await untilPhase(back, 'result');
       expect(back.results).toHaveLength(1);
+      expect(back.transitions).toEqual(b.transitions);
+      expect(back.transitions).toHaveLength(1);
       expect(back.state().winner).toBe(b.results[0]!.result.winner);
     });
 
