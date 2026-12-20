@@ -2,6 +2,7 @@
 // Motorlar @microwars/shared içindeki SimEngine arayüzünü uygular (Blok 1-2, parça A).
 export { createRng, type Rng } from './rng.js';
 export { stableHash } from './hash.js';
+export { groupFormation, type Point } from './spatial.js';
 export { createBattleEngine } from './battle/engine.js';
 export {
   validatePlacements,

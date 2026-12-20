@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Blok 3, A (Claude ile): `unitRadius` 0.3 → 0.42 (PR açık, ekip onayı bekliyor); 2 okçu kulesi denge ölçümü
+**Son güncelleme:** 2026-12-20, Blok 3, A (Claude ile): grup dizilişi `groupFormation` dışa açıldı (istemci önizlemesi için); `unitRadius` 0.42 merge edildi (PR #52)
 
 ## Bitenler
 
@@ -37,6 +37,7 @@
   - Yapı hasarı `maxHp − hp` olarak tutulur (toplanmaz): tam yıkımda tam olarak azami can, ganimet tam değer (toplamada 1199.999… → 1499 odun hatası çıkıyordu).
   - Hedef önceliği: `prioritizeDefenses` → `attack` alanı olan savunmalar (barikat atlanır; ayrım isimle değil alanla); `resourceDamage` veya `resourceApproachSpeed` → kaynak tesisleri. Öncelikli yapı kalmadıysa en yakın yapı. Sancak emri önceliklerin önüne geçer.
   - Hasar: `damage · buildingDamageMultiplier` (tüm yapılar), kaynak tesisine ayrıca `resourceDamage.multiplier`. Hız: hedef kaynak tesisiyse `speed · (1 + resourceApproachSpeed.speedBonus)` (yapı emriyle de); konum emrinde bonus yok.
+- Grup dizilişi `groupFormation(center, count, team, balance): Point[]` (`src/spatial.ts`, `@microwars/sim`ten dışa açık, testi `src/spatial.test.ts`): meydan yerleşimi, baskın bırakması (takım 0) ve istemci yerleştirme önizlemesi için tek kaynak. 2·unitRadius aralıklı, merkezde ortalı ızgara (ceil(sqrt(count)) sütun, son eksik sıra sola yaslı); dönüş sırası id sırası. Takım 1: sıra ve x aynı, ızgara y'de ters açılır (ilk sıra altta), yani takım 0 konumlarının center.y'ye göre aynası (x, 2·center.y − y). Sınıra kırpma yapmaz. Fixture hash'leri değişmedi.
 - Ortak modül `src/spatial.ts`: `gridPositions` (grup ızgarası) ve `separate` (ayrışma) meydan ve baskın için; taşıma öncesi/sonrası 3 meydan fixture'ının sonuç ve frame hash'i aynı.
 - CLI: `pnpm --filter @microwars/sim run sim fixtures/<dosya>.json [--balance <dosya>]` → kazanan, neden, süre, slot başına sağ kalan/can, takım başına verilen hasar, sonuç hash'i. Fixture biçimi: `{ name, input: MatchInput, commands: Command[] }`. Örnekler `fixtures/` altında (3 maç). `input` içinde `village` varsa baskın: neden, süre, yapı başına hasar/durum, belediye, ganimet, slot başına sağ kalan, sonuç hash'i (`fixtures/baskin-varsayilan.json`: 60 sn timeout, belediye dışında hepsi yıkıldı, ganimet 2000 altın + 1500 odun, hash 787a0af0; `fixtures/baskin-sancak.json`: aynı + 2 sancak emri + tick 700 geri çekilme, retreat, ganimet 73 altın + 576 odun, hash 64b75a46).
 
@@ -78,7 +79,7 @@
 - Havan batıya gidince (Y1) giriş ve oduncu havan alanına giriyor, belediye daha az düşüyor; doğuya gidince (Y2) belediye hedefe giriyor (%13-15.5) ama oduncu ve altın madeni hep tam yıkılıyor.
 - Ek denemeler (oduncu canı 2400, orta / akıllı bırakma, belediye düştü): (22,15) %13.5 / %11.5, (22,5) %12.5 / %10.5, (26,15) %55.5 / %54.0; üçünde de oduncu %100 yıkıldı. Havan (12,10): oduncu %7.0 / %17.0, belediye %0.5 / %4.5.
 
-- Birim aralığı (`battle.unitRadius` 0.3 → 0.42, PR açık, ekip onayı bekliyor): gruptaki birimler iç içe görünüyordu. Grup ızgara aralığı ayrı bir değer değil, `2·unitRadius` (`src/battle/units.ts`, baskında `src/raid/engine.ts`'deki bırakma ızgarası da aynı), bu yüzden birlikte genişler. İstemcide grup elipsi de `unitRadius`'tan hesaplanır. Ölçüm (0.3 / 0.42):
+- Birim aralığı (`battle.unitRadius` 0.3 → 0.42, merge edildi, PR #52): gruptaki birimler iç içe görünüyordu. Grup ızgara aralığı ayrı bir değer değil, `2·unitRadius` (`src/battle/units.ts`, baskında `src/raid/engine.ts`'deki bırakma ızgarası da aynı), bu yüzden birlikte genişler. İstemcide grup elipsi de `unitRadius`'tan hesaplanır. Ölçüm (0.3 / 0.42):
   - Meydan fixture'ları: ayna 32.6 / 35.3 sn, ikisinde de takım 1 tiebreak; ayna-meteor 29.85 / 29.9 sn, takım 0 yok etme (sağ kalan okçu 4 / 6); dev-büyücü 27.45 / 30.0 sn, takım 0 yok etme.
   - Denge raporu (200 maç, tohum 1, kazanma oranı): büyücü %61.8 / %58.5, okçu %51.0 / %51.0, dev %50.0 / %53.8, barbar %49.3 / %50.0, goblin %37.9 / %35.5. Ort. savaş 27.1 / 28.4 sn, süre dolan %0 / %0.
   - Meteor: isabet başına ortalama vurulan birim 5.71 / 5.04 (200 atış); takım 0 zaferi meteorsuz → meteorlu %50.0 → %54.0 / %45.5 → %54.5.
@@ -132,7 +133,7 @@ Geçici balance (commit yok): `unitRadius` 0.42, havan hasarı 70, büyücü `sp
 - Yerleşmeyen askerler için shared'daki `defaultPlacements` kullanılır; sim kendi varsayılan sırasını yazmaz.
 - Baskın ganimeti: kaynak tesisinde `min(hasar, azami can) / azami can * lootAtFullDestruction` (balance.buildings). Belediye ganimet vermez, düşünce `townHallDestroyed`.
 - Seviye: `MatchInput` slotlarında `level`, köy savunmalarında `level` (yoksa 1). İstatistikler her zaman `applyLevel(stats, level, balance)` ile alınır. `BattleResult`/`TransitionResult` slotlarına `level` yazılır.
-- (2026-12-20, kullanıcı onaylı) `balance.battle.unitRadius` (0.3) eklendi (2026-12-20 Blok 3: 0.42 önerildi, PR açık, ekip onayı bekliyor; gruptaki birimler iç içe görünüyordu): ayrışma bu yarıçapla yapılır, menzil kenardan kenara ölçülür (merkez mesafesi − 2·unitRadius). Neden: goblinin 0.6 menzili çaptan küçük; merkezden ölçülse hedefe ulaşamazdı.
+- (2026-12-20, kullanıcı onaylı) `balance.battle.unitRadius` (0.3) eklendi (2026-12-20 Blok 3: 0.42 önerildi, merge edildi, PR #52; gruptaki birimler iç içe görünüyordu): ayrışma bu yarıçapla yapılır, menzil kenardan kenara ölçülür (merkez mesafesi − 2·unitRadius). Neden: goblinin 0.6 menzili çaptan küçük; merkezden ölçülse hedefe ulaşamazdı.
 - (2026-12-20, kullanıcı onaylı) Meteor yalnız düşmana hasar verir; takım başına hak `abilities.meteor.charges` (1), fazla komut yok sayılır.
 - Hedef her tick yeniden seçilir (en yakın canlı düşman, mesafe² ile, eşitlikte küçük id). Saldırılar anında isabet eder (mermi yok). Menzile giren birim o tick saldırmaz, sonraki tick saldırır; ilk saldırı beklemesizdir.
 - Aynı tick'teki yetenek komutları varış sırasından bağımsız olsun diye takıma göre sıralanır.
