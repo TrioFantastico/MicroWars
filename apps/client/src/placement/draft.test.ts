@@ -5,6 +5,7 @@ import {
   canUndo,
   clampSplit,
   createDraft,
+  draftFromPlacements,
   halfOf,
   moveGroup,
   remaining,
@@ -95,5 +96,31 @@ describe('bölme sayısı', () => {
     expect(halfOf(5)).toBe(3);
     expect(halfOf(1)).toBe(1);
     expect(halfOf(0)).toBe(0);
+  });
+});
+
+describe('draftFromPlacements', () => {
+  it('son gönderilen yerleşim geri gelir, Geri Al geçmişi boş', () => {
+    const placements = [
+      { slot: 0, x: own0.x, y: own0.y, count: 4 },
+      { slot: 1, x: own0b.x, y: own0b.y, count: 6 },
+    ];
+    const draft = draftFromPlacements([10, 6, 2, 8, 10], 0, arena, placements);
+    expect(toPlacements(draft)).toEqual(placements);
+    expect(remaining(draft, 0)).toBe(6);
+    expect(canUndo(draft)).toBe(false);
+  });
+
+  it('geçersiz gruplar atlanır (rakip yarı, kapasite aşımı)', () => {
+    const draft = draftFromPlacements([10, 6, 2, 8, 10], 0, arena, [
+      { slot: 0, x: enemy0.x, y: enemy0.y, count: 2 },
+      { slot: 2, x: own0.x, y: own0.y, count: 3 },
+      { slot: 2, x: own0c.x, y: own0c.y, count: 2 },
+    ]);
+    expect(toPlacements(draft)).toEqual([{ slot: 2, x: own0c.x, y: own0c.y, count: 2 }]);
+  });
+
+  it('boş yerleşimde boş taslak', () => {
+    expect(toPlacements(draftFromPlacements([10], 1, arena, []))).toEqual([]);
   });
 });

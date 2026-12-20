@@ -25,3 +25,22 @@ export function sceneForPhase(phase: MatchPhase, current: string | undefined): S
   const target = ONLINE_PHASE_SCENE[phase];
   return target && target !== current ? target : null;
 }
+
+/**
+ * Sayfa yenilenip maça dönülünce ilk durumun sahnesi. Bekleme → Lobby; geçiş/baskın/sonuç
+ * aşamalarında sahne değişmez, kaçırılan battleResult Sonuç'u açar.
+ */
+export function resumeSceneForPhase(phase: MatchPhase): SceneKey | null {
+  return phase === 'waiting' ? SceneKey.Lobby : ONLINE_PHASE_SCENE[phase];
+}
+
+/** battleResult ne yapılır: ilkini Savaş sahnesi bitirir, başka sahnedeyse Sonuç açılır; tekrarı yok sayılır. */
+export type BattleResultAction = 'ignore' | 'toBattle' | 'openResult';
+
+export function battleResultAction(
+  alreadySeen: boolean,
+  current: string | undefined,
+): BattleResultAction {
+  if (alreadySeen || current === SceneKey.Result) return 'ignore';
+  return current === SceneKey.Battle ? 'toBattle' : 'openResult';
+}

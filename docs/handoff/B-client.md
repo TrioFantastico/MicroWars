@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, PR 7 (şampiyon sprite'ları), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, PR 8 (yeniden bağlanma), KutaySerhat + Claude
 
 ## Bitenler
 
@@ -19,6 +19,7 @@
 - Online düzeltmeleri (PR 6 devamı): `FrameBuffer` yetişmesi (sekme gizlenip dönünce, ağ takılınca) meteoru atlamaz: verilmemiş 'cast' tick'inde durur, uyarı süren meteorun 'impact'i verilene kadar normal hızda oynar (önceden cast+impact aynı karede oynuyor, uyarı görünmüyordu). Olay→çizim kararı saf `battle/meteorEvent.ts` (`meteorEffect`: her iki takım çizilir, takım yalnızca renk ve hak düşmesi). Takım 1 testleri: ekran→dünya hedef çevirme ve rakip olaylarının kırmızı çizimi (`meteorEvent.test.ts`). Yerel sunucuyla iki istemcili denemede (takım 0 + takım 1) iki istemci de 4 meteor olayını aldı ve çizim zincirinden geçirdi. Online maç (meteor dahil) iki ayrı bilgisayarda tünel üzerinden denendi, başarılı (Kutay).
 - Sprite'lar (PR 7, `src/sprites/`): Boot, balance.json'daki her şampiyon için `public/assets/champions/<id>/<id>.json` dosyasını fetch eder, saf `parseAtlas` (+ test) doğrular (4 animasyon + fps meta'dan, 5 yönün tüm kareleri, kare 64 veya 96); geçerliyse renkli atlas ve `_mask` atlası aynı JSON ile yüklenir. Dosya yok/bozuk → sessizce atlanır, birim daire görünümünde kalır. Yeni şampiyon = yalnızca dosya koymak. Animasyonlar oyun genelinde bir kez (`champion:<id>:<anim>:<yön>`). Saf yön `sprites/facing.ts` (+ test): ekrandaki hareketten 8 yön, GB/B/KB = GD/D/KD + flipX, yalnızca yürürken güncellenir (durunca/saldırınca son yön), 2 px eşik (çapadan birikerek) + 8° sınır histerezisi; başlangıç kendi KD, rakip GB. `UnitView` sprite modu: ayak elipsi (own/enemy, ince kenar + hafif dolgu), sprite origin (0.5, 0.75), ölçek `SPRITE_SCALE` (1), maske aynı kare/flip ile üstte own/enemy rengiyle çarpma tint'i, parlama aynı kareli FILL tint'li üçüncü sprite (yalnızca parlarken görünür), can çubuğu kare üst kenarının üstünde, ileri atılma yok; death bir kez oynar, sonra 400 ms solar, bitince animasyon durur. Menü kadrosu, Kadro ekranı (slot + şampiyon butonları) ve Yerleşim kartlarında sprite'ı olan şampiyonun küçük idle görseli (`addChampionThumb`/`setChampionThumb`, yön G).
 - Kadro kaydı: saf `flow/savedSquad.ts` (+ test): `isValidSquad` (slot sayısı, bilinen id, aynı şampiyon sınırı), `parseSquad`/`loadSquad` (yok/bozuk/geçersiz → balance'taki ilk slotCount şampiyon), `saveSquad` (eksik kaydedilmez). Anahtar `microwars.squad` (geliştirmede `?device=2` ayrı). `session.getSavedSquad`/`setSavedSquad`; `resetSession` kadroyu kayıttan alır. Menü 5 slotu gösterir. Antrenman Sonuç'ta Tekrar Oyna aynı kadroyla doğrudan Tanıtım'a.
+- Yeniden bağlanma (PR 8): SDK'nın otomatik yeniden bağlanması açık (`room.reconnection.enabled = true`; odada 5 sn kalınmadıysa SDK denemez). Kopunca `StatusScene` (her sahnenin üstünde, Boot'ta bir kez başlar, sahne listesinde en sonda) "Bağlantı koptu, yeniden bağlanılıyor..." gösterir; olmazsa mevcut hata ekranı. Rakip koparsa (`players[].connected`) "Rakibin bağlantısı koptu, bekleniyor"; dönünce kaybolur. Metin kararı saf `flow/connectionStatus.ts`. Saf `net/resumeStore.ts` (+ test): sessionStorage'da `microwars.reconnect` (token) ve `microwars.match` (oda kimliği + son gönderilen yerleşim + kullanılmış meteor hakkı), geliştirmede `?device` son eki. Token her bağlanmada (ilk + `onReconnect`) yazılır; bilerek çıkınca (`leave`/`leaveMatch`), bağlantı tamamen kopunca ve `battleResult` gelince silinir. Boot: token varsa `resumeMatch` (`client.reconnect`); olmazsa sessizce Menü. İlk durumun sahnesi `resumeSceneForPhase` (bekleme → Lobby kodu gösterir, geçiş/baskın/sonuç → kaçırılan battleResult Sonuç'u açar). Takım, kadro, rakip kadrosu, sayaç, hazır durumu sunucu durumundan. Yerleşim dönüşte `draftFromPlacements` ile geri gelir; açılıştaki taslak gönderilmez (boş yerleşim sunucudakini ezmez); hazır dendiyse kilitli açılır. Savaşta: güncel tick'ten devam (sunucu eski olayları yollamaz), can çubuğu başlangıcı `squadStartHp` (kapasite x balance canı; artık ilk kareden değil), kullanılmış hak `restoreUsed` ile geri gelmez. `battleResultAction`: ilk battleResult Savaş'taysa sahneye, değilse doğrudan Sonuç; tekrarı yok sayılır.
 - `src/flow/` (oturum durumu, kadro taslağı, kayıtlı kadro, `PHASE_SCENE` eşlemesi, `secondsLeft`) + testler; `src/ui/` (Button, Countdown, tema).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
@@ -28,12 +29,16 @@
 ## Sıradaki 3 iş
 
 1. PR 7 tarayıcıda görsel kontrol (barbar: yönler, maske rengi, ölüm, 84 birimde akıcılık) ve merge.
-2. Küçük PR: yeniden bağlanma (şu an `room.reconnection.enabled = false`, kopunca hata ekranı; sunucu 30 sn koltuk tutuyor, kaçırılan sonucu yeniden yollar).
+2. PR 8 iki sekmeyle elle deneme: Wi-Fi kes/aç (bant), yerleşimde ve savaşta sayfa yenileme, rakip sekmesini kapatma; sonra merge.
 3. Geçiş ekranı / baskın sahnesi (TASKS Blok 2).
 
 Not: köy ve baskın çiziminde yapı boyutları balance'taki yapıların `size` alanından okunacak (sabit yazılmayacak).
 
 ## Bilinen buglar
+
+- Dönüşte saat farkı ölçülmez (aşama az önce başlamamış olabilir); sayfa yenilenince sayaç cihaz ve sunucu saatinin aynı olduğunu varsayar (fark 0). Sahneyi sunucu değiştirdiği için zararsız.
+- Kopukken gelen kendi 'cast' olayı kaçarsa (sunucu battleEvents'i yeniden yollamaz) o hak istemcide düşmez; sim fazla komutu sessizce yok sayar.
+- Can çubuğu başlangıcı şampiyon seviyesini hesaba katmaz (istemci seviyeyi bilmiyor); yükseltmeler gelince oran %100'ü geçebilir.
 
 - Şampiyon kilidi açıksa (`ENFORCE_CHAMPION_LOCKS`) varsayılan/kayıtlı kadroda kilitli şampiyon olabilir; sunucu reddeder, hata ekranı 'kadro geçersiz' gösterir. Köy ekranı gelince kadro ekranı yalnızca açık şampiyonları sunmalı.
 

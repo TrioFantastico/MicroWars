@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { getSession, SceneKey } from '../flow/session';
-import { connectMatch, leaveMatch, NetError } from '../net/OnlineMatch';
+import { connectMatch, currentMatch, leaveMatch, NetError } from '../net/OnlineMatch';
 import { NET_ERROR_TEXT } from '../net/errors';
 import { Button } from '../ui/Button';
 import { addLabel, addTitle } from '../ui/text';
@@ -30,7 +30,8 @@ export class LobbyScene extends Phaser.Scene {
     super(SceneKey.Lobby);
   }
 
-  create(): void {
+  /** resumed: sayfa yenilenip bekleyen odaya dönüldü; yeniden bağlanılmaz, kod gösterilir. */
+  create(data?: { resumed?: boolean }): void {
     this.cancelled = false;
     this.closed = false;
     const { width } = this.scale;
@@ -43,7 +44,9 @@ export class LobbyScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.closed = true;
     });
-    void this.connect(joining);
+    const resumed = data?.resumed ? currentMatch() : null;
+    if (resumed) this.showCode(resumed.code);
+    else void this.connect(joining);
   }
 
   private async connect(joining: boolean): Promise<void> {

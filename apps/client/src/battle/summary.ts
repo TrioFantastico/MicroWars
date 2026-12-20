@@ -10,13 +10,24 @@ export interface TeamSummary {
   hpRatio: number;
 }
 
-/** Slot başına başlangıç toplam canı; ilk kareden bir kez alınır, sonra saklanır. */
-export function slotStartHp(units: readonly FrameUnit[], team: Team, slotCount: number): number[] {
-  const start = new Array<number>(slotCount).fill(0);
-  for (const u of units) {
-    if (u.team === team && u.slot < slotCount) start[u.slot]! += u.hp;
-  }
-  return start;
+/** Şampiyonun başlangıç ölçüsü (balance.champions kaydından gereken alanlar). */
+export interface ChampionSize {
+  capacity: number;
+  hp: number;
+}
+
+/**
+ * Slot başına başlangıç toplam canı: kapasite x balance canı. İlk kareden alınmaz; savaşın
+ * ortasında maça dönülünce ilk kare başlangıç değildir. Bilinmeyen şampiyon 0.
+ */
+export function squadStartHp(
+  squad: readonly string[],
+  champions: Readonly<Record<string, ChampionSize | undefined>>,
+): number[] {
+  return squad.map((id) => {
+    const c = champions[id];
+    return c ? c.capacity * c.hp : 0;
+  });
 }
 
 /**

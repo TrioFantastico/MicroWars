@@ -9,7 +9,7 @@ import {
   canDropAt,
   canUndo,
   clampSplit,
-  createDraft,
+  draftFromPlacements,
   halfOf,
   moveGroup,
   remaining,
@@ -119,18 +119,22 @@ export class PlacementScene extends PhaseScene {
   override create(): void {
     const session = getSession();
     this.locked = false;
-    this.lastSent = '';
     this.noticeTimer = undefined;
     this.split = null;
     this.press = null;
     this.drag = null;
     this.cards = [];
     this.groupObjects = [];
-    this.draft = createDraft(
+    const match = isOnline(session) ? currentMatch() : null;
+    // Maça dönülünce bu odada son gönderilen yerleşim geri gelir (yoksa boş).
+    this.draft = draftFromPlacements(
       session.squad.map((id) => balance.champions[id]?.capacity ?? 0),
       session.team,
       currentArena(),
+      match?.savedPlacements ?? [],
     );
+    // Açılıştaki taslak gönderilmez: boş yerleşim sunucudakini ezmesin.
+    this.lastSent = JSON.stringify(toPlacements(this.draft));
     super.create();
 
     this.ghost = this.add.graphics().setDepth(depthFromScreenY(0, DepthLayer.effect));
@@ -144,11 +148,11 @@ export class PlacementScene extends PhaseScene {
       FontSize.tiny,
     ).setOrigin(0, 0.5);
     this.ui.add(this.hint);
+    if (this.draft.groups.length > 0) this.hint.setVisible(false);
     this.notice = this.addText(HINT.x, HINT.y + NOTICE.dy, '', FontSize.tiny, TextColors.warning)
       .setOrigin(0, 0.5)
       .setVisible(false);
     this.ui.add(this.notice);
-    const match = isOnline(session) ? currentMatch() : null;
     match?.onNotice((text) => this.showNotice(text));
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
@@ -163,6 +167,11 @@ export class PlacementScene extends PhaseScene {
       this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
     });
     this.refresh();
+    // Hazır dedikten sonra dönüldü: yerleşim kilitli, rakip beklenir.
+    if (match?.ready) {
+      this.lock();
+      this.hint.setText('Rakip bekleniyor…').setVisible(true);
+    }
   }
 
   /** Alt çubuk: 5 slot kartı, sağda Geri Al ve Hazır. İleri yok. */
