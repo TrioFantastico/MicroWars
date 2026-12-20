@@ -102,3 +102,18 @@ export function clampSplit(count: number, left: number): number {
 export function halfOf(left: number): number {
   return clampSplit(Math.ceil(left / 2), left);
 }
+
+/**
+ * Maça dönünce son gönderilen yerleşimden taslak (Geri Al geçmişi boş). Her grup addGroup
+ * kurallarından geçer: kendi yarı dışı, bilinmeyen slot veya kapasite aşan grup atlanır.
+ */
+export function draftFromPlacements(
+  capacities: readonly number[],
+  team: Team,
+  arena: ArenaZones,
+  placements: readonly Placement[],
+): PlacementDraft {
+  let draft = createDraft(capacities, team, arena);
+  for (const p of placements) draft = addGroup(draft, p.slot, { x: p.x, y: p.y }, p.count);
+  return { ...draft, history: [] };
+}

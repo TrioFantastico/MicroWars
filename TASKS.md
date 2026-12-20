@@ -36,7 +36,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Yerleşim ekranı (kendi yarı alan, slot gruplara bölme, 30 sn sayaç)
 - [x] Savaş oynatma + LocalSimSource (createBattleEngine, ara değerleme ile 10 Hz → akıcı çizim) — PR 4
 - [x] Colyseus istemci bağlantısı (oda kodu, misafir girişi, ServerSource) — PR 5
-- [ ] Yeniden bağlanma (istemci)
+- [x] Yeniden bağlanma (istemci) — PR 8 (PR açık)
 
 ### C — server
 

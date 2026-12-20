@@ -101,3 +101,9 @@ export function warningProgress(renderTick: number, castTick: Tick, delayTicks: 
   if (delayTicks <= 0) return 1;
   return Math.min(1, Math.max(0, (renderTick - castTick) / delayTicks));
 }
+
+/** Maça dönünce saklanan kullanılmış hak geri yüklenir (0..charges); kullanılmış hak geri gelmez. */
+export function restoreUsed(s: AbilityTargeting, used: number): AbilityTargeting {
+  const clamped = Math.min(s.charges, Math.max(0, Math.floor(used)));
+  return { ...s, used: Math.max(s.used, clamped) };
+}

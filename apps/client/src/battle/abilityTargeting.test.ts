@@ -9,6 +9,7 @@ import {
   onOwnCast,
   onRejected,
   remainingCharges,
+  restoreUsed,
   startAim,
   warningProgress,
 } from './abilityTargeting';
@@ -90,5 +91,18 @@ describe('abilityTargeting', () => {
     expect(warningProgress(80, 10, 40)).toBe(1);
     expect(warningProgress(5, 10, 40)).toBe(0);
     expect(warningProgress(5, 10, 0)).toBe(1);
+  });
+});
+
+describe('restoreUsed', () => {
+  it('saklanan kullanılmış hak geri yüklenir, 0..charges aralığında', () => {
+    expect(remainingCharges(restoreUsed(createTargeting(2), 1))).toBe(1);
+    expect(remainingCharges(restoreUsed(createTargeting(2), 5))).toBe(0);
+    expect(remainingCharges(restoreUsed(createTargeting(2), -1))).toBe(2);
+  });
+
+  it('görülen kullanımı azaltmaz', () => {
+    const s = onOwnCast(onOwnCast(createTargeting(3)));
+    expect(restoreUsed(s, 1).used).toBe(2);
   });
 });

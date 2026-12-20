@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameUnit } from '@microwars/shared';
-import { slotStartHp, teamSummary } from './summary';
+import { squadStartHp, teamSummary } from './summary';
 
 const u = (
   id: number,
@@ -21,11 +21,10 @@ const u = (
   state: dead ? 'dead' : 'idle',
 });
 
-describe('slotStartHp', () => {
-  it('slot başına ilk karedeki toplam can', () => {
-    const units = [u(1, 0, 0, 100), u(2, 0, 0, 100), u(3, 0, 1, 50), u(4, 1, 0, 70)];
-    expect(slotStartHp(units, 0, 3)).toEqual([200, 50, 0]);
-    expect(slotStartHp(units, 1, 3)).toEqual([70, 0, 0]);
+describe('squadStartHp', () => {
+  it('slot başına kapasite x balance canı; bilinmeyen şampiyon 0', () => {
+    const champions = { a: { capacity: 10, hp: 180 }, b: { capacity: 2, hp: 1200 } };
+    expect(squadStartHp(['a', 'b', 'zz', 'a'], champions)).toEqual([1800, 2400, 0, 1800]);
   });
 });
 

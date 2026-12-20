@@ -115,5 +115,7 @@ export const SceneKey = {
   Result: 'Result',
   Lobby: 'Lobby',
   Error: 'Error',
+  /** Her sahnenin üstünde duran bağlantı bandı. */
+  Status: 'Status',
 } as const;
 export type SceneKey = (typeof SceneKey)[keyof typeof SceneKey];
