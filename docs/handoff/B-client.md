@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, PR 5 (Colyseus), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, PR 6 (meteor), KutaySerhat + Claude
 
 ## Bitenler
 
@@ -15,6 +15,7 @@
 - Savaş (PR 4): `BattleSource` arayüzü (start/stop/onFrame/onEvents/onEnd, `frameIntervalMs`); `LocalSimSource` (`createBattleEngine`, rAF + 50 ms sabit adım biriktiricisi `fixedStep`, karede en fazla 5 adım; girdi `buildLocalMatchInput`: kendi kadro + yerleşim, rakip kadro + boş yerleşim, players takım sırasına göre). `FrameBuffer` (saf): çizim bir kare aralığı geriden, konum lerp, can/durum ulaşılan kareden, olaylar çizilen tick'e ulaşınca bir kez; 3 aralıktan fazla gerideyse atlar. `UnitView`: unitRadius dairesi, own/enemy halka, `championLook` (balance sırasıyla iç renk + baş harf, bilinmeyende varsayılan), hasarlıysa can çubuğu, beyaz parlama, attacking'de ileri atılma, ölüm olayında 300 ms küçülüp solma; derinlik her karede ekranY. Alt şerit: solda kendi, sağda rakip 5 slot (yaşayan sayısı) + can oranı çubuğu (`teamSummary`: slot oranlarının ortalaması, slot başlangıç canı ilk kareden `slotStartHp` ile saklanır). Sayaç tick'ten; onEnd → 1,5 sn → Sonuç. Sonuç: Zafer/Yenilgi, Türkçe bitiş nedeni (`endReasonText`; `tiebreak` ve bilinmeyen neden: "Tam eşitlik! Kazananı kura belirledi."), slot başına sağ kalan, Tekrar Oyna / Menü.
 - Online (PR 5, `src/net/`): `@colyseus/sdk` 0.18.10 (sunucu Colyseus 0.18 / schema 5 ile uyumlu, 0.18 serisinin son sürümü). `serverEndpoints` VITE_SERVER_URL'den (ws/wss/http/https, sondaki / temizlenir) HTTP ve oda adresini üretir. `getDeviceId`: localStorage'da bir kez üretilir (randomUUID yoksa getRandomValues), geliştirmede `?device=2` ayrı kimlik. `guestLogin` POST /auth/guest. `connectMatch`: create(ROOM_NAME, { token, squad }) / joinById(kod, { token, squad }); hatalar `classifyJoinError` ile Türkçe. `OnlineMatch`: onStateChange → oturum (takım, rakip kadrosu, `phaseEndsAt` cihaz saatine çevrilmiş), yeni battleTick → `stateToFrame` → `ServerSource`; aşama değişince `sceneForPhase` ile sahne. `ServerSource` (100 ms) start'a kadar kare/olay/sonucu tamponlar. `ServerClock`: canlı görülen aşama değişiminde fark = phaseEndsAt − süre − şimdi.
 - Akış: Oda aç → Kadro → Lobby (büyük kod, Kopyala, Vazgeç). Katıl → kod → Kadro → Lobby (bağlanıyor) → Tanıtım. Online'da İleri yok, sayaç sahne değiştirmez. Yerleşim her değişiklikte `place` yollar (aynısı tekrar gitmez); Hazır = son `place` + `ready`, "Rakip bekleniyor". `invalidPlacement` kısa uyarı, `alreadyReady` sessiz. Savaş sunucu kaynağıyla; `battleResult` → Sonuç (online'da yalnızca Menü). Menü'ye her dönüş odadan çıkar. Hata ekranı (ErrorScene): ulaşılamadı, oda yok/dolu, kadro geçersiz, bağlantı koptu. Antrenman butonu yalnızca geliştirmede veya `?antrenman=1`.
+- Meteor (PR 6): `BattleSource.castAbility(abilityId, x, y)` (dünya koordinatı) + `onAbilityRejected`. `LocalSimSource` komutu bir sonraki adımın tick'iyle (son kare + 1) ve oyuncunun takımıyla `step`'e verir (yapıcıya `team` eklendi). `ServerSource` 'ability' mesajını OnlineMatch'in verdiği işlevle yollar; sunucunun `invalidAbility`/`wrongPhase` hatası `rejectAbility()` ile sahneye iletilir (`isAbilityRejection`). Saf hedefleme `battle/abilityTargeting.ts` (+ test): hak = charges − görülen kendi 'cast' olayı; ready/aiming/pending/empty; geçerli hedef = arena sınırları içi (sim ile aynı, kenarlar dahil) ve alt şerit dışı; `warningProgress`. Savaş ekranı: alt şeridin ortasında Meteor butonu (Hak: N / Bekliyor…), butondan sürükle → meteor.radius izometrik daire (geçersizde kırmızı), alt şeritte "İptal için buraya bırak"; arenada bırakınca gönderilir, savaş durmaz. `MeteorView`: 'cast' olayında uyarı dairesi (kendi mavi, rakip kırmızı) çizilen tick'e göre delay boyunca dolar, son 8 tick'te taş düşer; 'impact'te patlama halkası + yalnızca ana kamera sarsıntısı (UI ayrı kamerada). Hasar hesaplanmaz.
 - `src/flow/` (oturum durumu, kadro taslağı, `PHASE_SCENE` eşlemesi, `secondsLeft`) + testler; `src/ui/` (Button, Countdown, tema).
 
 ## Yarım kalanlar (dosya + nerede kaldı)
@@ -24,12 +25,14 @@
 ## Sıradaki 3 iş
 
 1. Küçük PR: yeniden bağlanma (şu an `room.reconnection.enabled = false`, kopunca hata ekranı; sunucu 30 sn koltuk tutuyor, kaçırılan sonucu yeniden yollar).
-2. PR 6: meteor hedefleme ve efekti (meteor olayları FrameBuffer.takeEvents'ten gelir; online'da `ability` mesajı).
-3. PR 7: asset yükleyici (atlas, yönler, takım rengi maskesi); `UnitView` daire yerine sprite.
+2. PR 7: asset yükleyici (atlas, yönler, takım rengi maskesi); `UnitView` daire yerine sprite.
+3. Geçiş ekranı / baskın sahnesi (TASKS Blok 2).
+
+Not: köy ve baskın çiziminde yapı boyutları balance'taki yapıların `size` alanından okunacak (sabit yazılmayacak).
 
 ## Bilinen buglar
 
-- İki istemcili gerçek sunucu denemesi henüz yapılmadı (Kutay tünelle deneyecek).
+- İki istemcili gerçek sunucu denemesi henüz yapılmadı (Kutay tünelle deneyecek); meteorun online denemesi de buna dahil.
 
 ## Nasıl çalıştırılır ve test edilir
 
@@ -66,3 +69,6 @@
 - Arena nesneleri `arenaView`'e, UI `this.ui`'a eklenir; container çocukları depth'e göre sıralanmadığından yenilemede `arenaView.sort('depth')`.
 - Yerleşim girdisi sahne düzeyi pointer olaylarıyla elle isabet testi yapar (kart dikdörtgeni, grup elipsi; dokunma alanı en az MIN_TOUCH). Böl butonu ve panel alanındaki basışlar sahne işleyicisinde atlanır, yoksa arkadaki kart sürükleme başlatır.
 - Sürükleme eşiği ekran pikselidir (`pointer` oyun pikseli verir, `scale.displayScale` ile çevrilir). Neden: küçük ekranda 10 oyun px ≈ 6 ekran px; basılı tutarken parmak titremesi sürükleme sayılıyor, bölme paneli açılmıyordu.
+- Meteor bekleme durumu: sim hak bitmiş/arena dışı komutu sessizce yok sayar, red mesajı gelmez; bu yüzden 'cast' veya red gelmezse buton 3 sn sonra geri açılır (`ABILITY_PENDING_TIMEOUT_MS`, ağ sabiti). Sunucunun `wrongPhase` hatası da yetenek reddi sayılır (savaşta bekleyen komut yoksa etkisiz).
+- Meteor olayları çizilen tick'e ulaşınca (FrameBuffer.takeEvents) oynar; hak da o anda düşer. cast/impact eşleşmesi takım + dünya noktasıyla.
+- Taş çarpma anında yere değsin diye uyarının son tick'lerinde düşer; patlama ve sarsıntı 'impact' olayıyla.

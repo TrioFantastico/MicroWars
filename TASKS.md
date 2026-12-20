@@ -65,7 +65,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 ### B — client
 
 - [ ] Baskın sahnesi (yerel sim), slot bırakma, sancak, geri çekilme
-- [ ] Meteor hedefleme ve efekti — PR 6
+- [x] Meteor hedefleme ve efekti — PR 6 (online deneme bekliyor)
 - [ ] Geçiş ekranı
 - [ ] Gerçek sprite'lar — PR 7 asset yükleyici (atlas yükleme, 5 yön + aynalama, takım rengi maskesi)
 
