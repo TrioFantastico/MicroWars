@@ -87,6 +87,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Baskın ekonomisi: ganimet, %20 transfer, %5 sınırı, fetih bonusu (hesap + DB)
 - [x] Baskın ekonomisini odaya bağlama (`startRaid`, rapor)
 - [x] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
+- [x] Baskında geri bağlanan saldırana `raidStart`'ı yeniden yollama
 - [x] Gerçek motorla ganimetli uçtan uca baskın testi
 - [x] Köy kaydı (savunmacı yerleşimi): `PUT /me/village`, geçersiz kayıtlı köyü sıfırlama
 
@@ -100,7 +101,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
 - [x] aoe yan hedef hasar oranı `splashDamageRatio` (shared + sim; merge edildi, PR #42)
 - [x] Denge aracı akıllı bırakma seçeneği `--akilli` (merge edildi, PR #46)
-- [ ] Birim aralığı `unitRadius` 0.3 → 0.42 (A, PR açık, ekip onayı bekliyor)
+- [x] Birim aralığı `unitRadius` 0.3 → 0.42 (A, merge edildi, PR #52)
+- [x] Grup dizilişi `groupFormation` sim'den dışa açık (istemci yerleştirme önizlemesi için)
 - [ ] Denge turu
 - [ ] Efekt ve ses
 - [ ] Web yayını

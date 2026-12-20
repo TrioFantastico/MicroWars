@@ -9,7 +9,7 @@ import {
   type UnitState,
   type UnitStats,
 } from '@microwars/shared';
-import { gridPositions } from '../spatial.js';
+import { groupFormation } from '../spatial.js';
 
 export interface BattleUnit {
   id: number;
@@ -35,16 +35,14 @@ export function championStats(balance: Balance, championId: ChampionId): UnitSta
 /**
  * MatchInput'tan birimleri oluşturur. Oyuncu yerleşimleri + kalanlar için defaultPlacements.
  * Id sırası: takım 0 sonra takım 1, her takımda slot sırası, slot içinde grup sırası.
- * Gruptaki askerler grup noktasında ortalanmış, 2·unitRadius aralıklı ızgaraya açılır. Izgaranın
- * ilk sırası takım 0 için üstte (y küçük), takım 1 için altta: aynalı kadrolar id sırasında da aynalı olur.
+ * Gruptaki askerler groupFormation ile dizilir (takım 1 ızgarası y'de ters açılır):
+ * aynalı kadrolar id sırasında da aynalı olur.
  */
 export function createUnits(input: MatchInput, balance: Balance): BattleUnit[] {
-  const spacing = balance.battle.unitRadius * 2;
   const units: BattleUnit[] = [];
 
   input.players.forEach((player, teamIndex) => {
     const team = teamIndex as Team;
-    const rowDirection = team === 0 ? 1 : -1;
     const defaults = defaultPlacements(
       { squad: player.squad, placements: player.placements, team, arenaId: input.arenaId },
       balance,
@@ -66,7 +64,7 @@ export function createUnits(input: MatchInput, balance: Balance): BattleUnit[] {
       if (count === 0) continue;
       createdBySlot.set(group.slot, created + count);
 
-      for (const { x, y } of gridPositions(group, count, spacing, rowDirection)) {
+      for (const { x, y } of groupFormation(group, count, team, balance)) {
         units.push({
           id: units.length + 1,
           team,

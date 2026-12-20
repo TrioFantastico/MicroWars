@@ -1,4 +1,5 @@
 // Meydan ve baskın motorlarının ortak yerleşim/ayrışma yardımcıları.
+import type { Balance, Team } from '@microwars/shared';
 
 export interface Point {
   x: number;
@@ -32,6 +33,26 @@ export function gridPositions(
     });
   }
   return positions;
+}
+
+/**
+ * Grup dizilişi: bir grubun count biriminin konumları (meydan yerleşimi, baskın bırakması ve istemci
+ * önizlemesi için tek kaynak). İmza: `groupFormation(center, count, team, balance): Point[]`.
+ * Birimler center'da ortalanmış, 2·balance.battle.unitRadius aralıklı ızgaraya dizilir:
+ * ceil(sqrt(count)) sütun, satırlar soldan sağa dolar; dönüş sırası birimlerin id sırasıdır (i. eleman
+ * gruptaki i. birim). Takım 0'da ızgaranın ilk sırası üstte (y küçük). Takım 1'de sıra aynıdır ve x
+ * değerleri değişmez, yalnız ızgara y'de ters açılır: ilk sıra altta (y büyük). Yani takım 1'in i.
+ * konumu, takım 0'ın i. konumunun center.y'ye göre aynasıdır: (x, 2·center.y − y). Dikey arenada iki
+ * takımda da ilk sıra düşmana bakan öndedir. Baskında saldıran takım 0 dizilişini kullanır. Son sıra
+ * eksikse sola yaslanır; köy/arena sınırına kırpma yapmaz (çağıran yapar).
+ */
+export function groupFormation(
+  center: Point,
+  count: number,
+  team: Team,
+  balance: Balance,
+): Point[] {
+  return gridPositions(center, count, balance.battle.unitRadius * 2, team === 0 ? 1 : -1);
 }
 
 /**

@@ -59,7 +59,7 @@ interface PlayerAuth {
 }
 
 /** Maçta bir kez yollanan mesajlar; kopuk oyuncu için dönene kadar saklanır. */
-type OneTimeType = 'battleResult' | 'transition' | 'raidStart' | 'report';
+type OneTimeType = 'battleResult' | 'transition' | 'report';
 type OneTimeMessage = {
   [T in OneTimeType]: { type: T; payload: ServerMessagePayloads[T] };
 }[OneTimeType];
@@ -226,6 +226,17 @@ export function createMatchRoom({
       if (player) player.connected = true;
       const combatant = this.combatants.get(client.sessionId);
       for (const { type, payload } of combatant?.missed.splice(0) ?? []) client.send(type, payload);
+      this.sendRaidStart(client);
+    }
+
+    /**
+     * Baskın girdisini saldırana yollar. Baskın sürerken her dönüşte yinelenir: sayfayı yenileyen
+     * girdiyi kaybeder, aynı baskına kalan sürede baştan başlar.
+     */
+    sendRaidStart(client: Client): void {
+      if (this.state.phase !== 'raid' || !this.raidInput) return;
+      if (this.combatants.get(client.sessionId)?.team !== this.raidInput.attacker.team) return;
+      client.send(ServerMessage.RaidStart, this.raidInput, { afterNextPatch: true });
     }
 
     /** Oyuncu kendi isteğiyle çıktı veya yeniden bağlanma süresi doldu. */
@@ -339,12 +350,9 @@ export function createMatchRoom({
         if (this.state.phase === 'raid') this.advancePhase();
         return;
       }
-      for (const [sessionId, combatant] of this.combatants) {
-        if (combatant.team !== attacker.team) continue;
-        this.sendOnce(sessionId, combatant, {
-          type: ServerMessage.RaidStart,
-          payload: this.raidInput,
-        });
+      // Kopuk saldıran dönünce alır (onReconnect).
+      for (const client of this.clients) {
+        if (this.state.players.get(client.sessionId)?.connected) this.sendRaidStart(client);
       }
     }
 
@@ -484,8 +492,6 @@ export function createMatchRoom({
       const transfers = await this.settling;
       if (!battle || !match) return;
       for (const [sessionId, combatant] of this.combatants) {
-        // Baskın bitti: kopukken başlayan baskının girdisi artık işe yaramaz.
-        combatant.missed = combatant.missed.filter((m) => m.type !== ServerMessage.RaidStart);
         const { team } = combatant;
         const raidEarnings =
           transfers && team === battle.winner ? [transfers.loot, transfers.conquestBonus] : [];
