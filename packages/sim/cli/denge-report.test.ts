@@ -1,7 +1,7 @@
-import { balance } from '@microwars/shared';
+import { balance, createDefaultVillage, secondsToTicks } from '@microwars/shared';
 import { describe, expect, it } from 'vitest';
 import { createRng, stableHash, validateSquad } from '../src/index.js';
-import { buildDengeReport, randomSquad } from './denge-report.js';
+import { buildDengeReport, dropCommands, randomSquad } from './denge-report.js';
 
 describe('denge raporu', () => {
   const options = { matches: 4, seed: 42 };
@@ -49,5 +49,58 @@ describe('denge raporu', () => {
     expect(total.gold).toBeCloseTo(report.raid.avgLoot.gold * options.matches, 6);
     expect(total.wood).toBeCloseTo(report.raid.avgLoot.wood * options.matches, 6);
     expect(report.raid.avgLoot.gold + report.raid.avgLoot.wood).toBeGreaterThan(0);
+  });
+
+  it('akıllı bırakma da deterministiktir ve varsayılandan farklı rapor verir', () => {
+    const smart = { ...options, smartDrop: true };
+    const smartReport = buildDengeReport(balance, smart);
+    expect(stableHash(buildDengeReport(balance, smart))).toBe(stableHash(smartReport));
+    expect(stableHash(smartReport)).not.toBe(stableHash(report));
+  });
+
+  describe('bırakma komutları', () => {
+    const village = createDefaultVillage(balance);
+    const lane = balance.village.entryLane;
+    const laneX = (lane.minX + lane.maxX) / 2;
+    const unit = { hp: 1, maxHp: 1 };
+    const attacker = {
+      team: 0 as const,
+      slots: ['dev', 'barbar', 'okcu', 'buyucu', 'goblin'].map((championId, slot) => ({
+        slot,
+        championId,
+        level: 1,
+        units: [unit],
+        revived: 0,
+      })),
+    };
+    attacker.slots.push({ slot: 5, championId: 'okcu', level: 1, units: [], revived: 0 });
+
+    it('varsayılan: birimi olan tüm slotlar şerit ortasından tick 1', () => {
+      expect(dropCommands(attacker, village, balance, false)).toEqual(
+        [0, 1, 2, 3, 4].map((slot) => ({
+          type: 'raidDrop',
+          tick: 1,
+          slot,
+          x: laneX,
+          y: village.height / 2,
+        })),
+      );
+    });
+
+    it('akıllı: tank hemen, melee/ranged/aoe 2 sn, raider 4 sn sonra kaynak hizasından', () => {
+      const resource = village.structures.find(
+        (s) => balance.buildings[s.type]?.role === 'resource',
+      )!;
+      const drops = dropCommands(attacker, village, balance, true);
+      expect(drops.map((d) => (d.type === 'raidDrop' ? [d.slot, d.tick, d.x, d.y] : null))).toEqual(
+        [
+          [0, 1, laneX, village.height / 2],
+          [1, 1 + secondsToTicks(2), laneX, village.height / 2],
+          [2, 1 + secondsToTicks(2), laneX, village.height / 2],
+          [3, 1 + secondsToTicks(2), laneX, village.height / 2],
+          [4, 1 + secondsToTicks(4), laneX, resource.y],
+        ],
+      );
+    });
   });
 });
