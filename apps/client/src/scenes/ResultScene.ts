@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { SlotSurvivors } from '@microwars/shared';
 import { endReasonText } from '../battle/resultText';
 import { getSession, isOnline, resetSession, SceneKey } from '../flow/session';
+import { reportRows } from '../raid/report';
 import { Button } from '../ui/Button';
 import { SIDE_COLORS, type Side } from '../ui/side';
 import { addLabel, addTitle } from '../ui/text';
@@ -14,13 +15,18 @@ const COLUMN_DX = 240;
 const COLUMN_HEAD_Y = 280;
 const ROW_Y = 320;
 const ROW_GAP = 36;
+const REPORT_ROW_GAP = 48;
 const BUTTON_Y = 640;
 const BUTTON_DX = 160;
 const BUTTON_WIDTH = 260;
 
 const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
-/** Savaş sonucu: kazanan, bitiş nedeni ve iki tarafın slot başına sağ kalanları (sim'den). */
+/**
+ * Savaş sonucu: kazanan, bitiş nedeni ve iki tarafın slot başına sağ kalanları (sim'den).
+ * Online'da rapor (sunucunun 'report' mesajı) gelince savaş, baskın ve kazanç satırları;
+ * rapor gelince sahne yeniden açılır.
+ */
 export class ResultScene extends Phaser.Scene {
   constructor() {
     super(SceneKey.Result);
@@ -29,7 +35,8 @@ export class ResultScene extends Phaser.Scene {
   create(): void {
     const { width } = this.scale;
     const session = getSession();
-    const result = session.battleResult;
+    const report = isOnline(session) ? session.report : undefined;
+    const result = report?.battle ?? session.battleResult;
 
     addTitle(this, 'Sonuç', 64);
     if (!result) {
@@ -38,9 +45,18 @@ export class ResultScene extends Phaser.Scene {
       const won = result.winner === session.team;
       addTitle(this, won ? 'Zafer!' : 'Yenilgi', OUTCOME_Y);
       addLabel(this, width / 2, REASON_Y, endReasonText(result.reason, won), TextColors.primary);
-      const enemy = session.team === 0 ? 1 : 0;
-      this.addColumn(width / 2 - COLUMN_DX, 'own', result.slots[session.team]);
-      this.addColumn(width / 2 + COLUMN_DX, 'enemy', result.slots[enemy]);
+      if (report) {
+        reportRows(report, session.team).forEach((row, i) =>
+          addLabel(this, width / 2, COLUMN_HEAD_Y + i * REPORT_ROW_GAP, row, TextColors.primary),
+        );
+      } else {
+        const enemy = session.team === 0 ? 1 : 0;
+        this.addColumn(width / 2 - COLUMN_DX, 'own', result.slots[session.team]);
+        this.addColumn(width / 2 + COLUMN_DX, 'enemy', result.slots[enemy]);
+      }
+    }
+    if (isOnline(session) && !report) {
+      addLabel(this, width / 2, BUTTON_Y - ROW_GAP * 2, 'Rapor bekleniyor', TextColors.muted);
     }
 
     // Online oda tek maçlıktır: yeni maç Menü'den (Menü odadan çıkar).
