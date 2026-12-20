@@ -92,8 +92,8 @@ export function leadingSilenceS(
   return 0;
 }
 
-/** startS'ten sonrasının RMS'ine göre eşitleme kazancı. */
-export function levelGain(
+/** startS'ten sonrasının RMS'i (0-1). */
+export function soundRms(
   channels: readonly Float32Array[],
   sampleRate: number,
   startS: number,
@@ -105,7 +105,20 @@ export function levelGain(
     for (let i = from; i < c.length; i++) sum += c[i]! * c[i]!;
     n += Math.max(0, c.length - from);
   }
-  const rms = n > 0 ? Math.sqrt(sum / n) : 0;
+  return n > 0 ? Math.sqrt(sum / n) : 0;
+}
+
+/** startS'ten sonrasının RMS'ine göre eşitleme kazancı. */
+export function levelGain(
+  channels: readonly Float32Array[],
+  sampleRate: number,
+  startS: number,
+): number {
+  return gainForRms(soundRms(channels, sampleRate, startS));
+}
+
+/** RMS → eşitleme kazancı (üst/alt sınırlı). */
+export function gainForRms(rms: number): number {
   if (!(rms > 0)) return 1;
   return Math.max(LEVEL.minGain, Math.min(LEVEL.maxGain, LEVEL.targetRms / rms));
 }

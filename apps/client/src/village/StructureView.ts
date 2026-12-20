@@ -10,7 +10,7 @@ import type { IsoConfig } from '../iso/projection';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { STRUCTURE_ORIGIN, structureFrame } from '../sprites/structureAtlas';
 import { structureSprite, type StructureSprite } from '../sprites/structureSprites';
-import { Colors, FONT_FAMILY, FontSize, mixColor, TextColors } from '../ui/theme';
+import { Colors, mixColor } from '../ui/theme';
 import {
   footprintCorners,
   structureSpriteScale,
@@ -30,8 +30,6 @@ const BOX_TINT = 0.6;
 const HP_BAR = { widthRatio: 0.5, height: 4, gap: 4, backAlpha: 0.6 } as const;
 /** Atış izinin çıktığı nokta: görsel yüksekliğinin bu oranı kadar yukarıda. */
 const MUZZLE_RATIO = 0.6;
-/** Köy ekranı seviye rozeti: görselin üstünde, yarı saydam koyu zeminli küçük yazı. */
-const BADGE = { gap: 2, background: 'rgba(27, 31, 42, 0.85)', padding: { x: 5, y: 1 } } as const;
 
 /** Yapının balance'taki taban boyutu (bina veya savunma); bilinmeyen tür 1x1. */
 export function structureSizeOf(type: StructureTypeId): StructureSize {
@@ -61,7 +59,6 @@ export class StructureView {
   private flashUntil = 0;
   private destroyed = false;
   private tint: number | null = null;
-  private badge: Phaser.GameObjects.Text | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -162,27 +159,6 @@ export class StructureView {
       else this.body.setTint(color);
     }
     this.drawBox();
-  }
-
-  /** Köy ekranı: yapının üstünde küçük rozet (ör. seviye); null gizler. */
-  setBadge(text: string | null): void {
-    if (text === null) {
-      this.badge?.setVisible(false);
-      return;
-    }
-    if (!this.badge) {
-      this.badge = this.container.scene.add
-        .text(0, -this.height - BADGE.gap, '', {
-          fontFamily: FONT_FAMILY,
-          fontSize: FontSize.tiny,
-          color: TextColors.primary,
-          backgroundColor: BADGE.background,
-          padding: BADGE.padding,
-        })
-        .setOrigin(0.5, 1);
-      this.container.add(this.badge);
-    }
-    this.badge.setText(text).setVisible(true);
   }
 
   destroy(): void {

@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/SoundManager';
 import { countUpResources, popIn } from '../ui/resultFx';
+import { displayName } from '../ui/names';
+import { addResourceLabel } from '../ui/ResourceText';
 import type { SlotSurvivors } from '@microwars/shared';
 import { endReasonText } from '../battle/resultText';
 import { getSession, isOnline, resetSession, SceneKey } from '../flow/session';
@@ -63,14 +65,14 @@ export class ResultScene extends Phaser.Scene {
       const defender = report ? defenderReport(report, session.team) : null;
       if (defender) {
         addTitle(this, defender.headline, DEFENDER.headlineY);
-        addLabel(this, width / 2, DEFENDER.prizeY, defender.prize, TextColors.primary);
-        addLabel(this, width / 2, DEFENDER.netY, defender.net, TextColors.primary);
+        this.label(DEFENDER.prizeY, defender.prize, TextColors.primary);
+        this.label(DEFENDER.netY, defender.net, TextColors.primary);
         defender.rows.forEach((row, i) =>
-          addLabel(this, width / 2, DEFENDER.rowsY + i * REPORT_ROW_GAP, row),
+          this.label(DEFENDER.rowsY + i * REPORT_ROW_GAP, row, TextColors.muted),
         );
       } else if (report) {
         reportRows(report, session.team).forEach((row, i) =>
-          addLabel(this, width / 2, COLUMN_HEAD_Y + i * REPORT_ROW_GAP, row, TextColors.primary),
+          this.label(COLUMN_HEAD_Y + i * REPORT_ROW_GAP, row, TextColors.primary),
         );
       } else {
         const enemy = session.team === 0 ? 1 : 0;
@@ -151,10 +153,15 @@ export class ResultScene extends Phaser.Scene {
         .text(
           x,
           ROW_Y + i * ROW_GAP,
-          `${s.championId}: ${s.survivors.length} / ${s.startCount}`,
+          `${displayName(s.championId)}: ${s.survivors.length} / ${s.startCount}`,
           style(TextColors.primary),
         )
         .setOrigin(0.5);
     });
+  }
+
+  /** Ortalı rapor satırı; altın/odun ikonlu. */
+  private label(y: number, text: string, color: string): void {
+    addResourceLabel(this, this.scale.width / 2, y, text, color, FontSize.small, FONT_FAMILY);
   }
 }

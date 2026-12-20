@@ -11,7 +11,7 @@ export interface SoundProfile {
   shot?: SoundId;
   /** Saldırı animasyonunun vuruş karesinde (yakın dövüş, ağır). */
   swing?: SoundId;
-  /** İsabet: yalnız kaynağı belli 'damage' olayında (yerel sim). */
+  /** İsabet: yalnız kaynağı belli 'damage' olayında (yerel sim ve online savaş). */
   impact?: SoundId;
   /** Yürüme animasyonunun yere basma karesinde. */
   step?: SoundId;

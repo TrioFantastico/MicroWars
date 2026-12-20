@@ -27,9 +27,10 @@ export interface AttackCue {
 }
 
 /**
- * Güvenilir atış verisi: yalnızca kaynağı ve hedefi belli 'damage' olayları (yerel sim; sunucu
- * bu olayı yollamaz, o zaman boş döner). Okçu (ranged) ok, büyücü (aoe) büyü; bir kaynak bir
- * tick'te bir kez (alan hasarı her hedef için olay üretir).
+ * Güvenilir atış verisi: yalnızca kaynağı ve hedefi belli 'damage' olayları (yerel sim ve
+ * online savaş: sunucu menzilli birimlerin hasarını battleEvents ile yollar, #80). Okçu
+ * (ranged) ok, büyücü (aoe) büyü; bir kaynak bir tick'te bir kez (alan hasarı her hedef için
+ * olay üretir).
  */
 export function attackCues(
   events: readonly SimEvent[],

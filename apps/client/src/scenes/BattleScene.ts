@@ -47,6 +47,8 @@ import { screenToWorld } from '../iso/projection';
 import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer, LAYER_SPAN } from '../iso/depth';
 import { groupScreenRadii } from '../placement/groupShape';
+import { uiImage } from '../ui/uiImages';
+import { displayName } from '../ui/names';
 import { SIDE_COLORS, sideOf, type Side } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
@@ -62,8 +64,13 @@ const SEED_RANGE = 0x7fffffff;
 
 /** Alt şerit: solda kendi, sağda rakip slotları (px). */
 const SLOT = { width: 104, height: 64, gap: 8, margin: 24, y: 664 } as const;
-const HP_BAR = { y: 608, height: 14 } as const;
-const SIDE_LABEL_Y = 588;
+/**
+ * Üst şerit can barları: solda kendi, sağda rakip, ortada sayaç. Rakip barı sağ üstteki ses
+ * butonuna değmesin diye sağdan rightMargin kadar içeride biter. Kendi barı soldan, rakibinki
+ * sağdan dolar (boşalırken kenara çekilir).
+ */
+const TOP_HP = { y: 40, height: 16, width: 440, margin: 24, rightMargin: 80, labelY: 15 } as const;
+const TIMER_FONT = '44px';
 const SLOT_NAME_DY = -14;
 const SLOT_COUNT_DY = 12;
 
@@ -71,6 +78,8 @@ const SLOT_COUNT_DY = 12;
 const METEOR_ID = 'meteor';
 /** Alt şerit ortasındaki meteor butonu (iki slot grubu arasındaki boşluk, px). */
 const METEOR_BUTTON = { width: 112, height: 100, y: 648, nameDy: -16, chargesDy: 18 } as const;
+/** Meteor ikonu (px) ve kullanılamazken soluklığı. */
+const METEOR_ICON = { size: 48, dy: -14, disabledAlpha: 0.4 } as const;
 /** Olay ya da red gelmezse (sim sessizce yok saydı) bekleme bu süre sonra açılır (ağ, oyun değeri değil). */
 const ABILITY_PENDING_TIMEOUT_MS = 3000;
 const AIM_ALPHA = { fill: 0.25, stroke: 0.9 } as const;
@@ -90,7 +99,7 @@ const otherTeam = (team: Team): Team => (team === 0 ? 1 : 0);
  * değerleyerek çizer. Kural hesaplamaz; savaşı kaynağın onEnd'i bitirir.
  */
 export class BattleScene extends PhaseScene {
-  protected readonly heading = 'Meydan Savaşı';
+  protected readonly heading = '';
   /** Kazanınca Geçiş; kaybedince antrenmanda Sonuç, online'da "Rakip karar veriyor". */
   protected get next(): SceneKey {
     const session = getSession();
@@ -120,7 +129,8 @@ export class BattleScene extends PhaseScene {
   private meteorView?: MeteorView;
   private meteorButton?: {
     bg: Phaser.GameObjects.Rectangle;
-    name: Phaser.GameObjects.Text;
+    /** Meteor görseli (assets/ui/meteor) ya da yoksa "Meteor" yazısı. */
+    name: Phaser.GameObjects.Text | Phaser.GameObjects.Image;
     charges: Phaser.GameObjects.Text;
   };
   private aimGhost?: Phaser.GameObjects.Graphics;
@@ -212,11 +222,17 @@ export class BattleScene extends PhaseScene {
     this.timerText = this.add
       .text(x, y, String(this.durationSeconds()), {
         fontFamily: FONT_FAMILY,
-        fontSize: FontSize.heading,
+        fontSize: TIMER_FONT,
+        fontStyle: 'bold',
         color: TextColors.primary,
       })
       .setOrigin(0.5);
     return this.timerText;
+  }
+
+  /** Sayaç üst şeridin ortasında, iki can barının arasında. */
+  protected override timerX(): number {
+    return this.scale.width / 2;
   }
 
   /** İleri yok: solda kendi, sağda rakibin slotları; kalan asker ve can oranı. */
@@ -389,7 +405,12 @@ export class BattleScene extends PhaseScene {
     const bg = this.add
       .rectangle(x, METEOR_BUTTON.y, METEOR_BUTTON.width, METEOR_BUTTON.height, Colors.panel)
       .setStrokeStyle(2, Colors.accent);
-    const name = this.addText(x, METEOR_BUTTON.y + METEOR_BUTTON.nameDy, 'Meteor', FontSize.small);
+    const icon = uiImage('meteor');
+    const name = icon
+      ? this.add
+          .image(x, METEOR_BUTTON.y + METEOR_ICON.dy, icon)
+          .setDisplaySize(METEOR_ICON.size, METEOR_ICON.size)
+      : this.addText(x, METEOR_BUTTON.y + METEOR_BUTTON.nameDy, 'Meteor', FontSize.small);
     const charges = this.addText(x, METEOR_BUTTON.y + METEOR_BUTTON.chargesDy, '', FontSize.small);
     this.meteorButton = { bg, name, charges };
     const hintY = height - BOTTOM_BAR_HEIGHT / 2;
@@ -422,7 +443,8 @@ export class BattleScene extends PhaseScene {
     );
     b.bg.setStrokeStyle(2, usable ? Colors.accent : Colors.panelHover);
     const color = usable ? TextColors.primary : TextColors.disabled;
-    b.name.setColor(color);
+    if (b.name instanceof Phaser.GameObjects.Text) b.name.setColor(color);
+    else b.name.setAlpha(usable ? 1 : METEOR_ICON.disabledAlpha);
     b.charges.setColor(color);
     b.charges.setText(
       state === 'pending' ? 'Bekliyor…' : `Hak: ${remainingCharges(this.targeting)}`,
@@ -482,23 +504,30 @@ export class BattleScene extends PhaseScene {
         this.add
           .rectangle(x, SLOT.y, SLOT.width, SLOT.height, Colors.panel)
           .setStrokeStyle(2, color),
-        this.addText(x, SLOT.y + SLOT_NAME_DY, championId, FontSize.tiny),
+        this.addText(x, SLOT.y + SLOT_NAME_DY, displayName(championId), FontSize.tiny),
         count,
       ]);
       return count;
     });
-    const hpFill = this.add
-      .rectangle(left, HP_BAR.y, total, HP_BAR.height, color)
-      .setOrigin(0, 0.5);
+    return { counts, startHp: squadStartHp(squad, balance.champions), hpFill: this.topHpBar(side) };
+  }
+
+  /** Üst şeritte takımın can barı (değer: slot oranlarının ortalaması, teamSummary). */
+  private topHpBar(side: Side): Phaser.GameObjects.Rectangle {
+    const own = side === 'own';
+    const x = own ? TOP_HP.margin : this.scale.width - TOP_HP.rightMargin;
+    const originX = own ? 0 : 1;
+    const fill = this.add
+      .rectangle(x, TOP_HP.y, TOP_HP.width, TOP_HP.height, SIDE_COLORS[side].unit)
+      .setOrigin(originX, 0.5);
     this.ui.add([
-      this.add.rectangle(left, HP_BAR.y, total, HP_BAR.height, Colors.hpBack).setOrigin(0, 0.5),
-      hpFill,
-      this.addText(left, SIDE_LABEL_Y, side === 'own' ? 'Sen' : 'Rakip', FontSize.tiny).setOrigin(
-        0,
-        0.5,
-      ),
+      this.add
+        .rectangle(x, TOP_HP.y, TOP_HP.width, TOP_HP.height, Colors.hpBack)
+        .setOrigin(originX, 0.5),
+      fill,
+      this.addText(x, TOP_HP.labelY, own ? 'Sen' : 'Rakip', FontSize.tiny).setOrigin(originX, 0.5),
     ]);
-    return { counts, startHp: squadStartHp(squad, balance.champions), hpFill };
+    return fill;
   }
 
   /** Takımın rakip tarafa doğru ekran yönü (ileri atılma için). */

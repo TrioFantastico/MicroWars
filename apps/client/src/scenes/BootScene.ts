@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { SceneKey } from '../flow/session';
 import { hasResumeToken, resumeMatch } from '../net/OnlineMatch';
 import { loadChampionSprites } from '../sprites/championSprites';
+import { loadEffectSprites } from '../sprites/effectSprites';
+import { loadUiImages } from '../ui/uiImages';
 import { loadStructureSprites } from '../sprites/structureSprites';
 import { loadTerrain } from '../terrain/TerrainLayer';
 
@@ -20,10 +22,12 @@ export class BootScene extends Phaser.Scene {
     // Geliştirmede ?sestest=1: yüklemeden sonra ses listesi (maça dönülmez).
     const soundTest =
       import.meta.env.DEV && new URLSearchParams(location.search).get('sestest') === '1';
-    // Yükleyici paylaşıldığı için sırayla: şampiyonlar, yapılar, zemin.
+    // Yükleyici paylaşıldığı için sırayla: şampiyonlar, yapılar, zemin, efektler, arayüz.
     void loadChampionSprites(this)
       .then(() => loadStructureSprites(this))
       .then(() => loadTerrain(this))
+      .then(() => loadEffectSprites(this))
+      .then(() => loadUiImages(this))
       .then(async () => {
         if (soundTest || !hasResumeToken()) return false;
         try {

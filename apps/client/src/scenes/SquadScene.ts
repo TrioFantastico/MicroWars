@@ -4,6 +4,7 @@ import { getSavedSquad, SceneKey, setSavedSquad } from '../flow/session';
 import { addToDraft, canAdd, clearSlot, isComplete, type SquadDraft } from '../flow/squad';
 import { addChampionThumb, setChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
 import { addLabel, addTitle } from '../ui/text';
 import { TextColors } from '../ui/theme';
 import { addLockIcon } from '../villageScreen/lockIcon';
@@ -96,10 +97,17 @@ export class SquadScene extends Phaser.Scene {
     championIds.forEach((id, i) => {
       const x = cx - listWidth / 2 + CHAMPION_WIDTH / 2 + i * (CHAMPION_WIDTH + SLOT_GAP);
       const behavior = balance.champions[id]?.behavior ?? '';
-      const button = new Button(this, x, 460, `${id}\n${behavior}`, () => this.onChampion(id), {
-        width: CHAMPION_WIDTH,
-        height: CHAMPION_HEIGHT,
-      });
+      const button = new Button(
+        this,
+        x,
+        460,
+        `${displayName(id)}\n${behavior}`,
+        () => this.onChampion(id),
+        {
+          width: CHAMPION_WIDTH,
+          height: CHAMPION_HEIGHT,
+        },
+      );
       const thumb = addChampionThumb(this, id, x + CHAMPION_THUMB.dx, 460, CHAMPION_THUMB.size);
       if (thumb) button.setLabelOffset(CHAMPION_THUMB.labelDx, 0);
       const lock = addLockIcon(
@@ -145,7 +153,7 @@ export class SquadScene extends Phaser.Scene {
       const thumb = this.slotThumbs[slot];
       if (!button || !thumb) return;
       const shown = setChampionThumb(thumb, id ?? null, SLOT_THUMB.size);
-      button.setText(id ?? '+').setLabelOffset(0, shown ? SLOT_THUMB.labelDy : 0);
+      button.setText(id ? displayName(id) : '+').setLabelOffset(0, shown ? SLOT_THUMB.labelDy : 0);
       const locked = id !== null && id !== undefined && isLocked(id, unlocked);
       if (locked) thumb.setTint(LOCKED_TINT);
       else thumb.clearTint();

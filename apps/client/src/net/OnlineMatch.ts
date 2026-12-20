@@ -43,6 +43,7 @@ import { ServerClock } from './clock';
 import { getDeviceId } from './device';
 import {
   classifyJoinError,
+  isRateLimited,
   isAbilityRejection,
   NET_ERROR_TEXT,
   serverErrorNotice,
@@ -151,8 +152,8 @@ export async function connectMatch(game: Phaser.Game): Promise<OnlineMatch> {
   try {
     endpoints = serverEndpoints(SERVER_URL);
     ({ token } = await guestLogin(endpoints.http, getDeviceId()));
-  } catch {
-    throw new NetError('unreachable');
+  } catch (error) {
+    throw new NetError(isRateLimited(error) ? 'rateLimited' : 'unreachable');
   }
   const options: CreateRoomOptions = { token, squad: [...session.squad] };
   const client = new Client(endpoints.ws);

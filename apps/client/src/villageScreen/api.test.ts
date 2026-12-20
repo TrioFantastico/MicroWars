@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { HTTP_TOO_MANY_REQUESTS } from '../net/errors';
 import type { VillageLayout } from '@microwars/shared';
 import {
   fetchPlayer,
@@ -326,5 +327,49 @@ describe('unlockChampion', () => {
     const unlocked = await unlockChampion('http://h', 'd', 'tok', 'dev', asFetch(fetchFn));
     expect(unlocked).toMatchObject({ token: 'tok', result: { ok: false, status: 400 } });
     expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each(['sunucu gövdesiyle', 'gövdesiz'])('hız sınırı (%s)', (scenario) => {
+  const status = HTTP_TOO_MANY_REQUESTS;
+  const limited = () =>
+    scenario === 'gövdesiz'
+      ? new Response(null, { status })
+      : serverError(status, 'rateLimited', 'Çok fazla istek, biraz bekleyip yeniden dene');
+  const error = { code: 'rateLimited', message: 'Çok hızlı denedin, birkaç saniye bekle.' };
+
+  it('menü profilini yüklerken uyarır', async () => {
+    const fetchFn = asFetch(fakeFetch(okRoutes({ '/me': limited })));
+    await expect(fetchPlayer('http://h', 'd', fetchFn)).rejects.toMatchObject(error);
+  });
+
+  it.each(['/me', '/me/village'])('köy yüklenirken %s hatasını iletir', async (path) => {
+    const fetchFn = asFetch(fakeFetch(okRoutes({ [path]: limited })));
+    await expect(fetchVillageScreen('http://h', 'd', fetchFn)).rejects.toMatchObject(error);
+  });
+
+  it('oturum yenilenirken hız sınırını iletir', async () => {
+    const fetchFn = fakeFetch({
+      '/me/village': () => new Response(null, { status: 401 }),
+      '/auth/guest': limited,
+    });
+    await expect(saveVillage('http://h', 'd', 'tok', BODY, asFetch(fetchFn))).rejects.toMatchObject(
+      error,
+    );
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('kayıt, yükseltme ve kilit açmada yeniden giriş yapmadan uyarır', async () => {
+    const fetchFn = fakeFetch({
+      '/me/village': limited,
+      '/me/village/upgrade': limited,
+      '/champions/unlock': limited,
+    });
+    const args = ['http://h', 'd', 'tok'] as const;
+    const expected = { result: { ok: false, status, error } };
+    expect(await saveVillage(...args, BODY, asFetch(fetchFn))).toMatchObject(expected);
+    expect(await upgradeDefense(...args, 'id', asFetch(fetchFn))).toMatchObject(expected);
+    expect(await unlockChampion(...args, 'dev', asFetch(fetchFn))).toMatchObject(expected);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
   });
 });

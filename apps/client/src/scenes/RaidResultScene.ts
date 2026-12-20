@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/SoundManager';
 import { countUpResources, popIn } from '../ui/resultFx';
+import { displayName } from '../ui/names';
+import { addResourceLabel } from '../ui/ResourceText';
 import {
   balance,
   createDefaultVillage,
@@ -44,7 +46,7 @@ export class RaidResultScene extends Phaser.Scene {
       const summary = raidSummary(result, data.village ?? createDefaultVillage(balance));
       addLabel(this, width / 2, REASON_Y, raidEndReasonText(result.reason), TextColors.primary);
       const rows = [
-        `Yıkılan yapılar: ${summary.destroyed.length ? summary.destroyed.join(', ') : 'yok'}`,
+        `Yıkılan yapılar: ${summary.destroyed.length ? summary.destroyed.map(displayName).join(', ') : 'yok'}`,
         `Verilen hasar: ${Math.round(summary.totalDamage)}`,
         `Ganimet: ${Math.floor(summary.loot.gold)} altın, ${Math.floor(summary.loot.wood)} odun`,
       ];
@@ -53,13 +55,15 @@ export class RaidResultScene extends Phaser.Scene {
         sound.play('victory');
       }
       rows.forEach((row, i) =>
-        this.add
-          .text(width / 2, ROW_Y + i * ROW_GAP, row, {
-            fontFamily: FONT_FAMILY,
-            fontSize: FontSize.body,
-            color: TextColors.primary,
-          })
-          .setOrigin(0.5),
+        addResourceLabel(
+          this,
+          width / 2,
+          ROW_Y + i * ROW_GAP,
+          row,
+          TextColors.primary,
+          FontSize.body,
+          FONT_FAMILY,
+        ),
       );
     }
     const buttons: { label: string; onClick: () => void }[] = [

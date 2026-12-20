@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { countUpText, hasResourceNumbers } from './countUp';
+import { ResourceText } from './ResourceText';
 
 /** Görsel sabitler. */
 const POP = { ms: 450, from: 0.3, ease: 'Back.easeOut' } as const;
@@ -14,8 +15,9 @@ export function popIn(scene: Phaser.Scene, text: Phaser.GameObjects.Text): void 
 /** Sahnedeki altın/odun içeren yazılar sıfırdan sayarak gerçek değere çıkar. */
 export function countUpResources(scene: Phaser.Scene): void {
   const texts = scene.children.list.filter(
-    (o): o is Phaser.GameObjects.Text =>
-      o instanceof Phaser.GameObjects.Text && hasResourceNumbers(o.text),
+    (o): o is Phaser.GameObjects.Text | ResourceText =>
+      (o instanceof Phaser.GameObjects.Text || o instanceof ResourceText) &&
+      hasResourceNumbers(o.text),
   );
   if (!texts.length) return;
   const finals = texts.map((t) => t.text);

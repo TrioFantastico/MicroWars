@@ -3,13 +3,16 @@ import { currentArena, getSession, isOnline, type SceneKey } from '../flow/sessi
 import { ArenaView } from '../iso/ArenaView';
 import { focusView, ownHalfBounds, type CameraView, type Viewport } from '../iso/camera';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
 import { Countdown } from '../ui/Countdown';
 import { MS_PER_SECOND } from '../flow/time';
 import { addLabel, addTitle } from '../ui/text';
 import { Colors } from '../ui/theme';
 
 /** UI yerleşimi: üst 64 px başlık/sayaç, alt 144 px bilgi ve butonlar (arena y 64-576). */
-const TOP_BAR_Y = 32;
+export const TOP_BAR_Y = 32;
+/** Sayacın varsayılan yeri: sağ üst (sağ kenardan px). */
+const TIMER_RIGHT = 80;
 const INFO_Y = 600;
 const BUTTON_Y = 672;
 /** Arenanın üst ve alt şeritleri (px); yazıların okunması için yarı saydam koyu zemin. */
@@ -31,6 +34,7 @@ export abstract class PhaseScene extends Phaser.Scene {
   protected uiCamera!: Phaser.Cameras.Scene2D.Camera;
   private leaving = false;
 
+  /** Üst şerit başlığı; boşsa başlık yok (savaş üst şeridi can barlarına ayrılır). */
   protected abstract readonly heading: string;
   protected abstract readonly next: SceneKey;
   /** Sonraki sahneye verilecek veri (ör. bekleme nedeni). */
@@ -62,7 +66,8 @@ export abstract class PhaseScene extends Phaser.Scene {
         )
         .setOrigin(0),
     ]);
-    this.ui.add([addTitle(this, this.heading, TOP_BAR_Y), this.createTimer(width - 80, TOP_BAR_Y)]);
+    if (this.heading) this.ui.add(addTitle(this, this.heading, TOP_BAR_Y));
+    this.ui.add(this.createTimer(this.timerX(), TOP_BAR_Y));
     this.buildBottomBar();
 
     this.uiCamera = this.cameras.add(0, 0, width, height);
@@ -89,11 +94,18 @@ export abstract class PhaseScene extends Phaser.Scene {
     return this.countdown.gameObject;
   }
 
+  /** Sayacın x'i (varsayılan sağ üst). */
+  protected timerX(): number {
+    return this.scale.width - TIMER_RIGHT;
+  }
+
   /** Alt şerit içeriği: kadro bilgisi, antrenmanda "İleri". Yerleşim kendi çubuğunu kurar. */
   protected buildBottomBar(): void {
     const { width } = this.scale;
     const session = getSession();
-    this.ui.add(addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.join(', ')}`));
+    this.ui.add(
+      addLabel(this, width / 2, INFO_Y, `Kadro: ${session.squad.map(displayName).join(', ')}`),
+    );
     if (!isOnline(session)) {
       this.ui.add(new Button(this, width / 2, BUTTON_Y, 'İleri', () => this.leave()));
     }

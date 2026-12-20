@@ -1,7 +1,13 @@
 import Phaser from 'phaser';
 import { sound, type PlayOptions } from '../audio/SoundManager';
 import { RECIPES, type SoundId } from '../audio/recipes';
-import { fileForSound, LOOP_FILES, type LoopFile } from '../audio/fileSounds';
+import {
+  fileForSound,
+  LOOP_FILES,
+  ONE_SHOT_FILES,
+  type LoopFile,
+  type OneShotFile,
+} from '../audio/fileSounds';
 import { balance } from '@microwars/shared';
 import { COLLAPSE_FX } from '../effects/impactConfig';
 import { SceneKey } from '../flow/session';
@@ -10,7 +16,7 @@ import { addLabel, addTitle } from '../ui/text';
 import { FontSize, TextColors } from '../ui/theme';
 
 /** Izgara (px). */
-const GRID = { columns: 5, left: 140, top: 130, dx: 250, dy: 62, width: 236, height: 52 } as const;
+const GRID = { columns: 6, left: 116, top: 130, dx: 210, dy: 54, width: 200, height: 46 } as const;
 /** Etiketin sonunda kaynak: dosya mı, sentez mi. */
 const SOURCE_TEXT = { file: '[dosya]', synth: '[sentez]', loading: '[…]', none: '[yok]' } as const;
 const STATUS_REFRESH_MS = 500;
@@ -26,8 +32,12 @@ interface Entry {
   label: string;
   id?: SoundId;
   loop?: LoopFile;
+  /** Dosyanın belirli çeşidi (1: <ad>, 2: <ad>_2 …). */
+  variant?: { name: OneShotFile; n: number };
   options?: PlayOptions;
 }
+
+const variantFile = (name: string, n: number): string => (n === 1 ? name : `${name}_${n}`);
 
 /**
  * Geliştirme: ?sestest=1 ile her sesi tek tek dinleme listesi (Boot yalnız geliştirmede açar).
@@ -42,6 +52,13 @@ export class SoundTestScene extends Phaser.Scene {
 
   create(): void {
     addTitle(this, 'Ses testi', 40);
+    // Çeşit listesi dosya istekleri bitince belli olur.
+    void sound.whenFilesFetched().then(() => {
+      if (this.scene.isActive()) this.buildGrid();
+    });
+  }
+
+  private buildGrid(): void {
     addLabel(
       this,
       this.scale.width / 2,
@@ -63,6 +80,13 @@ export class SoundTestScene extends Phaser.Scene {
       },
       { label: 'bina (en büyük)', id: 'buildingCollapse', options: { intensity: 1 } },
       ...LOOP_FILES.map((loop) => ({ label: `${loop} (aç/kapa)`, loop })),
+      // Birden çok çeşidi olan her ses: her çeşit ayrı (dB: ham düzey, ×: eşitleme kazancı).
+      ...(Object.keys(ONE_SHOT_FILES) as OneShotFile[]).flatMap((name) => {
+        const variants = sound.fetchedVariants(name);
+        return variants.length < 2
+          ? []
+          : variants.map((n) => ({ label: variantFile(name, n), variant: { name, n } }));
+      }),
     ];
     const buttons = entries.map((e, i) => {
       const x = GRID.left + (i % GRID.columns) * GRID.dx;
@@ -108,6 +132,10 @@ export class SoundTestScene extends Phaser.Scene {
   private readonly playingLoops = new Set<LoopFile>();
 
   private playEntry(e: Entry): void {
+    if (e.variant) {
+      sound.playVariant(e.variant.name, e.variant.n, { pan: this.pan || undefined });
+      return;
+    }
     if (e.id) {
       sound.play(e.id, { ...e.options, pan: this.pan || undefined });
       return;
@@ -121,6 +149,13 @@ export class SoundTestScene extends Phaser.Scene {
 
   /** "ad [dosya]" / "ad [sentez]"; döngünün sentezi yoksa "[yok]". */
   private labelOf(e: Entry): string {
+    if (e.variant) {
+      const info = sound.variants(e.variant.name).find((v) => v.variant === e.variant!.n);
+      // Çözme ilk dokunuşta: o zamana kadar düzey bilinmez.
+      return info
+        ? `${e.label}\n${info.rmsDb.toFixed(0)} dB ×${info.gain.toFixed(1)}`
+        : `${e.label}\n${SOURCE_TEXT.file}`;
+    }
     const name = e.loop ?? (e.id ? fileForSound(e.id) : undefined);
     if (!name) return `${e.label} ${SOURCE_TEXT.synth}`;
     const status = sound.fileStatus(name);

@@ -6,6 +6,8 @@ import { getDeviceId } from '../net/device';
 import { SERVER_URL, serverEndpoints } from '../net/serverUrl';
 import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
+import { addResourceLabel, ResourceText } from '../ui/ResourceText';
 import { addLabel, addTitle } from '../ui/text';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { SoundToggle } from '../ui/SoundToggle';
@@ -35,6 +37,7 @@ import {
 } from './draft';
 import { championUnlockRows, unlockErrorText } from './champions';
 import { screenToTile, screenToVillagePoint } from './tilePick';
+import { isRateLimited, NET_ERROR_TEXT } from '../net/errors';
 import { markUnlocked, setUnlockedChampions } from './unlockStore';
 import { defenseUpgradeInfo, formatStatChange, resourceLabel, upgradeErrorText } from './upgrade';
 
@@ -83,6 +86,8 @@ const SELECTION_LINE = { width: 2, alpha: 1 } as const;
 const MESSAGE_Y = 300;
 const ERROR_BUTTON_Y = 420;
 const UNREACHABLE_TEXT = 'Sunucuya bağlanılamadı';
+const connectionErrorText = (error: unknown): string =>
+  isRateLimited(error) ? NET_ERROR_TEXT.rateLimited : UNREACHABLE_TEXT;
 const SAVED_TEXT = 'Kaydedildi';
 const SAVING_TEXT = 'Kaydediliyor…';
 const UPGRADE_TEXT = 'Yükselt';
@@ -99,21 +104,11 @@ const MENU_CONFIRM_TEXT = 'Kaydetmeden çık?';
 const HINT_NONE = 'Taşımak için bir savunmayı sürükle';
 const HINT_DEFENSE = 'Sürükleyerek taşı';
 const HINT_FIXED = 'Taşınamaz';
-/** Panelde gösterilen yapı adları (görsel metin); listede yoksa tür id'si. */
-const STRUCTURE_LABELS: Readonly<Record<string, string>> = {
-  belediye: 'Belediye',
-  altin_madeni: 'Altın Madeni',
-  oduncu: 'Oduncu',
-  okcu_kulesi: 'Okçu Kulesi',
-  havan: 'Havan',
-  barikat: 'Barikat',
-};
-
 type PanelTab = 'structures' | 'champions';
 
 interface ChampionRowView {
   id: string;
-  cost: Phaser.GameObjects.Text;
+  cost: ResourceText;
   reason: Phaser.GameObjects.Text;
   button: Button;
 }
@@ -162,10 +157,10 @@ export class VillageScene extends Phaser.Scene {
   private panelHint?: Phaser.GameObjects.Text;
   private panelLevel?: Phaser.GameObjects.Text;
   private panelStats?: Phaser.GameObjects.Text;
-  private panelCost?: Phaser.GameObjects.Text;
+  private panelCost?: ResourceText;
   private panelReason?: Phaser.GameObjects.Text;
   private upgradeButton?: Button;
-  private resources?: Phaser.GameObjects.Text;
+  private resources?: ResourceText;
   private undoButton?: Button;
   private resetButton?: Button;
   private saveButton?: Button;
@@ -228,7 +223,7 @@ export class VillageScene extends Phaser.Scene {
       data = await fetchVillageScreen(serverEndpoints(SERVER_URL).http, getDeviceId());
     } catch (error) {
       console.warn('köy ekranı yüklenemedi', error);
-      if (this.alive) this.showUnreachable();
+      if (this.alive) this.showUnreachable(error);
       return;
     }
     if (this.alive) this.showVillage(data);
@@ -305,7 +300,15 @@ export class VillageScene extends Phaser.Scene {
       );
     this.panelLevel = panelLine(PANEL.levelDy, TextColors.primary);
     this.panelStats = panelLine(PANEL.statsDy);
-    this.panelCost = panelLine(PANEL.costDy, TextColors.primary);
+    this.panelCost = addResourceLabel(
+      this,
+      panelCenter,
+      this.panelTop + PANEL.costDy,
+      '',
+      TextColors.primary,
+      FontSize.small,
+      FONT_FAMILY,
+    );
     this.panelReason = panelLine(PANEL.reasonDy, TextColors.warning);
     this.upgradeButton = new Button(
       this,
@@ -315,13 +318,15 @@ export class VillageScene extends Phaser.Scene {
       () => void this.upgrade(),
       { width: PANEL.width - 2 * PANEL.padding },
     );
-    this.resources = addLabel(
+    this.resources = addResourceLabel(
       this,
       width - RESOURCES_RIGHT_MARGIN,
       TOP_BAR_Y,
       '',
       TextColors.primary,
-    ).setOrigin(1, 0.5);
+      FontSize.small,
+      FONT_FAMILY,
+    ).setOrigin(1);
 
     this.ui.add([
       this.resources,
@@ -428,9 +433,13 @@ export class VillageScene extends Phaser.Scene {
         addChampionThumb(this, id, thumbX, y, CHAMPION_ROW.thumbSize) ??
         this.add.circle(thumbX, y, CHAMPION_ROW.fallbackRadius, Colors.ownUnit);
       const name = text(textX, y + CHAMPION_ROW.nameDy, FontSize.small, TextColors.primary).setText(
-        id,
+        displayName(id),
       );
-      const cost = text(textX, y + CHAMPION_ROW.costDy, FontSize.tiny, TextColors.muted);
+      const cost = new ResourceText(this, textX, y + CHAMPION_ROW.costDy, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: FontSize.tiny,
+        color: TextColors.muted,
+      }).setOrigin(0);
       const reason = text(left, y + CHAMPION_ROW.reasonDy, FontSize.tiny, TextColors.warning)
         .setOrigin(0, 0)
         .setWordWrapWidth(PANEL.width - 2 * PANEL.padding);
@@ -528,7 +537,7 @@ export class VillageScene extends Phaser.Scene {
       }
     } catch (error) {
       console.warn('köy kaydedilemedi', error);
-      this.notice = { text: UNREACHABLE_TEXT, color: TextColors.warning };
+      this.notice = { text: connectionErrorText(error), color: TextColors.warning };
     }
     if (!this.alive) return;
     this.busy = false;
@@ -562,7 +571,7 @@ export class VillageScene extends Phaser.Scene {
       }
     } catch (error) {
       console.warn('savunma yükseltilemedi', error);
-      this.notice = { text: UNREACHABLE_TEXT, color: TextColors.warning };
+      this.notice = { text: connectionErrorText(error), color: TextColors.warning };
     }
     if (!this.alive) return;
     this.busy = false;
@@ -590,7 +599,10 @@ export class VillageScene extends Phaser.Scene {
       if (result.ok) {
         this.player = result.player;
         setUnlockedChampions(result.player.unlockedChampions);
-        this.notice = { text: `${id}: ${UNLOCK_DONE_TEXT}`, color: TextColors.primary };
+        this.notice = {
+          text: `${displayName(id)}: ${UNLOCK_DONE_TEXT}`,
+          color: TextColors.primary,
+        };
       } else {
         // Liste eskiyse sunucu "zaten açık" der: istemci de açık sayar, bakiye değişmez.
         if (result.error.code === 'alreadyUnlocked') {
@@ -601,7 +613,7 @@ export class VillageScene extends Phaser.Scene {
       }
     } catch (error) {
       console.warn('şampiyon açılamadı', error);
-      this.notice = { text: UNREACHABLE_TEXT, color: TextColors.warning };
+      this.notice = { text: connectionErrorText(error), color: TextColors.warning };
     }
     if (!this.alive) return;
     this.busy = false;
@@ -666,7 +678,7 @@ export class VillageScene extends Phaser.Scene {
       : { text: validation.error, color: TextColors.warning };
     this.message?.setText(notice?.text ?? '').setColor(notice?.color ?? TextColors.warning);
 
-    this.panelName?.setText(selected ? (STRUCTURE_LABELS[selected.type] ?? selected.type) : '');
+    this.panelName?.setText(selected ? displayName(selected.type) : '');
     this.panelHint?.setText(
       !selected ? HINT_NONE : isDefenseType(selected.type) ? HINT_DEFENSE : HINT_FIXED,
     );
@@ -730,9 +742,9 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
-  private showUnreachable(): void {
+  private showUnreachable(error: unknown): void {
     const { width } = this.scale;
-    this.status?.setText(UNREACHABLE_TEXT).setColor(TextColors.warning);
+    this.status?.setText(connectionErrorText(error)).setColor(TextColors.warning);
     this.ui.add(
       new Button(this, width / 2, ERROR_BUTTON_Y, MENU_TEXT, () => this.scene.start(SceneKey.Menu)),
     );

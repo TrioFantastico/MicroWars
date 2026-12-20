@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RateLimitError } from '../net/errors';
 import {
+  wasUnlockLoadRateLimited,
   ensureUnlockedChampions,
   getUnlockedChampions,
   isLocked,
@@ -70,5 +72,15 @@ describe('depo', () => {
   it('ensure bilinen listede sunucuya gitmez', async () => {
     setUnlockedChampions(['barbar']);
     expect(await ensureUnlockedChampions()).toEqual(['barbar']);
+  });
+
+  it('menüde paylaşılan yükleme hız sınırını bildirir, başarıda uyarıyı temizler', async () => {
+    const load = loadUnlockedChampions(async () => {
+      throw new RateLimitError();
+    });
+    await Promise.all([load, ensureUnlockedChampions()]);
+    expect(wasUnlockLoadRateLimited()).toBe(true);
+    await loadUnlockedChampions(async () => ({ unlockedChampions: ['barbar'] }));
+    expect(wasUnlockLoadRateLimited()).toBe(false);
   });
 });

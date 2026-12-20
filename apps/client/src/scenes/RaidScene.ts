@@ -34,6 +34,9 @@ import { attackerSide, nextSpeed, type ReplayView } from '../raid/replay';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
+import { ResourceText } from '../ui/ResourceText';
+import { uiImage } from '../ui/uiImages';
 import { SIDE_COLORS, type Side } from '../ui/side';
 import { addTitle } from '../ui/text';
 import { Colors, FONT_FAMILY, FontSize, mixColor, TextColors } from '../ui/theme';
@@ -63,6 +66,8 @@ const CARD_SELECTED_STROKE = 4;
 const ORDERS_TEXT = { x: 150, y: 648 } as const;
 /** Hedefteki bayrak (px) ve zemine emirde kısa not. */
 const FLAG = { pole: 36, width: 18, height: 12, lineWidth: 2 } as const;
+/** Sancak görseli (assets/ui/banner): ekrandaki boyu, tabanı hedefte. */
+const BANNER = { size: 44 } as const;
 /** Geri Çekil butonu (alt çubuk sağı) ve onay penceresi. */
 const RETREAT = { x: 1140, y: 648, width: 200 } as const;
 const CONFIRM = {
@@ -95,7 +100,7 @@ interface Card {
 }
 
 interface Flag {
-  marker: Phaser.GameObjects.Graphics;
+  marker: Phaser.GameObjects.Graphics | Phaser.GameObjects.Image;
   structureId: string | null;
 }
 
@@ -129,9 +134,10 @@ export class RaidScene extends Phaser.Scene {
   private retreatButton!: Button;
   private confirm: Phaser.GameObjects.Container | null = null;
   private timerText!: Phaser.GameObjects.Text;
-  private lootText!: Phaser.GameObjects.Text;
+  private lootText!: ResourceText;
   private loot = new LootTally();
   private feedback!: CombatFeedback;
+  private effects!: HitEffects;
   /** Üst ve alt şerit (tek kamera): sarsıntıda yerinde tutulur. */
   private uiLayer: Phaser.GameObjects.Container | null = null;
   private ended = false;
@@ -187,7 +193,7 @@ export class RaidScene extends Phaser.Scene {
     this.uiLayer = null;
     const shaker = new Shaker(this, () => (this.uiLayer ? [this.uiLayer] : []));
     this.feedback = new CombatFeedback({
-      effects: new HitEffects(this, shaker, undefined, UI_DEPTH - 1),
+      effects: (this.effects = new HitEffects(this, shaker, undefined, UI_DEPTH - 1)),
       shaker,
       radii: (r) => groupScreenRadii(r, this.village.iso),
       panOf: (p) => panAt(p.x - this.cameras.main.scrollX, this.scale.width),
@@ -259,7 +265,7 @@ export class RaidScene extends Phaser.Scene {
     for (const f of this.loot.takeFloaters(now, FLOATER.intervalMs)) {
       const base = this.village.structure(f.structureId)?.base;
       if (!base) continue;
-      const t = this.text(
+      const t = this.resourceText(
         base.x,
         base.y + FLOATER.dy,
         floaterText(f),
@@ -299,7 +305,9 @@ export class RaidScene extends Phaser.Scene {
     if (shot.kind === 'tracer') {
       from.playAttack();
       sound.play('arrow');
-      this.tracer(from.muzzle, target);
+      // Kule oku da efekt atlasıyla; atlas yoksa eski iz.
+      if (!this.effects.projectile('arrow', from.muzzle, target, undefined, 0))
+        this.tracer(from.muzzle, target);
     } else {
       const splash = balance.defenses[from.type]?.attack?.splashRadius ?? 0;
       const { rx, ry } = groupScreenRadii(splash, this.village.iso);
@@ -399,7 +407,7 @@ export class RaidScene extends Phaser.Scene {
       FontSize.heading,
     );
     ui.add(this.timerText);
-    this.lootText = this.text(LOOT_TEXT.x, LOOT_TEXT.y, '', FontSize.body);
+    this.lootText = this.resourceText(LOOT_TEXT.x, LOOT_TEXT.y, '', FontSize.body);
     ui.add(this.lootText);
     this.ordersText = this.text(ORDERS_TEXT.x, ORDERS_TEXT.y, '', FontSize.body);
     ui.add(this.ordersText);
@@ -428,7 +436,7 @@ export class RaidScene extends Phaser.Scene {
       const bg = this.add
         .rectangle(x, CARD.y, CARD.width, CARD.height, Colors.panel)
         .setStrokeStyle(2, SIDE_COLORS[this.attackers].unit);
-      const name = this.text(x, CARD.y + CARD.nameDy, s.championId, FontSize.small);
+      const name = this.text(x, CARD.y + CARD.nameDy, displayName(s.championId), FontSize.small);
       const count = this.text(x, CARD.y + CARD.countDy, String(s.units.length), FontSize.body);
       ui.add([bg, name, count]);
       return { bg, count, x };
@@ -519,6 +527,16 @@ export class RaidScene extends Phaser.Scene {
   private placeFlag(slot: number, at: Vec2, structureId: string | null): void {
     this.clearFlag(slot);
     const color = SIDE_COLORS[this.attackers].unit;
+    const banner = uiImage('banner');
+    if (banner) {
+      const image = this.add
+        .image(at.x, at.y, banner)
+        .setOrigin(0.5, 1)
+        .setDisplaySize(BANNER.size, BANNER.size)
+        .setDepth(depthFromScreenY(at.y, DepthLayer.effect));
+      this.flags.set(slot, { marker: image, structureId });
+      return;
+    }
     const g = this.add.graphics().setDepth(depthFromScreenY(at.y, DepthLayer.effect));
     g.lineStyle(FLAG.lineWidth, Colors.accent, 1);
     g.lineBetween(at.x, at.y, at.x, at.y - FLAG.pole);
@@ -732,6 +750,17 @@ export class RaidScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  /** Altın/odun ikonlu yazı (ikon yoksa düz yazı). */
+  private resourceText(
+    x: number,
+    y: number,
+    s: string,
+    size: string,
+    color: string = TextColors.primary,
+  ): ResourceText {
+    return new ResourceText(this, x, y, s, { fontFamily: FONT_FAMILY, fontSize: size, color });
   }
 
   private text(

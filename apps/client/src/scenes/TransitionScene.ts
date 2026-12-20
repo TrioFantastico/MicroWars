@@ -6,6 +6,7 @@ import { MS_PER_SECOND } from '../flow/time';
 import { currentMatch } from '../net/OnlineMatch';
 import { transitionRows, type TransitionRow } from '../raid/transitionSummary';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
 import { Countdown } from '../ui/Countdown';
 import { SIDE_COLORS } from '../ui/side';
 import { addLabel, addTitle } from '../ui/text';
@@ -117,7 +118,7 @@ export class TransitionScene extends Phaser.Scene {
   }
 
   private addRow(row: TransitionRow, y: number): void {
-    this.text(TABLE.nameX, y, row.championId, TextColors.primary);
+    this.text(TABLE.nameX, y, displayName(row.championId), TextColors.primary);
     this.text(TABLE.countX, y, `${row.survivors} + ${row.revived}`, TextColors.primary);
     this.add.rectangle(TABLE.barX, y, HP_BAR.width, HP_BAR.height, Colors.hpBack).setOrigin(0, 0.5);
     this.add

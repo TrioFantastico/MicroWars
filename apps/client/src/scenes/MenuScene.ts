@@ -1,15 +1,18 @@
 import Phaser from 'phaser';
 import { ROOM_CODE_LENGTH } from '@microwars/shared';
 import { getSavedSquad, isOnline, resetSession, SceneKey, type MatchIntent } from '../flow/session';
+import { NET_ERROR_TEXT } from '../net/errors';
 import { leaveMatchUnlessBackground } from '../net/OnlineMatch';
 import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
+import { displayName } from '../ui/names';
 import { addLabel } from '../ui/text';
+import { uiImage } from '../ui/uiImages';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 import {
   ensureUnlockedChampions,
   getUnlockedChampions,
-  loadUnlockedChampions,
+  wasUnlockLoadRateLimited,
   lockedInSquad,
 } from '../villageScreen/unlockStore';
 
@@ -27,6 +30,9 @@ const SQUAD = {
   thumbLabelDx: 18,
 } as const;
 const BUTTON_Y = { change: 310, create: 420, join: 500, training: 580, village: 660 } as const;
+const TITLE_Y = 120;
+/** Logo (assets/ui/logo): ekrandaki genişlik ve merkez (kadro yazısına değmez). */
+const LOGO = { width: 360, y: 108 } as const;
 /** Ses kaynağı notu: sağ alt köşe, küçük ve soluk. */
 const CREDIT = { text: 'Sesler: elevenlabs.io', margin: 12, alpha: 0.55 } as const;
 
@@ -36,6 +42,7 @@ function trainingVisible(): boolean {
 }
 
 export class MenuScene extends Phaser.Scene {
+  private warning!: Phaser.GameObjects.Text;
   private code = '';
   /** Kadro kilit kontrolü sürüyor (çift basışı önler). */
   private checking = false;
@@ -54,17 +61,29 @@ export class MenuScene extends Phaser.Scene {
     this.code = '';
     this.checking = false;
     // Oda Aç'a basılınca beklenmesin diye açık şampiyonlar önceden yüklenir.
-    if (!getUnlockedChampions()) void loadUnlockedChampions();
     const { width } = this.scale;
     const cx = width / 2;
+    const warningY = (BUTTON_Y.change + BUTTON_Y.create) / 2;
+    this.warning = addLabel(this, cx, warningY, '', TextColors.warning);
+    if (!getUnlockedChampions()) {
+      void ensureUnlockedChampions().then(() => {
+        if (this.sys.isActive()) this.updateWarning();
+      });
+    }
 
-    this.add
-      .text(cx, 120, 'MicroWars', {
-        fontFamily: FONT_FAMILY,
-        fontSize: FontSize.title,
-        color: TextColors.primary,
-      })
-      .setOrigin(0.5);
+    const logo = uiImage('logo');
+    if (logo) {
+      const image = this.add.image(cx, LOGO.y, logo);
+      image.setScale(LOGO.width / image.width);
+    } else {
+      this.add
+        .text(cx, TITLE_Y, 'MicroWars', {
+          fontFamily: FONT_FAMILY,
+          fontSize: FontSize.title,
+          color: TextColors.primary,
+        })
+        .setOrigin(0.5);
+    }
 
     this.drawSquad(cx);
     new Button(this, cx, BUTTON_Y.change, 'Kadroyu Değiştir', () =>
@@ -92,6 +111,12 @@ export class MenuScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => this.onKey(event));
   }
 
+  private updateWarning(): boolean {
+    const limited = wasUnlockLoadRateLimited();
+    this.warning.setText(limited ? NET_ERROR_TEXT.rateLimited : '');
+    return limited;
+  }
+
   /** Kayıtlı kadro: 5 slot, salt gösterim. */
   private drawSquad(cx: number): void {
     const squad = getSavedSquad();
@@ -104,7 +129,13 @@ export class MenuScene extends Phaser.Scene {
         .setStrokeStyle(2, Colors.accent);
       // Sprite'ı olan şampiyon: solda küçük idle görseli, ad sağa kayar.
       const thumb = addChampionThumb(this, id, x + SQUAD.thumbDx, SQUAD.y, SQUAD.slotHeight);
-      addLabel(this, thumb ? x + SQUAD.thumbLabelDx : x, SQUAD.y, id, TextColors.primary);
+      addLabel(
+        this,
+        thumb ? x + SQUAD.thumbLabelDx : x,
+        SQUAD.y,
+        displayName(id),
+        TextColors.primary,
+      );
     });
   }
 
@@ -118,6 +149,7 @@ export class MenuScene extends Phaser.Scene {
     void ensureUnlockedChampions().then((unlocked) => {
       if (!this.sys.isActive()) return;
       this.checking = false;
+      if (this.updateWarning()) return;
       if (lockedInSquad(getSavedSquad(), unlocked).length > 0) this.scene.start(SceneKey.Squad);
       else next();
     });

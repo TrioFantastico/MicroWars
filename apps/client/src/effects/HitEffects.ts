@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import type { Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
+import { ARROW_FRAME, EFFECTS_TEXTURE, effectAnimKey } from '../sprites/effectAtlas';
+import { effectAtlas } from '../sprites/effectSprites';
+import { arcHeight, FLIGHT, flightAt } from './flight';
 import { COLLAPSE_FX, METEOR_FX } from './impactConfig';
 import { Pool } from './pool';
 import { prefersReducedMotion } from './shake';
@@ -12,6 +15,13 @@ const RING = { cap: 12, ms: 380, width: 3, color: 0xc77dff, startScale: 0.25 } a
 const DUST = { cap: 32, ms: 480, rx: 12, ry: 6, color: 0x9c8a6a, alpha: 0.7, rise: 10 } as const;
 const STONE_CAP = 24;
 const ARROW = { cap: 16, ms: 140, width: 2, head: 6, color: 0xf2e6c8, dy: -12 } as const;
+/** Atlaslı mermiler: aynı anda en fazla uçan, iz ve varış kıvılcımı; büyü izinin rengi. */
+const BOLT = { cap: 32, trailAlpha: 0.7, trailScale: 0.6, orbTint: 0xc77dff } as const;
+const HIT_SPARK_CAP = 32;
+
+export type ProjectileKind = 'arrow' | 'orb';
+
+type Pooled = Phaser.GameObjects.Graphics | Phaser.GameObjects.Shape | Phaser.GameObjects.Sprite;
 
 type Hide = (obj: Phaser.GameObjects.GameObject) => void;
 
@@ -26,6 +36,9 @@ export class HitEffects {
   private readonly dusts: Pool<Phaser.GameObjects.Ellipse>;
   private readonly arrows: Pool<Phaser.GameObjects.Graphics>;
   private readonly stones: Pool<Phaser.GameObjects.Arc>;
+  private readonly bolts: Pool<Phaser.GameObjects.Sprite>;
+  private readonly trails: Pool<Phaser.GameObjects.Sprite>;
+  private readonly hitSparks: Pool<Phaser.GameObjects.Sprite>;
   private flashRect: Phaser.GameObjects.Rectangle | null = null;
 
   constructor(
@@ -35,11 +48,10 @@ export class HitEffects {
     /** Parlamanın derinliği: arena nesnelerinin üstü, UI'ın altı. */
     private readonly flashDepth = Number.MAX_SAFE_INTEGER,
   ) {
-    const hidden = <T extends Phaser.GameObjects.GameObject & { setVisible(v: boolean): T }>(
-      obj: T,
-    ): T => {
+    const hidden = <T extends Pooled>(obj: T): T => {
       hideFromUi(obj);
-      return obj.setVisible(false);
+      obj.setVisible(false);
+      return obj;
     };
     this.sparks = new Pool(() => hidden(this.drawSpark(scene.add.graphics())), SPARK.cap);
     this.rings = new Pool(
@@ -55,6 +67,76 @@ export class HitEffects {
       () => hidden(scene.add.circle(0, 0, METEOR_FX.stones.radius, METEOR_FX.stones.color)),
       STONE_CAP,
     );
+    const sprite = () => hidden(scene.add.sprite(0, 0, EFFECTS_TEXTURE, ARROW_FRAME));
+    this.bolts = new Pool(sprite, BOLT.cap);
+    this.trails = new Pool(() => sprite().setOrigin(1, 0.5), BOLT.cap);
+    this.hitSparks = new Pool(sprite, HIT_SPARK_CAP);
+  }
+
+  /**
+   * Ok / büyü topu (efekt atlası varsa): kaynaktan hedefe FLIGHT.ms'de hafif yaylı uçuş,
+   * uçuş yönüne döner, arkasında kısa iz, varınca hit_spark ve onArrive. Yalnızca görsel.
+   * Atlas yoksa false (çağıran eski efekte döner). fromDy: kaynağın gövde yüksekliği.
+   */
+  projectile(
+    kind: ProjectileKind,
+    from: Vec2,
+    to: Vec2,
+    onArrive?: () => void,
+    fromDy: number = FLIGHT.bodyDy,
+  ): boolean {
+    if (!effectAtlas()) return false;
+    const body = this.bolts.acquire();
+    if (!body) {
+      onArrive?.();
+      return true;
+    }
+    const trail = this.trails.acquire();
+    const a = { x: from.x, y: from.y + fromDy };
+    const b = { x: to.x, y: to.y + FLIGHT.bodyDy };
+    const height = arcHeight(a, b);
+    const depthY = Math.max(from.y, to.y);
+    if (kind === 'arrow') body.stop().setFrame(ARROW_FRAME);
+    else body.play(effectAnimKey('magic_orb'));
+    this.show(body, a.x, a.y, depthY).setScale(FLIGHT.scale).setAlpha(1);
+    if (trail) {
+      trail.play(effectAnimKey('arrow_trail'));
+      if (kind === 'orb') trail.setTint(BOLT.orbTint);
+      else trail.clearTint();
+      this.show(trail, a.x, a.y, depthY)
+        .setScale(FLIGHT.scale * BOLT.trailScale)
+        .setAlpha(BOLT.trailAlpha);
+    }
+    this.scene.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: FLIGHT.ms,
+      onUpdate: (tw) => {
+        const p = flightAt(a, b, tw.getValue() ?? 0, height);
+        body.setPosition(p.x, p.y).setRotation(kind === 'arrow' ? p.angle : 0);
+        trail?.setPosition(p.x, p.y).setRotation(p.angle);
+      },
+      onComplete: () => {
+        body.stop();
+        this.hide(this.bolts, body);
+        if (trail) {
+          trail.stop();
+          this.hide(this.trails, trail);
+        }
+        this.hitSpark(b, depthY);
+        onArrive?.();
+      },
+    });
+    return true;
+  }
+
+  /** Varışta atlasın hit_spark animasyonu (bir kez). */
+  private hitSpark(at: Vec2, depthY: number): void {
+    const s = this.hitSparks.acquire();
+    if (!s) return;
+    this.show(s, at.x, at.y, depthY).setScale(FLIGHT.scale).setAlpha(1).setRotation(0);
+    s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => this.hide(this.hitSparks, s));
+    s.play(effectAnimKey('hit_spark'));
   }
 
   /** Yakın vuruş: hedefin gövdesinde kısa yıldız. */
@@ -266,20 +348,12 @@ export class HitEffects {
     return g;
   }
 
-  private show<T extends Phaser.GameObjects.Graphics | Phaser.GameObjects.Shape>(
-    obj: T,
-    x: number,
-    y: number,
-    depthY: number,
-  ): T {
+  private show<T extends Pooled>(obj: T, x: number, y: number, depthY: number): T {
     obj.setPosition(x, y).setDepth(depthFromScreenY(depthY, DepthLayer.effect)).setVisible(true);
     return obj;
   }
 
-  private hide<T extends Phaser.GameObjects.Graphics | Phaser.GameObjects.Shape>(
-    pool: Pool<T>,
-    obj: T,
-  ): void {
+  private hide<T extends Pooled>(pool: Pool<T>, obj: T): void {
     if (!obj.active) return;
     obj.setVisible(false);
     pool.release(obj);
