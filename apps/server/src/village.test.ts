@@ -1,6 +1,6 @@
 import { balance, createDefaultVillage, type VillageStructure } from '@microwars/shared';
 import { describe, expect, it } from 'vitest';
-import { moveDefenses, readStoredVillage, splitVillage } from './village.js';
+import { moveDefenses, readStoredVillage, resetVillage, splitVillage } from './village.js';
 
 const village = createDefaultVillage(balance);
 const { buildings, defenses } = splitVillage(village.structures, balance);
@@ -30,6 +30,38 @@ describe('readStoredVillage', () => {
   ])('geçmez: %s', (_label, storedBuildings, storedDefenses) => {
     const stored = { buildings: storedBuildings, defenses: storedDefenses };
     expect(readStoredVillage(stored, balance)).toMatchObject({ ok: false });
+  });
+});
+
+describe('resetVillage', () => {
+  it('konumlar varsayılandan, seviyeler yapı id’sine göre kayıttan gelir', () => {
+    const levels: Record<string, number> = { okcu_kulesi: 3, havan: 2, barikat: 1 };
+    // Ters sıra: seviye listedeki yere göre değil id'ye göre eşleşmeli.
+    const old = defenses.map((d) => ({ ...d, x: 16, y: 7, level: levels[d.type] })).reverse();
+    const reset = resetVillage(old, balance);
+    expect(reset).toEqual({
+      ...village,
+      structures: [...buildings, ...defenses.map((d) => ({ ...d, level: levels[d.type] }))],
+    });
+    expect(readStoredVillage(splitVillage(reset.structures, balance), balance).ok).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ['liste değil', null],
+    ['bozuk öğe', [null, 5]],
+    ['geçersiz seviye', defenses.map((d, i) => ({ ...d, level: ['2', 0, 1.5][i] }))],
+    ['tanınmayan id', [{ ...defenses[0]!, id: 'eski_kule', level: 3 }]],
+  ])('okunamayan seviye 1 olur: %s', (_label, stored) => {
+    expect(resetVillage(stored, balance)).toEqual(village);
+  });
+
+  it('seviye en fazla maxLevel olur', () => {
+    const { maxLevel } = balance.upgrades;
+    const old = withDefense('havan', { level: maxLevel + 1 });
+    expect(resetVillage(old, balance).structures).toEqual([
+      ...buildings,
+      ...withDefense('havan', { level: maxLevel }),
+    ]);
   });
 });
 

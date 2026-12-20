@@ -18,7 +18,7 @@
 - Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın alanları şimdilik boş (`raid: null`, `conquestBonus: null`, `defenderLoss` 0).
 - Geçiş (`MatchRoom.ts`: `transitionResult`, `handleRaidDecision`): savaş bitince sim'in `transition`'ı kazanana uygulanır, `transition` mesajı iki oyuncuya da `battleResult`'ın hemen ardından gider. `raidDecision { raid }` yalnızca geçişte ve kazanandan kabul edilir: `true` baskını hemen başlatır, `false` doğrudan `result`, karar gelmezse süre dolunca baskın. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidDecision`.
 - Baskın ekonomisi, henüz odaya bağlı değil: `raidTransfers(result, attacker, defender, balance)` (`src/economy.ts`, saf hesap) ve `createRaidStore(db, balance).settleRaid({ matchId, result })` (`src/db/raids.ts`, tek transaction). `matchId`'yi `saveMatch` döner; saldıran ve savunmacı maç kaydından okunur.
-- Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse varsayılan köye sıfırlayıp kaydeder.
+- Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -28,7 +28,7 @@
 
 Onaylı PR sırası (2026-12-20). **[SIM]** işaretlilerde Batu'nun fonksiyonu main'de yoksa başlamadan kullanıcıya sorulur.
 
-1. **[SIM: `RaidEngine`]** Baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından `settleRaid`'in bağlanması, baskının `Match`'e kaydı ve kopma durumları.
+1. **RaidEngine bekleniyor** (2026-12-20: `packages/sim`'de yok, yalnızca shared'da arayüzü var; Batu'da). Gelince baskın: `raidStart`, `raidSubmit` ile yeniden simülasyon. Ardından `settleRaid`'in bağlanması, baskının `Match`'e kaydı ve kopma durumları.
 
 Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kare adı sözleşmesi: `<idle|walk|attack|death>_<G|GD|D|KD|K>_<NN>` (2 haneli, ör. `walk_GD_00`).
 
@@ -58,7 +58,7 @@ Görsel hat: görev `assets/CODEX_TASK.md`, ilk çıktı (barbar) PR #23'te. Kar
 - Prisma 7'de `migrate dev` client üretmez. Client `postinstall`'da, ayrıca `db:migrate` sonunda üretilir; typecheck/test/build üretmez, paralel çalışabilir.
 - Village iki JSON alanı tutar: `buildings` (sabit) ve `defenses` (taşınabilir, seviyeli). Alan ölçüsü balance'tan okunur.
 - `PUT /me/village` yalnızca taşır: sahip olunan her savunma, kayıttaki türüyle listede olmalı. Eksik savunma kabul edilseydi seviyesi kalıcı silinirdi; tür değişseydi seviye başka türe geçerdi. Seviye hep kayıttan yazılır; yollanan yalnızca denetlenir (kayıttakinden yüksekse 400).
-- Köy sıfırlama (Burak, 2026-12-20) savunma seviyelerini de 1'e indirir. Savunma yükseltme eklenince, köyleri geçersiz kılan bir balance değişikliği ödenmiş seviyeleri siler; o iş yapılırken yeniden karar verilmeli.
+- Köy sıfırlama (Burak, 2026-12-20): kayıt geçersizse yalnızca konumlar varsayılana döner, savunma seviyeleri yapı id'sine göre korunur (`resetVillage`). Varsayılan köyde id'si olmayan savunma düşer; `defaultDefenses` id'leri bu yüzden değiştirilmemeli.
 - Match.seed Postgres Int olduğu için 31 bit üretilmeli.
 - Yeni oyuncu: `economy.startingGold` altın, 0 odun, yalnızca `unlockCost` 0 olan şampiyonlar seviye 1 (`newPlayerData`; seed de bunu kullanır). Seed tekrar çalıştırılabilir; var olan oyuncunun yalnızca geçersiz kalmış köyünü sıfırlar: kilitten önce oluşan yerel oyuncularda 5 şampiyon açık ve 0 altın kalır.
 - Kilit açma tek transaction: önce `OwnedChampion` eklenir, sonra altın bakiye koşuluyla düşülür; eşzamanlı istekler iki kez ödemez, bakiye eksiye inmez.

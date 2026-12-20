@@ -78,12 +78,13 @@ describe.skipIf(!url)('PlayerStore (Postgres)', () => {
       expect(await stored(id)).toEqual(before);
     });
 
-    it('geçersiz kalan kayıt okunurken varsayılan köye sıfırlanır ve kaydedilir', async () => {
+    it('geçersiz kalan kayıt okunurken konumlar sıfırlanır, seviyeler korunarak kaydedilir', async () => {
       const fresh = await stored(id);
       // Eski varsayılan kule konumu: altın madeniyle çakışıyor.
-      await db.village.update({ where: { playerId: id }, data: { defenses: at(16, 7, 1) } });
-      expect(await store.getVillage(id)).toEqual(createDefaultVillage(balance));
-      expect(await stored(id)).toEqual(fresh);
+      await db.village.update({ where: { playerId: id }, data: { defenses: at(16, 7, 2) } });
+      const village = await store.getVillage(id);
+      expect(village?.structures).toEqual([...balance.village.buildings, ...at(17, 7, 2)]);
+      expect(await stored(id)).toEqual({ ...fresh, defenses: at(17, 7, 2) });
     });
 
     it('geçersiz kayıt üzerine yerleşim kaydedilebilir', async () => {

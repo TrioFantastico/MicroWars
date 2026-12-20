@@ -1,4 +1,10 @@
-import type { Balance, Level, VillageLayout, VillageStructure } from '@microwars/shared';
+import {
+  createDefaultVillage,
+  type Balance,
+  type Level,
+  type VillageLayout,
+  type VillageStructure,
+} from '@microwars/shared';
 import { validateVillage, type ValidationResult } from '@microwars/sim';
 
 /** Köyü veritabanındaki iki alana ayırır: sabit binalar ve taşınabilir savunmalar. */
@@ -25,6 +31,25 @@ export function readStoredVillage(
     { ownedLevels: levelsById(defenses as Partial<VillageStructure>[]) },
     balance,
   );
+}
+
+/**
+ * Geçersiz kayıt yerine geçen köy: konumlar varsayılan köyden, savunma seviyeleri yapı id'sine göre
+ * kayıttan. Kayıtta okunabilir seviye yoksa 1; üst sınır `upgrades.maxLevel`.
+ */
+export function resetVillage(storedDefenses: unknown, balance: Balance): VillageLayout {
+  const levels = levelsById(
+    Array.isArray(storedDefenses) ? (storedDefenses as Partial<VillageStructure>[]) : [],
+  );
+  const village = createDefaultVillage(balance);
+  return {
+    ...village,
+    structures: village.structures.map((s) => {
+      const level = Object.hasOwn(levels, s.id) ? levels[s.id] : undefined;
+      if (!(s.type in balance.defenses) || !Number.isInteger(level) || level! < 1) return s;
+      return { ...s, level: Math.min(level!, balance.upgrades.maxLevel) };
+    }),
+  };
 }
 
 /**

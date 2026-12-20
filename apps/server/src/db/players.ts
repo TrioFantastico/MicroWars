@@ -1,7 +1,7 @@
-import { createDefaultVillage, type Balance, type VillageLayout } from '@microwars/shared';
+import type { Balance, VillageLayout } from '@microwars/shared';
 import type { ValidationResult } from '@microwars/sim';
 import { Prisma } from '../generated/prisma/client.js';
-import { moveDefenses, readStoredVillage, splitVillage } from '../village.js';
+import { moveDefenses, readStoredVillage, resetVillage, splitVillage } from '../village.js';
 import type { Db } from './client.js';
 import { newPlayerData, type NewPlayerInput } from './newPlayer.js';
 
@@ -25,8 +25,8 @@ export interface PlayerStore {
   findOrCreateGuest(input: NewPlayerInput): Promise<PlayerProfile>;
   getProfile(playerId: string): Promise<PlayerProfile | null>;
   /**
-   * Güncel kurallara uyan köy. Kayıt uymuyorsa (ör. balance değişti) varsayılan köye sıfırlanıp
-   * kaydedilir. Köy her yerde buradan okunur, baskındaki rakip köyü de.
+   * Güncel kurallara uyan köy. Kayıt uymuyorsa (ör. balance değişti) konumlar varsayılana
+   * sıfırlanıp kaydedilir, savunma seviyeleri korunur. Köy her yerde buradan okunur, baskındaki rakip köyü de.
    */
   getVillage(playerId: string): Promise<VillageLayout | null>;
   /** Savunmaları taşır. Geçersiz yerleşimde kayıt değişmez; oyuncu yoksa null. */
@@ -68,7 +68,7 @@ export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
     const village = readStoredVillage(stored, balance);
     if (village.ok) return village.value;
     console.warn(`Köy sıfırlandı (oyuncu ${playerId}): ${village.error}`);
-    const reset = createDefaultVillage(balance);
+    const reset = resetVillage(stored.defenses, balance);
     await writeVillage(tx, playerId, reset);
     return reset;
   };
