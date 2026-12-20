@@ -110,6 +110,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
 - [x] Havanın kaldırılması (server): eski köylerin geçişi, havan için 400 (balance değişikliği A'da)
 - [x] Yayın hazırlığı (server): Dockerfile, açılışta migration, ortam denetimi, CORS kısıtı, `docs/deploy.md`
+- [x] Hile önlemleri (server): IP bazlı istek sınırları (429 `rateLimited`), baskın ve yükseltme denetimi
 - [x] CI: Postgres servisi, depo testleri CI'da koşar
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
 - [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
