@@ -225,6 +225,11 @@ export class UnitView {
     if (this.parts) this.playAnim(this.parts, 'death');
   }
 
+  /** Beyaz parlamayı (yeniden) başlatır: can düşünce ve büyü topu varınca. Ölende görünmez. */
+  flashHit(now: number): void {
+    this.flashUntil = now + FLASH_MS;
+  }
+
   update(unit: FrameUnit, screen: Vec2, now: number): void {
     const c = this.container;
     if (this.dyingSince !== null || unit.state === 'dead') {
@@ -233,7 +238,7 @@ export class UnitView {
     }
     c.setVisible(true).setAlpha(1).setScale(1);
 
-    if (this.lastHp !== null && unit.hp < this.lastHp) this.flashUntil = now + FLASH_MS;
+    if (this.lastHp !== null && unit.hp < this.lastHp) this.flashHit(now);
     this.lastHp = unit.hp;
     const flashAlpha = Math.max(0, this.flashUntil - now) / FLASH_MS;
 

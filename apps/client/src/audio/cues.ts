@@ -23,7 +23,10 @@ export class HpDropWatcher<K> {
 export interface AttackCue {
   kind: 'arrow' | 'spell';
   sourceId: number;
+  /** Merminin gittiği hedef (olay sırasında ilk). */
   targetId: number | string;
+  /** Bu atıştan hasar alan herkes (alan hasarında birden çok). */
+  targetIds: (number | string)[];
 }
 
 /**
@@ -37,16 +40,26 @@ export function attackCues(
   behaviorOf: (unitId: number) => Behavior | undefined,
 ): AttackCue[] {
   const cues: AttackCue[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, AttackCue>();
   for (const e of events) {
     if (e.type !== 'damage' || typeof e.sourceId !== 'number') continue;
     const behavior = behaviorOf(e.sourceId);
     const kind = behavior === 'ranged' ? 'arrow' : behavior === 'aoe' ? 'spell' : null;
     if (!kind) continue;
     const key = `${e.tick}:${e.sourceId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    cues.push({ kind, sourceId: e.sourceId, targetId: e.targetId });
+    const known = seen.get(key);
+    if (known) {
+      known.targetIds.push(e.targetId);
+      continue;
+    }
+    const cue: AttackCue = {
+      kind,
+      sourceId: e.sourceId,
+      targetId: e.targetId,
+      targetIds: [e.targetId],
+    };
+    seen.set(key, cue);
+    cues.push(cue);
   }
   return cues;
 }
