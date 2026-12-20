@@ -3,7 +3,6 @@ import type { Balance, MatchPhase } from '@microwars/shared';
 /** Aşama sırası; result son aşamadır. */
 const NEXT_PHASE: Record<MatchPhase, MatchPhase | null> = {
   waiting: 'intro',
-  squad: 'intro',
   intro: 'placement',
   placement: 'battle',
   battle: 'transition',
@@ -20,7 +19,6 @@ export function nextPhase(phase: MatchPhase): MatchPhase | null {
 export function phaseDurationMs(phase: MatchPhase, { timings }: Balance): number | null {
   const seconds: Record<MatchPhase, number | null> = {
     waiting: null,
-    squad: timings.squadSeconds,
     intro: timings.introSeconds,
     placement: timings.placementSeconds,
     battle: timings.battleMaxSeconds,
