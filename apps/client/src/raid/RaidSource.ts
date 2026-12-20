@@ -94,6 +94,13 @@ export class RaidSource {
     return true;
   }
 
+  /** Geri çekilme: bir sonraki tick'te baskın biter, o ana kadarki ganimet korunur. */
+  retreat(): boolean {
+    if (this.finished || this.queued.some((c) => c.type === 'raidRetreat')) return false;
+    this.queued.push({ type: 'raidRetreat', tick: this.lastTick + 1 });
+    return true;
+  }
+
   start(): void {
     if (this.started) return;
     this.init();

@@ -129,6 +129,18 @@ describe('RaidSource sancak ve kabul', () => {
     expect(orders.every((o) => o.tick === source.commands.at(-1)!.tick)).toBe(true);
   });
 
+  it('geri çekilme bir kez kuyruğa girer, sonraki tick baskını bitirir', () => {
+    const { c, source } = started();
+    let result: RaidResult | null = null;
+    source.onEnd((r) => (result = r));
+    expect(source.retreat()).toBe(true);
+    expect(source.retreat()).toBe(false);
+    c.frame(50);
+    expect(result!.reason).toBe('retreat');
+    expect(source.commands).toEqual([{ type: 'raidRetreat', tick: 2 }]);
+    expect(source.retreat()).toBe(false);
+  });
+
   it('finishNow kalan adımları çizmeden işletir, onEnd bir kez çağrılır', () => {
     const { source } = started();
     let frames = 0;

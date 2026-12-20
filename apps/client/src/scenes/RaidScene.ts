@@ -23,6 +23,7 @@ import {
 import { RaidSource } from '../raid/RaidSource';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
+import { Button } from '../ui/Button';
 import { SIDE_COLORS } from '../ui/side';
 import { addTitle } from '../ui/text';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -49,6 +50,16 @@ const CARD_SELECTED_STROKE = 4;
 const ORDERS_TEXT = { x: 150, y: 648 } as const;
 /** Hedefteki bayrak (px) ve zemine emirde kısa not. */
 const FLAG = { pole: 36, width: 18, height: 12, lineWidth: 2 } as const;
+/** Geri Çekil butonu (alt çubuk sağı) ve onay penceresi. */
+const RETREAT = { x: 1140, y: 648, width: 200 } as const;
+const CONFIRM = {
+  width: 560,
+  height: 220,
+  textDy: -40,
+  buttonDy: 50,
+  buttonDx: 120,
+  buttonWidth: 200,
+} as const;
 const GROUND_NOTE = { dy: -52, holdMs: 1400, fadeMs: 400 } as const;
 const GHOST_ALPHA = { fill: 0.3, stroke: 0.9 } as const;
 const RETURN_MS = 200;
@@ -93,6 +104,8 @@ export class RaidScene extends Phaser.Scene {
   private flags = new Map<number, Flag>();
   private alive: number[] = [];
   private ordersText!: Phaser.GameObjects.Text;
+  private retreatButton!: Button;
+  private confirm: Phaser.GameObjects.Container | null = null;
   private timerText!: Phaser.GameObjects.Text;
   private ended = false;
   private forward!: Vec2;
@@ -110,6 +123,7 @@ export class RaidScene extends Phaser.Scene {
     this.selected = null;
     this.flags = new Map();
     this.alive = [];
+    this.confirm = null;
     this.ended = false;
     const attacker = getSession().transitionResult;
     if (!attacker) {
@@ -259,6 +273,17 @@ export class RaidScene extends Phaser.Scene {
     ui.add(this.timerText);
     this.ordersText = this.text(ORDERS_TEXT.x, ORDERS_TEXT.y, '', FontSize.body);
     ui.add(this.ordersText);
+    this.retreatButton = new Button(
+      this,
+      RETREAT.x,
+      RETREAT.y,
+      'Geri Çekil',
+      () => this.askRetreat(),
+      {
+        width: RETREAT.width,
+      },
+    );
+    ui.add(this.retreatButton);
 
     const slots = this.raid.attacker.slots;
     const total = slots.length * CARD.width + Math.max(0, slots.length - 1) * CARD.gap;
@@ -313,7 +338,7 @@ export class RaidScene extends Phaser.Scene {
   }
 
   private onDown(p: Phaser.Input.Pointer): void {
-    if (this.drag || this.ended) return;
+    if (this.drag || this.ended || this.confirm) return;
     const i = this.cards.findIndex((c) => c.bg.getBounds().contains(p.x, p.y));
     if (i < 0) {
       this.onTarget(p);
@@ -444,10 +469,58 @@ export class RaidScene extends Phaser.Scene {
     ghost.setStrokeStyle(2, color, GHOST_ALPHA.stroke);
   }
 
+  /** Onay penceresi: Evet → raidRetreat (ganimet korunur), Hayır → kapanır. */
+  private askRetreat(): void {
+    if (this.ended || this.confirm) return;
+    this.cancelDrag();
+    this.selected = null;
+    const { width, height } = this.scale;
+    const cx = width / 2;
+    const cy = height / 2;
+    const box = this.add
+      .rectangle(cx, cy, CONFIRM.width, CONFIRM.height, Colors.panel)
+      .setStrokeStyle(2, Colors.accent);
+    const label = this.text(
+      cx,
+      cy + CONFIRM.textDy,
+      'Geri çekilsin mi?\nO ana kadarki ganimet korunur.',
+      FontSize.body,
+    ).setAlign('center');
+    const yes = new Button(
+      this,
+      cx - CONFIRM.buttonDx,
+      cy + CONFIRM.buttonDy,
+      'Evet',
+      () => {
+        this.closeConfirm();
+        if (this.source.retreat()) this.retreatButton.setEnabled(false);
+      },
+      { width: CONFIRM.buttonWidth },
+    );
+    const no = new Button(
+      this,
+      cx + CONFIRM.buttonDx,
+      cy + CONFIRM.buttonDy,
+      'Hayır',
+      () => this.closeConfirm(),
+      { width: CONFIRM.buttonWidth },
+    );
+    this.confirm = this.add.container(0, 0, [box, label, yes, no]).setDepth(UI_DEPTH + 2);
+  }
+
+  private closeConfirm(): void {
+    const confirm = this.confirm;
+    this.confirm = null;
+    // Aynı dokunuşun pointerup'ı biterken yok edilmesin.
+    this.time.delayedCall(0, () => confirm?.destroy());
+  }
+
   private finish(result: RaidResult): void {
     if (this.ended) return;
     this.ended = true;
     this.cancelDrag();
+    this.closeConfirm();
+    this.retreatButton.setEnabled(false);
     updateSession({ raidResult: result });
     this.time.delayedCall(END_DELAY_MS, () =>
       this.scene.start(SceneKey.RaidResult, { village: this.raid.village }),
