@@ -92,6 +92,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Baskın doğrulama (komutlarla yeniden simülasyon) ve kayıt
 - [x] Baskında geri bağlanan saldırana `raidStart`'ı yeniden yollama
 - [x] Gerçek motorla ganimetli uçtan uca baskın testi
+- [x] Savunan baskın ortasında ayrılınca ödeme testi (bellekte ve Postgres)
 - [x] Köy kaydı (savunmacı yerleşimi): `PUT /me/village`, geçersiz kayıtlı köyü sıfırlama
 
 ## Blok 3 (saat 20-30)
