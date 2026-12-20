@@ -16,7 +16,8 @@ const BUTTON_WIDTH = 260;
 
 /**
  * Bağlanma ve bekleme. Oda açan büyük oda kodunu görür (Kopyala, Vazgeç); katılan yalnızca
- * "katılıyor" görür. Rakip gelince sahneyi sunucunun aşaması değiştirir (OnlineMatch).
+ * "katılıyor", hızlı maç arayan "Rakip aranıyor…" görür. Rakip gelince sahneyi sunucunun aşaması
+ * değiştirir (OnlineMatch).
  */
 export class LobbyScene extends Phaser.Scene {
   private status!: Phaser.GameObjects.Text;
@@ -35,8 +36,8 @@ export class LobbyScene extends Phaser.Scene {
     this.cancelled = false;
     this.closed = false;
     const { width } = this.scale;
-    const joining = getSession().intent.kind === 'join';
-    addTitle(this, joining ? 'Odaya Katıl' : 'Oda Aç');
+    const { kind } = getSession().intent;
+    addTitle(this, kind === 'quick' ? 'Hızlı Maç' : kind === 'join' ? 'Odaya Katıl' : 'Oda Aç');
     this.status = addLabel(this, width / 2, STATUS_Y, 'Sunucuya bağlanılıyor…', TextColors.primary);
     this.cancelButton = new Button(this, width / 2, BUTTON_Y, 'Vazgeç', () => this.cancel(), {
       width: BUTTON_WIDTH,
@@ -45,11 +46,11 @@ export class LobbyScene extends Phaser.Scene {
       this.closed = true;
     });
     const resumed = data?.resumed ? currentMatch() : null;
-    if (resumed) this.showCode(resumed.code);
-    else void this.connect(joining);
+    if (resumed) this.showWaiting(resumed.code);
+    else void this.connect();
   }
 
-  private async connect(joining: boolean): Promise<void> {
+  private async connect(): Promise<void> {
     try {
       const match = await connectMatch(this.game);
       // Bağlanırken Vazgeç'e basıldı: oda açıldıysa çık.
@@ -59,13 +60,19 @@ export class LobbyScene extends Phaser.Scene {
       }
       // Katılırken ilk durum sahneyi zaten Tanıtım'a geçirmiş olabilir.
       if (this.closed) return;
-      if (joining) this.status.setText('Odaya katılınıyor…');
-      else this.showCode(match.code);
+      this.showWaiting(match.code);
     } catch (error) {
       if (this.cancelled || this.closed) return;
       const message = error instanceof NetError ? error.message : NET_ERROR_TEXT.unreachable;
       this.scene.start(SceneKey.Error, { message });
     }
+  }
+
+  private showWaiting(code: string): void {
+    const { kind } = getSession().intent;
+    if (kind === 'quick') this.status.setText('Rakip aranıyor…');
+    else if (kind === 'join') this.status.setText('Odaya katılınıyor…');
+    else this.showCode(code);
   }
 
   private showCode(code: string): void {

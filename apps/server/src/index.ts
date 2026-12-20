@@ -31,7 +31,8 @@ const server = new Server({
   express: (app) => registerHttpRoutes(app, players),
 });
 
-server.define(ROOM_NAME, createMatchRoom({ players, matches, raids, balance }));
+// mode: hızlı maç odaları yalnız birbirine eşleşir. Kodlu odalar zaten listelenmez.
+server.define(ROOM_NAME, createMatchRoom({ players, matches, raids, balance })).filterBy(['mode']);
 
 await server.listen(config.port);
 console.log(`MicroWars sunucusu: http://localhost:${config.port}/health`);

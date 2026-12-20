@@ -13,7 +13,7 @@ import { loadSquad, saveSquad, squadStorageKey } from './savedSquad';
 
 /** Menüde seçilen oyun biçimi: antrenman yerel sim, diğerleri sunucuya bağlanır. */
 export type MatchIntent =
-  { kind: 'training' } | { kind: 'create' } | { kind: 'join'; code: string };
+  { kind: 'training' } | { kind: 'create' } | { kind: 'quick' } | { kind: 'join'; code: string };
 
 /** Sahneler arasında paylaşılan istemci durumu (tek oyun oturumu). */
 export interface ClientSession {
@@ -92,7 +92,7 @@ function freshSession(intent: MatchIntent): ClientSession {
   };
 }
 
-/** Oda aç / katıl: aşamaları sunucu sürer. */
+/** Oda aç / katıl / hızlı maç: aşamaları sunucu sürer. */
 export function isOnline(session: ClientSession): boolean {
   return session.intent.kind !== 'training';
 }

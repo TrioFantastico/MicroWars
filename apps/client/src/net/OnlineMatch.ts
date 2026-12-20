@@ -80,6 +80,9 @@ export class NetError extends Error {
   }
 }
 
+/** Sunucudaki MatchRoom.QUICK_MODE ile aynı: hızlı odalar yalnız birbirine eşleşir. */
+const QUICK_MODE = 'quick';
+
 let active: OnlineMatch | null = null;
 
 /** Açık online maç (yoksa null). */
@@ -130,8 +133,9 @@ export async function resumeMatch(game: Phaser.Game): Promise<OnlineMatch> {
   try {
     if (!token) throw new Error('token yok');
     const room = await new Client(serverEndpoints(SERVER_URL).ws).reconnect(token);
-    // Kadro, takım ve sayaç ilk durumdan gelir; intent yalnızca online olduğunu belirtir.
-    resetSession({ kind: 'create' });
+    // Kadro, takım ve sayaç ilk durumdan gelir; intent yalnızca bekleme ekranını belirler.
+    const { quick } = loadMemory(storage, keys, room.roomId);
+    resetSession({ kind: quick ? 'quick' : 'create' });
     active = new OnlineMatch(game, room, true);
     return active;
   } catch {
@@ -141,7 +145,7 @@ export async function resumeMatch(game: Phaser.Game): Promise<OnlineMatch> {
 }
 
 /**
- * Misafir girişi + oda açma/katılma. Hata NetError olarak fırlar.
+ * Misafir girişi + oda açma/katılma/hızlı eşleşme. Hata NetError olarak fırlar.
  * Token yalnızca oda seçeneklerinde gider.
  */
 export async function connectMatch(game: Phaser.Game): Promise<OnlineMatch> {
@@ -157,12 +161,13 @@ export async function connectMatch(game: Phaser.Game): Promise<OnlineMatch> {
   }
   const options: CreateRoomOptions = { token, squad: [...session.squad] };
   const client = new Client(endpoints.ws);
+  const { intent } = session;
   let room: Room;
   try {
-    room =
-      session.intent.kind === 'join'
-        ? await client.joinById(session.intent.code, options)
-        : await client.create(ROOM_NAME, options);
+    if (intent.kind === 'join') room = await client.joinById(intent.code, options);
+    else if (intent.kind === 'quick')
+      room = await client.joinOrCreate(ROOM_NAME, { ...options, mode: QUICK_MODE });
+    else room = await client.create(ROOM_NAME, options);
   } catch (error) {
     throw new NetError(classifyJoinError(error));
   }
@@ -217,6 +222,7 @@ export class OnlineMatch {
     this.holdClock = resumed;
     const { storage, keys } = resumeStore();
     this.memory = loadMemory(storage, keys, room.roomId);
+    if (!resumed && getSession().intent.kind === 'quick') this.remember({ quick: true });
     this.storeToken();
     room.reconnection.enabled = true;
     room.onDrop(() => {
@@ -387,6 +393,12 @@ export class OnlineMatch {
 
   /** Sunucu hatası oyunu bozmaz: tanınanlar kısa uyarı, diğerleri yalnızca konsola. */
   private onError({ code, message }: ServerMessagePayloads['error']): void {
+    if (code === 'noOpponent') {
+      // Hızlı maçta süre doldu; sunucu odayı kapatıyor.
+      this.leave();
+      this.startScene({ key: SceneKey.Error, data: { message: NET_ERROR_TEXT.noOpponent } });
+      return;
+    }
     if (code === 'invalidRaidCommands') this.retrySubmit();
     if (isAbilityRejection(code)) this.source.rejectAbility();
     const notice = serverErrorNotice(code);

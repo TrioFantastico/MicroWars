@@ -39,12 +39,17 @@ class FakeRoom {
   reconnectionToken = 'token';
   reconnection = { enabled: false };
   state = undefined;
+  leaves = 0;
   private messages = new Map<string, (payload: unknown) => void>();
   private stateListener: (state: unknown) => void = () => undefined;
 
   onDrop(): void {}
   onReconnect(): void {}
   onLeave(): void {}
+  leave(): Promise<void> {
+    this.leaves += 1;
+    return Promise.resolve();
+  }
   onStateChange(listener: (state: unknown) => void): void {
     this.stateListener = listener;
   }
@@ -86,6 +91,14 @@ describe('OnlineMatch sahne geçişi', () => {
     room.receive(ServerMessage.RaidStart, { seed: 1 });
     scenes.step();
     expect(scenes.active).toEqual([SceneKey.Status, SceneKey.Raid]);
+  });
+
+  it('hızlı maçta rakip bulunamayınca oda bırakılır, uyarı ekranı açılır', () => {
+    const { scenes, room } = open(SceneKey.Lobby);
+    room.receive(ServerMessage.Error, { code: 'noOpponent', message: '' });
+    scenes.step();
+    expect(scenes.active).toEqual([SceneKey.Status, SceneKey.Error]);
+    expect(room.leaves).toBe(1);
   });
 
   it('savunan bekleme ekranında kalır', () => {
