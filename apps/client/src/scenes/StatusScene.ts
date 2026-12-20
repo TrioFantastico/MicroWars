@@ -2,12 +2,20 @@ import Phaser from 'phaser';
 import { getConnectionStatus, statusText } from '../flow/connectionStatus';
 import { takeRaidNotice, type RaidNotice } from '../flow/raidNotice';
 import { resetSession, SceneKey, updateSession } from '../flow/session';
+import { sound } from '../audio/SoundManager';
+import { SoundToggle } from '../ui/SoundToggle';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 
 /** Bant üst UI şeridinin (64 px) hemen altında. */
 const BANNER = { y: 100, height: 44, padX: 32, alpha: 0.85 } as const;
 /** Baskın bildirimi bandın altında; dokununca rapor, süre dolunca kapanır. */
 const NOTICE = { y: 160, height: 56, padX: 40, alpha: 0.95, closeMs: 8000 } as const;
+/**
+ * Ses butonu sağ üst köşede, sayacın (x 1200) sağında. Köy ekranında sağ üstte kaynak yazısı
+ * olduğu için üst şeridin altına iner.
+ */
+const SOUND_TOGGLE = { rightMargin: 28, y: 32, belowBarY: 92 } as const;
+const BELOW_BAR_SCENES: ReadonlySet<string> = new Set([SceneKey.Village]);
 
 /**
  * Her sahnenin üstünde duran bağlantı bandı (Boot'ta bir kez başlatılır, hiç kapanmaz).
@@ -20,6 +28,8 @@ export class StatusScene extends Phaser.Scene {
   private shown: string | null = null;
   private notice?: Phaser.GameObjects.Container;
   private noticeTimer?: Phaser.Time.TimerEvent;
+  private soundToggle!: SoundToggle;
+  private sceneUnder: string | null = null;
 
   constructor() {
     super(SceneKey.Status);
@@ -39,11 +49,14 @@ export class StatusScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setVisible(false);
+    this.sceneUnder = null;
+    this.soundToggle = new SoundToggle(this, width - SOUND_TOGGLE.rightMargin, SOUND_TOGGLE.y);
   }
 
   override update(): void {
     const notice = takeRaidNotice();
     if (notice) this.showNotice(notice);
+    this.placeSoundToggle();
     const text = statusText(getConnectionStatus());
     if (text === this.shown) return;
     this.shown = text;
@@ -52,8 +65,19 @@ export class StatusScene extends Phaser.Scene {
     if (text) this.bg.setSize(this.label.width + BANNER.padX * 2, BANNER.height);
   }
 
+  /** Alttaki sahne değişince ses butonunun yüksekliği. */
+  private placeSoundToggle(): void {
+    const under = this.game.scene.getScenes(true).find((s) => s.scene.key !== SceneKey.Status);
+    const key = under?.scene.key ?? null;
+    if (key === this.sceneUnder) return;
+    this.sceneUnder = key;
+    const below = key !== null && BELOW_BAR_SCENES.has(key);
+    this.soundToggle.setY(below ? SOUND_TOGGLE.belowBarY : SOUND_TOGGLE.y);
+  }
+
   private showNotice(notice: RaidNotice): void {
     this.hideNotice();
+    sound.play('raidAlert');
     const { width } = this.scale;
     const label = this.add
       .text(0, 0, notice.text, {

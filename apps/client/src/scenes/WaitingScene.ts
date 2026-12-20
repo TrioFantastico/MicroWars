@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/SoundManager';
 import { balance } from '@microwars/shared';
 import type { WaitReason } from '../flow/onlinePhase';
 import { getSession, SceneKey } from '../flow/session';
@@ -53,6 +54,7 @@ export class WaitingScene extends Phaser.Scene {
       .setOrigin(0)
       .setDepth(DIM.depth);
     addTitle(this, title).setDepth(UI_DEPTH);
+    if (reason === 'raid') sound.play('raidAlert');
     addLabel(this, width / 2, MESSAGE_Y, message, TextColors.primary).setDepth(UI_DEPTH);
     const endsAt = getSession().phaseEndsAt;
     this.countdown =

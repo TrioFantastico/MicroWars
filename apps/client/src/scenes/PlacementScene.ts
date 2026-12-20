@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/SoundManager';
 import { balance, defaultPlacements, type SlotIndex, type Vec2 } from '@microwars/shared';
 import { currentArena, getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { currentMatch } from '../net/OnlineMatch';
@@ -342,7 +343,10 @@ export class PlacementScene extends PhaseScene {
     } else if (!overBar) {
       const before = this.draft;
       this.draft = addGroup(this.draft, drag.slot, this.toWorld(p), drag.count);
-      if (this.draft !== before) this.hint.setVisible(false);
+      if (this.draft !== before) {
+        this.hint.setVisible(false);
+        sound.play('place');
+      }
     }
     // Sürükleme bitince bölme paneli kapanır.
     this.split = null;
@@ -416,6 +420,7 @@ export class PlacementScene extends PhaseScene {
   /** Antrenmanda Savaş'a geçer; online'da son yerleşim + hazır, sonra rakip beklenir. */
   private onReady(): void {
     if (this.locked) return;
+    sound.play('ready');
     if (!isOnline(getSession())) {
       this.leave();
       return;

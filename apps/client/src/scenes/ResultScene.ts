@@ -1,10 +1,14 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/SoundManager';
+import { countUpResources, popIn } from '../ui/resultFx';
 import type { SlotSurvivors } from '@microwars/shared';
 import { endReasonText } from '../battle/resultText';
 import { getSession, isOnline, resetSession, SceneKey } from '../flow/session';
 import { defenderReport, reportRows } from '../raid/report';
 import { leaveMatch } from '../net/OnlineMatch';
 import { Button } from '../ui/Button';
+import { buttonRowX } from '../ui/layout';
+import { replayViewer, type ReplayView } from '../raid/replay';
 import { SIDE_COLORS, type Side } from '../ui/side';
 import { addLabel, addTitle } from '../ui/text';
 import { FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -22,6 +26,9 @@ const DEFENDER = { headlineY: 280, prizeY: 340, netY: 390, rowsY: 450 } as const
 const BUTTON_Y = 640;
 const BUTTON_DX = 160;
 const BUTTON_WIDTH = 260;
+
+/** Sonuç sesi bir sonuç için bir kez (rapor gelince sahne yeniden açılır). */
+let lastOutcomeKey: string | null = null;
 
 const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
@@ -46,7 +53,12 @@ export class ResultScene extends Phaser.Scene {
       addTitle(this, 'Sonuç bekleniyor', OUTCOME_Y);
     } else {
       const won = result.winner === session.team;
-      addTitle(this, won ? 'Zafer!' : 'Yenilgi', OUTCOME_Y);
+      popIn(this, addTitle(this, won ? 'Zafer!' : 'Yenilgi', OUTCOME_Y));
+      const key = `${result.winner}:${result.reason}:${result.endTick}`;
+      if (key !== lastOutcomeKey) {
+        lastOutcomeKey = key;
+        sound.play(won ? 'victory' : 'defeat');
+      }
       addLabel(this, width / 2, REASON_Y, endReasonText(result.reason, won), TextColors.primary);
       const defender = report ? defenderReport(report, session.team) : null;
       if (defender) {
@@ -73,41 +85,51 @@ export class ResultScene extends Phaser.Scene {
     // Online oda tek maçlıktır: yeni maç Menü'den (Menü odadan çıkar).
     const online = isOnline(session);
     const defended = report ? defenderReport(report, session.team) !== null : false;
+    const buttons: { label: string; onClick: () => void }[] = [];
     if (defended) {
       // Köy ekranı Menü'den geçmez: eski odadan burada çıkılır.
-      new Button(
-        this,
-        width / 2 - BUTTON_DX,
-        BUTTON_Y,
-        'Köyümü Güçlendir',
-        () => {
+      buttons.push({
+        label: 'Köyümü Güçlendir',
+        onClick: () => {
           leaveMatch();
           this.scene.start(SceneKey.Village);
         },
-        { width: BUTTON_WIDTH },
-      );
+      });
     } else if (!online) {
-      new Button(
-        this,
-        width / 2 - BUTTON_DX,
-        BUTTON_Y,
-        'Tekrar Oyna',
-        () => {
+      buttons.push({
+        label: 'Tekrar Oyna',
+        onClick: () => {
           // Aynı (kayıtlı) kadroyla yeni antrenman.
           resetSession(session.intent);
           this.scene.start(SceneKey.Intro);
         },
-        { width: BUTTON_WIDTH },
-      );
+      });
     }
-    new Button(
-      this,
-      online && !defended ? width / 2 : width / 2 + BUTTON_DX,
-      BUTTON_Y,
-      'Menü',
-      () => this.scene.start(SceneKey.Menu),
-      { width: BUTTON_WIDTH },
+    const replay = report?.replay;
+    if (report && replay) {
+      buttons.push({
+        label: 'Tekrar İzle',
+        onClick: () => {
+          // Maç bitti (rapor geldi): oda kapanınca izlerken hata ekranı açılmasın.
+          leaveMatch();
+          const view: ReplayView = {
+            input: replay.input,
+            commands: replay.commands,
+            viewer: replayViewer(report, session.team),
+            back: { scene: SceneKey.Result },
+          };
+          this.scene.start(SceneKey.Raid, { replay: view });
+        },
+      });
+    }
+    buttons.push({ label: 'Menü', onClick: () => this.scene.start(SceneKey.Menu) });
+    buttonRowX(buttons.length, width / 2, BUTTON_DX * 2).forEach(
+      (x, i) =>
+        new Button(this, x, BUTTON_Y, buttons[i]!.label, buttons[i]!.onClick, {
+          width: BUTTON_WIDTH,
+        }),
     );
+    countUpResources(this);
   }
 
   private addColumn(x: number, side: Side, slots: readonly SlotSurvivors[]): void {

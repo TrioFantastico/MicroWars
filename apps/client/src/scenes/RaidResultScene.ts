@@ -1,8 +1,17 @@
 import Phaser from 'phaser';
-import { balance, createDefaultVillage, type VillageLayout } from '@microwars/shared';
+import { sound } from '../audio/SoundManager';
+import { countUpResources, popIn } from '../ui/resultFx';
+import {
+  balance,
+  createDefaultVillage,
+  type RaidResult,
+  type VillageLayout,
+} from '@microwars/shared';
 import { getSession, resetSession, SceneKey } from '../flow/session';
 import { raidEndReasonText, raidSummary } from '../raid/raid';
 import { Button } from '../ui/Button';
+import { buttonRowX } from '../ui/layout';
+import type { ReplayView } from '../raid/replay';
 import { addLabel, addTitle } from '../ui/text';
 import { FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 
@@ -16,16 +25,19 @@ const BUTTON_DX = 160;
 const BUTTON_WIDTH = 260;
 
 /** Baskın Sonucu: yıkılan yapılar, verilen hasar ve ham ganimet (sim'in RaidResult'ından). */
+/** Zafer sesi bir sonuç için bir kez (tekrardan dönünce çalmaz). */
+let celebrated: RaidResult | null = null;
+
 export class RaidResultScene extends Phaser.Scene {
   constructor() {
     super(SceneKey.RaidResult);
   }
 
-  create(data: { village?: VillageLayout }): void {
+  create(data: { village?: VillageLayout; replay?: Pick<ReplayView, 'input' | 'commands'> }): void {
     const { width } = this.scale;
     const session = getSession();
     const result = session.raidResult;
-    addTitle(this, 'Baskın Sonucu', TITLE_Y);
+    popIn(this, addTitle(this, 'Baskın Sonucu', TITLE_Y));
     if (!result) {
       addTitle(this, 'Sonuç bekleniyor', REASON_Y);
     } else {
@@ -36,6 +48,10 @@ export class RaidResultScene extends Phaser.Scene {
         `Verilen hasar: ${Math.round(summary.totalDamage)}`,
         `Ganimet: ${Math.floor(summary.loot.gold)} altın, ${Math.floor(summary.loot.wood)} odun`,
       ];
+      if (celebrated !== result) {
+        celebrated = result;
+        sound.play('victory');
+      }
       rows.forEach((row, i) =>
         this.add
           .text(width / 2, ROW_Y + i * ROW_GAP, row, {
@@ -46,24 +62,36 @@ export class RaidResultScene extends Phaser.Scene {
           .setOrigin(0.5),
       );
     }
-    new Button(
-      this,
-      width / 2 - BUTTON_DX,
-      BUTTON_Y,
-      'Tekrar Oyna',
-      () => {
-        resetSession(session.intent);
-        this.scene.start(SceneKey.Intro);
+    const buttons: { label: string; onClick: () => void }[] = [
+      {
+        label: 'Tekrar Oyna',
+        onClick: () => {
+          resetSession(session.intent);
+          this.scene.start(SceneKey.Intro);
+        },
       },
-      { width: BUTTON_WIDTH },
+    ];
+    const replay = data.replay;
+    if (result && replay) {
+      buttons.push({
+        label: 'Tekrar İzle',
+        onClick: () => {
+          const view: ReplayView = {
+            ...replay,
+            viewer: 'attacker',
+            back: { scene: SceneKey.RaidResult, data },
+          };
+          this.scene.start(SceneKey.Raid, { replay: view });
+        },
+      });
+    }
+    buttons.push({ label: 'Menü', onClick: () => this.scene.start(SceneKey.Menu) });
+    buttonRowX(buttons.length, width / 2, BUTTON_DX * 2).forEach(
+      (x, i) =>
+        new Button(this, x, BUTTON_Y, buttons[i]!.label, buttons[i]!.onClick, {
+          width: BUTTON_WIDTH,
+        }),
     );
-    new Button(
-      this,
-      width / 2 + BUTTON_DX,
-      BUTTON_Y,
-      'Menü',
-      () => this.scene.start(SceneKey.Menu),
-      { width: BUTTON_WIDTH },
-    );
+    countUpResources(this);
   }
 }

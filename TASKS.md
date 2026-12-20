@@ -117,7 +117,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Havan köyden çıktı (`maxDefenses.havan` 0), varsayılan köyde 2. okçu kulesi `okcu_kulesi_2` (15,10), şampiyon hızları ×1.3 — Badu (shared + sim, merge edildi, PR #62; server #60)
 - [ ] Meteor gecikmesi 2 → 1.5 sn (katkı +7.0 puan) — Badu (shared, feat/balance-meteor-gecikme)
 - [ ] Denge turu
-- [ ] Efekt ve ses
+- [x] Efekt ve ses (istemci): WebAudio sesleri, ses aç/kapa, havuzlu vuruş efektleri, sonuç animasyonu — Kutay, feat/client-ses-efekt (PR açık)
+- [x] Baskını tekrar izleme (istemci): rapor ve antrenman sonucunda Tekrar İzle, 1x/2x, Baştan, Kapat — Kutay, feat/client-replay (PR açık, ses-efekt'ten sonra merge)
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
 - [ ] Capacitor APK
