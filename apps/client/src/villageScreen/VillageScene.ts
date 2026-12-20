@@ -6,6 +6,7 @@ import { getDeviceId } from '../net/device';
 import { SERVER_URL, serverEndpoints } from '../net/serverUrl';
 import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
+import { addResourceLabel, ResourceText } from '../ui/ResourceText';
 import { addLabel, addTitle } from '../ui/text';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { SoundToggle } from '../ui/SoundToggle';
@@ -113,7 +114,7 @@ type PanelTab = 'structures' | 'champions';
 
 interface ChampionRowView {
   id: string;
-  cost: Phaser.GameObjects.Text;
+  cost: ResourceText;
   reason: Phaser.GameObjects.Text;
   button: Button;
 }
@@ -162,10 +163,10 @@ export class VillageScene extends Phaser.Scene {
   private panelHint?: Phaser.GameObjects.Text;
   private panelLevel?: Phaser.GameObjects.Text;
   private panelStats?: Phaser.GameObjects.Text;
-  private panelCost?: Phaser.GameObjects.Text;
+  private panelCost?: ResourceText;
   private panelReason?: Phaser.GameObjects.Text;
   private upgradeButton?: Button;
-  private resources?: Phaser.GameObjects.Text;
+  private resources?: ResourceText;
   private undoButton?: Button;
   private resetButton?: Button;
   private saveButton?: Button;
@@ -305,7 +306,15 @@ export class VillageScene extends Phaser.Scene {
       );
     this.panelLevel = panelLine(PANEL.levelDy, TextColors.primary);
     this.panelStats = panelLine(PANEL.statsDy);
-    this.panelCost = panelLine(PANEL.costDy, TextColors.primary);
+    this.panelCost = addResourceLabel(
+      this,
+      panelCenter,
+      this.panelTop + PANEL.costDy,
+      '',
+      TextColors.primary,
+      FontSize.small,
+      FONT_FAMILY,
+    );
     this.panelReason = panelLine(PANEL.reasonDy, TextColors.warning);
     this.upgradeButton = new Button(
       this,
@@ -315,13 +324,15 @@ export class VillageScene extends Phaser.Scene {
       () => void this.upgrade(),
       { width: PANEL.width - 2 * PANEL.padding },
     );
-    this.resources = addLabel(
+    this.resources = addResourceLabel(
       this,
       width - RESOURCES_RIGHT_MARGIN,
       TOP_BAR_Y,
       '',
       TextColors.primary,
-    ).setOrigin(1, 0.5);
+      FontSize.small,
+      FONT_FAMILY,
+    ).setOrigin(1);
 
     this.ui.add([
       this.resources,
@@ -430,7 +441,11 @@ export class VillageScene extends Phaser.Scene {
       const name = text(textX, y + CHAMPION_ROW.nameDy, FontSize.small, TextColors.primary).setText(
         id,
       );
-      const cost = text(textX, y + CHAMPION_ROW.costDy, FontSize.tiny, TextColors.muted);
+      const cost = new ResourceText(this, textX, y + CHAMPION_ROW.costDy, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: FontSize.tiny,
+        color: TextColors.muted,
+      }).setOrigin(0);
       const reason = text(left, y + CHAMPION_ROW.reasonDy, FontSize.tiny, TextColors.warning)
         .setOrigin(0, 0)
         .setWordWrapWidth(PANEL.width - 2 * PANEL.padding);

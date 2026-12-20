@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/SoundManager';
 import { countUpResources, popIn } from '../ui/resultFx';
+import { addResourceLabel } from '../ui/ResourceText';
 import {
   balance,
   createDefaultVillage,
@@ -53,13 +54,15 @@ export class RaidResultScene extends Phaser.Scene {
         sound.play('victory');
       }
       rows.forEach((row, i) =>
-        this.add
-          .text(width / 2, ROW_Y + i * ROW_GAP, row, {
-            fontFamily: FONT_FAMILY,
-            fontSize: FontSize.body,
-            color: TextColors.primary,
-          })
-          .setOrigin(0.5),
+        addResourceLabel(
+          this,
+          width / 2,
+          ROW_Y + i * ROW_GAP,
+          row,
+          TextColors.primary,
+          FontSize.body,
+          FONT_FAMILY,
+        ),
       );
     }
     const buttons: { label: string; onClick: () => void }[] = [

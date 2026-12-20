@@ -47,6 +47,7 @@ import { screenToWorld } from '../iso/projection';
 import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer, LAYER_SPAN } from '../iso/depth';
 import { groupScreenRadii } from '../placement/groupShape';
+import { uiImage } from '../ui/uiImages';
 import { SIDE_COLORS, sideOf, type Side } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 import { BOTTOM_BAR_HEIGHT, PhaseScene } from './PhaseScene';
@@ -76,6 +77,8 @@ const SLOT_COUNT_DY = 12;
 const METEOR_ID = 'meteor';
 /** Alt şerit ortasındaki meteor butonu (iki slot grubu arasındaki boşluk, px). */
 const METEOR_BUTTON = { width: 112, height: 100, y: 648, nameDy: -16, chargesDy: 18 } as const;
+/** Meteor ikonu (px) ve kullanılamazken soluklığı. */
+const METEOR_ICON = { size: 48, dy: -14, disabledAlpha: 0.4 } as const;
 /** Olay ya da red gelmezse (sim sessizce yok saydı) bekleme bu süre sonra açılır (ağ, oyun değeri değil). */
 const ABILITY_PENDING_TIMEOUT_MS = 3000;
 const AIM_ALPHA = { fill: 0.25, stroke: 0.9 } as const;
@@ -125,7 +128,8 @@ export class BattleScene extends PhaseScene {
   private meteorView?: MeteorView;
   private meteorButton?: {
     bg: Phaser.GameObjects.Rectangle;
-    name: Phaser.GameObjects.Text;
+    /** Meteor görseli (assets/ui/meteor) ya da yoksa "Meteor" yazısı. */
+    name: Phaser.GameObjects.Text | Phaser.GameObjects.Image;
     charges: Phaser.GameObjects.Text;
   };
   private aimGhost?: Phaser.GameObjects.Graphics;
@@ -400,7 +404,12 @@ export class BattleScene extends PhaseScene {
     const bg = this.add
       .rectangle(x, METEOR_BUTTON.y, METEOR_BUTTON.width, METEOR_BUTTON.height, Colors.panel)
       .setStrokeStyle(2, Colors.accent);
-    const name = this.addText(x, METEOR_BUTTON.y + METEOR_BUTTON.nameDy, 'Meteor', FontSize.small);
+    const icon = uiImage('meteor');
+    const name = icon
+      ? this.add
+          .image(x, METEOR_BUTTON.y + METEOR_ICON.dy, icon)
+          .setDisplaySize(METEOR_ICON.size, METEOR_ICON.size)
+      : this.addText(x, METEOR_BUTTON.y + METEOR_BUTTON.nameDy, 'Meteor', FontSize.small);
     const charges = this.addText(x, METEOR_BUTTON.y + METEOR_BUTTON.chargesDy, '', FontSize.small);
     this.meteorButton = { bg, name, charges };
     const hintY = height - BOTTOM_BAR_HEIGHT / 2;
@@ -433,7 +442,8 @@ export class BattleScene extends PhaseScene {
     );
     b.bg.setStrokeStyle(2, usable ? Colors.accent : Colors.panelHover);
     const color = usable ? TextColors.primary : TextColors.disabled;
-    b.name.setColor(color);
+    if (b.name instanceof Phaser.GameObjects.Text) b.name.setColor(color);
+    else b.name.setAlpha(usable ? 1 : METEOR_ICON.disabledAlpha);
     b.charges.setColor(color);
     b.charges.setText(
       state === 'pending' ? 'Bekliyor…' : `Hak: ${remainingCharges(this.targeting)}`,

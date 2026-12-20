@@ -5,6 +5,7 @@ import { leaveMatchUnlessBackground } from '../net/OnlineMatch';
 import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
 import { addLabel } from '../ui/text';
+import { uiImage } from '../ui/uiImages';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
 import {
   ensureUnlockedChampions,
@@ -27,6 +28,9 @@ const SQUAD = {
   thumbLabelDx: 18,
 } as const;
 const BUTTON_Y = { change: 310, create: 420, join: 500, training: 580, village: 660 } as const;
+const TITLE_Y = 120;
+/** Logo (assets/ui/logo): ekrandaki genişlik ve merkez (kadro yazısına değmez). */
+const LOGO = { width: 360, y: 108 } as const;
 /** Ses kaynağı notu: sağ alt köşe, küçük ve soluk. */
 const CREDIT = { text: 'Sesler: elevenlabs.io', margin: 12, alpha: 0.55 } as const;
 
@@ -58,13 +62,19 @@ export class MenuScene extends Phaser.Scene {
     const { width } = this.scale;
     const cx = width / 2;
 
-    this.add
-      .text(cx, 120, 'MicroWars', {
-        fontFamily: FONT_FAMILY,
-        fontSize: FontSize.title,
-        color: TextColors.primary,
-      })
-      .setOrigin(0.5);
+    const logo = uiImage('logo');
+    if (logo) {
+      const image = this.add.image(cx, LOGO.y, logo);
+      image.setScale(LOGO.width / image.width);
+    } else {
+      this.add
+        .text(cx, TITLE_Y, 'MicroWars', {
+          fontFamily: FONT_FAMILY,
+          fontSize: FontSize.title,
+          color: TextColors.primary,
+        })
+        .setOrigin(0.5);
+    }
 
     this.drawSquad(cx);
     new Button(this, cx, BUTTON_Y.change, 'Kadroyu Değiştir', () =>

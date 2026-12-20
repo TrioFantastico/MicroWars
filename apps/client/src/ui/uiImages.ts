@@ -14,6 +14,13 @@ export type UiImage = (typeof UI_IMAGES)[number];
 
 const textureKey = (name: UiImage): string => `ui_${name}`;
 const loaded = new Set<UiImage>();
+const listeners = new Set<() => void>();
+
+/** Yükleme bitince bir kez çağrılır (Boot'tan önce kurulan ses butonu için); aboneliği kaldırır. */
+export function onUiImagesLoaded(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 /** Yüklenmişse doku anahtarı, yoksa null. */
 export function uiImage(name: UiImage): string | null {
@@ -34,4 +41,5 @@ export async function loadUiImages(scene: Phaser.Scene): Promise<void> {
   for (const name of UI_IMAGES) {
     if (scene.textures.exists(textureKey(name))) loaded.add(name);
   }
+  for (const l of [...listeners]) l();
 }
