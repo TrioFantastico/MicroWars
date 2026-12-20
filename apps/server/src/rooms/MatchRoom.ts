@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { ErrorCode, matchMaker, Room, ServerError, type Client } from '@colyseus/core';
+import { CloseCode, ErrorCode, matchMaker, Room, ServerError, type Client } from '@colyseus/core';
 import {
   ClientMessage,
   defaultPlacements,
@@ -10,8 +10,10 @@ import {
   type Balance,
   type BattleResult,
   type MatchPhase,
+  type MatchReport,
   type Placement,
   type PlayerSetup,
+  type Resources,
   type SimFrame,
   type SquadSlot,
   type Team,
@@ -21,6 +23,7 @@ import { verifyToken } from '../auth/token.js';
 import { config } from '../config.js';
 import { MAX_SEED, type MatchStore } from '../db/matches.js';
 import type { PlayerStore } from '../db/players.js';
+import { battleRewards, NO_RESOURCES } from '../economy.js';
 import { createEngine } from '../engine.js';
 import { BattleRunner } from './BattleRunner.js';
 import { createInitialState, PlayerState, UnitState, type MatchState } from './MatchState.js';
@@ -50,6 +53,10 @@ interface Combatant extends PlayerAuth {
   placements: Placement[];
   /** Kopukken biten savaşın sonucu; dönünce yollanır. */
   missedResult?: BattleResult;
+  /** Kopukken yollanan maç raporu; dönünce yollanır. */
+  missedReport?: MatchReport;
+  /** room.leave() ile çıktı: savaş bitmeden çıktıysa ödül almaz. */
+  left: boolean;
 }
 
 /** Boşta olan 6 haneli oda kodu; ilk hane 0 olmaz. */
@@ -85,7 +92,9 @@ export function createMatchRoom({
     battle: { runner: BattleRunner; seed: number } | undefined;
     /** Son olaylardan sonra yollanacak savaş sonucu. */
     pendingResult: BattleResult | undefined;
-    saving: Promise<void> | undefined;
+    /** Maç kaydı; takım sırasına göre gerçekten dağıtılan ödüllerle çözülür. */
+    saving: Promise<readonly [Resources, Resources]> | undefined;
+    battleResult: BattleResult | undefined;
 
     /** Oda açılmadan ve koltuk ayrılmadan önce çalışır; hem create hem joinById için. */
     static override async onAuth(_token: string, options: unknown): Promise<PlayerAuth> {
@@ -146,7 +155,7 @@ export function createMatchRoom({
         throw new ServerError(ErrorCode.APPLICATION_ERROR, 'Kendi odana ikinci kez katılamazsın');
       }
       const team = this.assignTeam(auth.playerId);
-      this.combatants.set(client.sessionId, { ...auth, team, placements: [] });
+      this.combatants.set(client.sessionId, { ...auth, team, placements: [], left: false });
 
       const player = new PlayerState();
       player.sessionId = client.sessionId;
@@ -176,16 +185,22 @@ export function createMatchRoom({
         client.send(ServerMessage.BattleResult, combatant.missedResult);
         combatant.missedResult = undefined;
       }
+      if (combatant?.missedReport) {
+        client.send(ServerMessage.Report, combatant.missedReport);
+        combatant.missedReport = undefined;
+      }
     }
 
     /** Oyuncu kendi isteğiyle çıktı veya yeniden bağlanma süresi doldu. */
-    override onLeave(client: Client): void {
+    override onLeave(client: Client, code?: number): void {
       if (this.state.phase === 'waiting') {
         this.state.players.delete(client.sessionId);
         this.combatants.delete(client.sessionId);
         return;
       }
       // Maç başladıysa oyuncu yerinde kalır ve maç sürer.
+      const combatant = this.combatants.get(client.sessionId);
+      if (combatant && code === CloseCode.CONSENTED) combatant.left = true;
       this.markDisconnected(client);
     }
 
@@ -238,6 +253,7 @@ export function createMatchRoom({
       } else if (duration !== null) {
         this.phaseTimer = this.clock.setTimeout(() => this.advancePhase(), duration);
       }
+      if (phase === 'result') void this.sendReports();
     }
 
     advancePhase(): void {
@@ -328,13 +344,42 @@ export function createMatchRoom({
     finishBattle(result: BattleResult, seed: number): void {
       this.state.winner = result.winner;
       this.pendingResult = result;
+      this.battleResult = result;
       const [team0, team1] = this.byTeam();
+      const rewards = battleRewards(result.winner, [team0.left, team1.left], balance);
       this.saving = matches
-        .saveMatch({ seed, playerIds: [team0.playerId, team1.playerId], result })
-        .catch((error: unknown) => {
-          console.error(`Maç kaydedilemedi (oda ${this.roomId}):`, error);
-        });
+        .saveMatch({ seed, playerIds: [team0.playerId, team1.playerId], result, rewards })
+        .then(
+          () => rewards,
+          (error: unknown) => {
+            console.error(`Maç kaydedilemedi (oda ${this.roomId}):`, error);
+            return [NO_RESOURCES, NO_RESOURCES] as const;
+          },
+        );
       this.advancePhase();
+    }
+
+    /** Herkese kendi raporunu yollar. Kaydı bekler: rapor yalnızca gerçekten verilen ödülü gösterir. */
+    async sendReports(): Promise<void> {
+      const battle = this.battleResult;
+      const earned = await this.saving;
+      if (!battle || !earned) return;
+      for (const [sessionId, combatant] of this.combatants) {
+        const report: MatchReport = {
+          winner: battle.winner,
+          battle,
+          raid: null,
+          earned: earned[combatant.team],
+          defenderLoss: NO_RESOURCES,
+          conquestBonus: null,
+        };
+        const client = this.clients.find((c) => c.sessionId === sessionId);
+        if (client && this.state.players.get(sessionId)?.connected) {
+          client.send(ServerMessage.Report, report, { afterNextPatch: true });
+        } else {
+          combatant.missedReport = report;
+        }
+      }
     }
 
     /** Yerleşim bitince herkese rakibinin tam dizilimini yollar (yerleşmeyenler varsayılan sırada). */

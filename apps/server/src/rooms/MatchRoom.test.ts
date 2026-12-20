@@ -11,6 +11,7 @@ import {
   type BattleEvent,
   type BattleResult,
   type MatchInput,
+  type MatchReport,
   type Placement,
   type ServerMessagePayloads,
 } from '@microwars/shared';
@@ -20,6 +21,7 @@ import { signToken } from '../auth/token.js';
 import { config } from '../config.js';
 import type { MatchRecord } from '../db/matches.js';
 import type { PlayerProfile } from '../db/players.js';
+import { NO_RESOURCES } from '../economy.js';
 import { createMatchRoom } from './MatchRoom.js';
 import type { MatchState } from './MatchState.js';
 
@@ -159,6 +161,8 @@ describe('MatchRoom', () => {
     room.onMessage(ServerMessage.OpponentPlacements, (m) => reveals.push(m));
     const batches: { events: BattleEvent[]; stateTick: number }[] = [];
     const results: { result: BattleResult; batchesBefore: number }[] = [];
+    const reports: MatchReport[] = [];
+    room.onMessage(ServerMessage.Report, (report: MatchReport) => reports.push(report));
     const state = () => room.state as unknown as MatchState;
     room.onMessage(ServerMessage.BattleEvents, (m: ServerMessagePayloads['battleEvents']) =>
       batches.push({ events: m.events, stateTick: state().battleTick }),
@@ -166,7 +170,7 @@ describe('MatchRoom', () => {
     room.onMessage(ServerMessage.BattleResult, (result: BattleResult) =>
       results.push({ result, batchesBefore: batches.length }),
     );
-    return { room, errors, reveals, batches, results, state };
+    return { room, errors, reveals, batches, results, reports, state };
   };
   const create = async (overrides?: object, roomName: string = ROOM_NAME) =>
     track(await new Client(endpoint).create(roomName, options('p0', overrides)));
@@ -176,6 +180,11 @@ describe('MatchRoom', () => {
   type Tracked = Awaited<ReturnType<typeof create>>;
   const untilPhase = (p: Tracked, phase: string) =>
     until(() => expect(p.state().phase).toBe(phase));
+  /** Kimse çıkmadıysa takım sırasına göre ödüller. */
+  const expectedRewards = ({ winner }: BattleResult) => {
+    const { battleWin, battleLoss } = balance.economy;
+    return winner === 0 ? [battleWin, battleLoss] : [battleLoss, battleWin];
+  };
   const startMatch = async (roomName?: string) => {
     const a = await create({}, roomName);
     const b = await join(a.room.roomId);
@@ -330,7 +339,11 @@ describe('MatchRoom', () => {
     expect(a.state().winner).toBe(result.winner);
     expect(a.state().battleTick).toBe(result.endTick);
     expect(saved).toHaveLength(1);
-    expect(saved[0]).toMatchObject({ playerIds: ['p0', 'p1'], result });
+    expect(saved[0]).toMatchObject({
+      playerIds: ['p0', 'p1'],
+      result,
+      rewards: expectedRewards(result),
+    });
 
     // Olaylar: boş mesaj yok, tick sıralı, durumdan ileride değil ve sonuçtan önce tamam.
     expect(b.batches.map((x) => x.events)).toEqual(a.batches.map((x) => x.events));
@@ -384,6 +397,26 @@ describe('MatchRoom', () => {
     );
   });
 
+  it('maç sonunda herkese kendi kazancıyla bir rapor gelir', async () => {
+    const { a, b } = await startMatch();
+    a.room.send(ClientMessage.Ready, {});
+    b.room.send(ClientMessage.Ready, {});
+    await until(() => expect([a, b].map((p) => p.reports.length)).toEqual([1, 1]));
+    expect(a.state().phase).toBe('result');
+    const battle = a.results[0]!.result;
+    const rewards = expectedRewards(battle);
+    expect([a, b].map((p) => p.reports[0])).toEqual(
+      rewards.map((earned) => ({
+        winner: battle.winner,
+        battle,
+        raid: null,
+        earned,
+        defenderLoss: NO_RESOURCES,
+        conquestBonus: null,
+      })),
+    );
+  });
+
   it('olay olmayan savaşta battleEvents gelmez; kayıt hatası maçı durdurmaz', async () => {
     failSave = true;
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -393,6 +426,9 @@ describe('MatchRoom', () => {
     await untilPhase(a, 'result');
     expect(a.results).toHaveLength(1);
     expect(a.batches).toEqual([]);
+    // Ödül yazılamadı: rapor kazanç göstermez.
+    await until(() => expect(a.reports).toHaveLength(1));
+    expect(a.reports[0]!.earned).toEqual(NO_RESOURCES);
     expect(log).toHaveBeenCalledOnce();
   });
 
@@ -482,6 +518,8 @@ describe('MatchRoom', () => {
       expect(saved[0]).toMatchObject({
         playerIds: ['p0', 'p1'],
         result: b.results[0]!.result,
+        // Dönemese de kopan oyuncu ödülünü alır.
+        rewards: expectedRewards(b.results[0]!.result),
       });
     }, 30_000);
 
@@ -516,6 +554,7 @@ describe('MatchRoom', () => {
 
       const { playerIds, result } = saved[0]!;
       expect(playerIds).toEqual(['p0', 'p1']);
+      expect(saved[0]!.rewards).toEqual(expectedRewards(result));
       expect(result).toEqual(expectedResult());
       // Gerçek zamanda oynansaydı en az endTick * 50 ms sürerdi.
       expect(elapsed).toBeLessThan((result.endTick * 1000) / 20 / 2);
@@ -523,11 +562,13 @@ describe('MatchRoom', () => {
       expect(saved).toHaveLength(1);
     });
 
-    it('biri çıkıp diğeri koparsa da savaş kaydedilir', async () => {
+    it('biri çıkıp diğeri koparsa da savaş kaydedilir; yalnızca çıkan ödül almaz', async () => {
       const { a, b } = await startBattle();
       await a.room.leave();
       const token = drop(b);
       await until(() => expect(saved).toHaveLength(1));
+      const { result, rewards } = saved[0]!;
+      expect(rewards).toEqual([NO_RESOURCES, expectedRewards(result)[1]]);
       await expectClosed(a.room.roomId, token);
     });
 
@@ -553,6 +594,18 @@ describe('MatchRoom', () => {
       await untilPhase(back, 'result');
       expect(back.results).toHaveLength(1);
       expect(back.state().winner).toBe(b.results[0]!.result.winner);
+    });
+
+    it('kopukken gelen rapor dönünce bir kez gelir', async () => {
+      const { a, b } = await startMatch();
+      a.room.send(ClientMessage.Ready, {});
+      b.room.send(ClientMessage.Ready, {});
+      await untilPhase(b, 'raid');
+      const token = drop(a);
+      await until(() => expect(b.reports).toHaveLength(1));
+      const back = await reconnect(token);
+      await until(() => expect(back.reports).toHaveLength(1));
+      expect(back.reports[0]!.earned).toEqual(expectedRewards(b.results[0]!.result)[0]);
     });
 
     it('oda kurucusu beklerken kopup dönebilir; süresi dolarsa oda kapanır', async () => {
