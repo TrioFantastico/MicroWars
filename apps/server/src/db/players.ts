@@ -1,5 +1,7 @@
-import type { Balance, VillageLayout, VillageStructure } from '@microwars/shared';
+import { createDefaultVillage, type Balance, type VillageLayout } from '@microwars/shared';
+import type { ValidationResult } from '@microwars/sim';
 import { Prisma } from '../generated/prisma/client.js';
+import { moveDefenses, readStoredVillage, splitVillage } from '../village.js';
 import type { Db } from './client.js';
 import { newPlayerData, type NewPlayerInput } from './newPlayer.js';
 
@@ -22,7 +24,16 @@ export interface PlayerStore {
   /** Cihazın oyuncusunu döner, yoksa oluşturur. Var olan oyuncunun adı değişmez. */
   findOrCreateGuest(input: NewPlayerInput): Promise<PlayerProfile>;
   getProfile(playerId: string): Promise<PlayerProfile | null>;
+  /**
+   * Güncel kurallara uyan köy. Kayıt uymuyorsa (ör. balance değişti) varsayılan köye sıfırlanıp
+   * kaydedilir. Köy her yerde buradan okunur, baskındaki rakip köyü de.
+   */
   getVillage(playerId: string): Promise<VillageLayout | null>;
+  /** Savunmaları taşır. Geçersiz yerleşimde kayıt değişmez; oyuncu yoksa null. */
+  saveDefenses(
+    playerId: string,
+    defenses: unknown,
+  ): Promise<ValidationResult<VillageLayout> | null>;
   /** Bedeli (balance unlockCost) düşer ve şampiyonu ekler; ikisi birden olur ya da hiçbiri olmaz. */
   unlockChampion(playerId: string, championId: string): Promise<UnlockResult>;
 }
@@ -43,6 +54,25 @@ const profileSelect = {
 } satisfies Prisma.PlayerSelect;
 
 export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
+  const writeVillage = (tx: Prisma.TransactionClient, playerId: string, village: VillageLayout) =>
+    tx.village.update({
+      where: { playerId },
+      data: splitVillage(village.structures, balance) as unknown as Prisma.VillageUpdateInput,
+    });
+
+  /** Satırı kilitleyip okur, geçersizse sıfırlar: eşzamanlı bir kayıt sıfırlamayla ezilmez. */
+  const lockVillage = async (tx: Prisma.TransactionClient, playerId: string) => {
+    await tx.$queryRaw`SELECT 1 FROM "Village" WHERE "playerId" = ${playerId} FOR UPDATE`;
+    const stored = await tx.village.findUnique({ where: { playerId } });
+    if (!stored) return null;
+    const village = readStoredVillage(stored, balance);
+    if (village.ok) return village.value;
+    console.warn(`Köy sıfırlandı (oyuncu ${playerId}): ${village.error}`);
+    const reset = createDefaultVillage(balance);
+    await writeVillage(tx, playerId, reset);
+    return reset;
+  };
+
   return {
     async findOrCreateGuest(input) {
       const where = { deviceId: input.deviceId };
@@ -65,13 +95,21 @@ export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
     getProfile: (id) => db.player.findUnique({ where: { id }, select: profileSelect }),
 
     async getVillage(playerId) {
-      const village = await db.village.findUnique({ where: { playerId } });
-      if (!village) return null;
-      const buildings = village.buildings as unknown as VillageStructure[];
-      const defenses = village.defenses as unknown as VillageStructure[];
-      const { width, height } = balance.village;
-      return { width, height, structures: [...buildings, ...defenses] };
+      const stored = await db.village.findUnique({ where: { playerId } });
+      if (!stored) return null;
+      const village = readStoredVillage(stored, balance);
+      if (village.ok) return village.value;
+      return db.$transaction((tx) => lockVillage(tx, playerId));
     },
+
+    saveDefenses: (playerId, defenses) =>
+      db.$transaction(async (tx) => {
+        const current = await lockVillage(tx, playerId);
+        if (!current) return null;
+        const moved = moveDefenses(current, defenses, balance);
+        if (moved.ok) await writeVillage(tx, playerId, moved.value);
+        return moved;
+      }),
 
     async unlockChampion(playerId, championId) {
       const champion = Object.hasOwn(balance.champions, championId)
