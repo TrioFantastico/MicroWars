@@ -6,6 +6,12 @@ import { addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
 import { addLabel } from '../ui/text';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
+import {
+  ensureUnlockedChampions,
+  getUnlockedChampions,
+  loadUnlockedChampions,
+  lockedInSquad,
+} from '../villageScreen/unlockStore';
 
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const KEY_SIZE = 72;
@@ -29,6 +35,8 @@ function trainingVisible(): boolean {
 
 export class MenuScene extends Phaser.Scene {
   private code = '';
+  /** Kadro kilit kontrolü sürüyor (çift basışı önler). */
+  private checking = false;
   private codeText?: Phaser.GameObjects.Text;
   private joinButton?: Button;
   private keypad?: Phaser.GameObjects.Container;
@@ -42,6 +50,9 @@ export class MenuScene extends Phaser.Scene {
     leaveMatchUnlessBackground();
     this.keypad = undefined;
     this.code = '';
+    this.checking = false;
+    // Oda Aç'a basılınca beklenmesin diye açık şampiyonlar önceden yüklenir.
+    if (!getUnlockedChampions()) void loadUnlockedChampions();
     const { width } = this.scale;
     const cx = width / 2;
 
@@ -57,8 +68,12 @@ export class MenuScene extends Phaser.Scene {
     new Button(this, cx, BUTTON_Y.change, 'Kadroyu Değiştir', () =>
       this.scene.start(SceneKey.Squad),
     );
-    new Button(this, cx, BUTTON_Y.create, 'Oda Aç', () => this.start({ kind: 'create' }));
-    new Button(this, cx, BUTTON_Y.join, 'Kodla Katıl', () => this.showKeypad());
+    new Button(this, cx, BUTTON_Y.create, 'Oda Aç', () =>
+      this.checkSquadThen(() => this.start({ kind: 'create' })),
+    );
+    new Button(this, cx, BUTTON_Y.join, 'Kodla Katıl', () =>
+      this.checkSquadThen(() => this.showKeypad()),
+    );
     if (trainingVisible()) {
       new Button(this, cx, BUTTON_Y.training, 'Antrenman', () => this.start({ kind: 'training' }));
     }
@@ -80,6 +95,21 @@ export class MenuScene extends Phaser.Scene {
       // Sprite'ı olan şampiyon: solda küçük idle görseli, ad sağa kayar.
       const thumb = addChampionThumb(this, id, x + SQUAD.thumbDx, SQUAD.y, SQUAD.slotHeight);
       addLabel(this, thumb ? x + SQUAD.thumbLabelDx : x, SQUAD.y, id, TextColors.primary);
+    });
+  }
+
+  /**
+   * Online'a girmeden önce: kayıtlı kadroda kilitli şampiyon varsa Kadro ekranı açılır (orada
+   * uyarı görünür), kadro değiştirilmez. Sunucuya ulaşılamazsa kontrol atlanır.
+   */
+  private checkSquadThen(next: () => void): void {
+    if (this.checking) return;
+    this.checking = true;
+    void ensureUnlockedChampions().then((unlocked) => {
+      if (!this.sys.isActive()) return;
+      this.checking = false;
+      if (lockedInSquad(getSavedSquad(), unlocked).length > 0) this.scene.start(SceneKey.Squad);
+      else next();
     });
   }
 

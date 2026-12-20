@@ -45,6 +45,9 @@ export type UpgradeResult =
   | { ok: true; player: PlayerSummary; village: VillageLayout }
   | { ok: false; status: number; error: ApiError };
 
+export type UnlockResult =
+  { ok: true; player: PlayerSummary } | { ok: false; status: number; error: ApiError };
+
 const HTTP_UNAUTHORIZED = 401;
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -143,6 +146,16 @@ export async function fetchVillageScreen(
   return { token, player: readPlayer(me), village: readVillage(village) };
 }
 
+/** Misafir kimliğiyle giriş, ardından GET /me. Ağ hatası, HTTP hatası veya beklenmeyen yanıtta fırlatır. */
+export async function fetchPlayer(
+  httpUrl: string,
+  deviceId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<PlayerSummary> {
+  const { token } = await guestLogin(httpUrl, deviceId, fetchFn);
+  return readPlayer(await getJson(httpUrl, '/me', token, fetchFn));
+}
+
 /** PUT /me/village. 200'de güncel köy; 4xx/5xx'te durum + sunucu hatası. Beklenmeyen 200 gövdesinde fırlatır. */
 export async function putVillage(
   httpUrl: string,
@@ -175,6 +188,27 @@ export async function postUpgrade(
   if (!result.ok) return result;
   const body = isRecord(result.body) ? result.body : {};
   return { ok: true, player: readPlayer(body.player), village: readVillage(body.village) };
+}
+
+/**
+ * POST /champions/unlock. 200'de güncel profil (sarmalsız); 4xx/5xx'te durum + sunucu hatası.
+ * Beklenmeyen 200 gövdesinde fırlatır.
+ */
+export async function postUnlock(
+  httpUrl: string,
+  token: string,
+  championId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<UnlockResult> {
+  const result = await requestJson(
+    httpUrl,
+    '/champions/unlock',
+    token,
+    { method: 'POST', body: { championId } },
+    fetchFn,
+  );
+  if (!result.ok) return result;
+  return { ok: true, player: readPlayer(result.body) };
 }
 
 /**
@@ -224,6 +258,23 @@ export function upgradeDefense(
     deviceId,
     token,
     (t) => postUpgrade(httpUrl, t, structureId, fetchFn),
+    fetchFn,
+  );
+}
+
+/** Şampiyon kilidini açar; 401'de misafir girişini yenileyip bir kez daha dener. */
+export function unlockChampion(
+  httpUrl: string,
+  deviceId: string,
+  token: string,
+  championId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ token: string; result: UnlockResult }> {
+  return withGuestRetry(
+    httpUrl,
+    deviceId,
+    token,
+    (t) => postUnlock(httpUrl, t, championId, fetchFn),
     fetchFn,
   );
 }

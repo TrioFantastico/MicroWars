@@ -1,15 +1,17 @@
 import Phaser from 'phaser';
 import type { Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
+import { COLLAPSE_FX, METEOR_FX } from './impactConfig';
 import { Pool } from './pool';
+import { prefersReducedMotion } from './shake';
+import type { Shaker } from './Shaker';
 
 /** Görsel sabitler (oyun değeri değil). Üst sınırlar kalabalıkta kare düşmesini önler. */
 const SPARK = { cap: 24, ms: 140, arm: 7, width: 2, color: 0xfff1a8, dy: -14 } as const;
 const RING = { cap: 12, ms: 380, width: 3, color: 0xc77dff, startScale: 0.25 } as const;
 const DUST = { cap: 32, ms: 480, rx: 12, ry: 6, color: 0x9c8a6a, alpha: 0.7, rise: 10 } as const;
-const CLOUD = { puffs: 7, spread: 26, scale: 2.2, ms: 750 } as const;
+const STONE_CAP = 24;
 const ARROW = { cap: 16, ms: 140, width: 2, head: 6, color: 0xf2e6c8, dy: -12 } as const;
-const SHAKE = { ms: 180, intensity: 0.004 } as const;
 
 type Hide = (obj: Phaser.GameObjects.GameObject) => void;
 
@@ -23,10 +25,15 @@ export class HitEffects {
   private readonly rings: Pool<Phaser.GameObjects.Ellipse>;
   private readonly dusts: Pool<Phaser.GameObjects.Ellipse>;
   private readonly arrows: Pool<Phaser.GameObjects.Graphics>;
+  private readonly stones: Pool<Phaser.GameObjects.Arc>;
+  private flashRect: Phaser.GameObjects.Rectangle | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
-    hideFromUi: Hide = () => undefined,
+    private readonly shaker: Shaker,
+    private readonly hideFromUi: Hide = () => undefined,
+    /** Parlamanın derinliği: arena nesnelerinin üstü, UI'ın altı. */
+    private readonly flashDepth = Number.MAX_SAFE_INTEGER,
   ) {
     const hidden = <T extends Phaser.GameObjects.GameObject & { setVisible(v: boolean): T }>(
       obj: T,
@@ -44,6 +51,10 @@ export class HitEffects {
       DUST.cap,
     );
     this.arrows = new Pool(() => hidden(scene.add.graphics()), ARROW.cap);
+    this.stones = new Pool(
+      () => hidden(scene.add.circle(0, 0, METEOR_FX.stones.radius, METEOR_FX.stones.color)),
+      STONE_CAP,
+    );
   }
 
   /** Yakın vuruş: hedefin gövdesinde kısa yıldız. */
@@ -95,18 +106,118 @@ export class HitEffects {
     });
   }
 
-  /** Bina yıkıldı: tabanda toz bulutu + ana kamerada hafif sarsıntı. */
-  collapse(at: Vec2): void {
-    for (let i = 0; i < CLOUD.puffs; i++) {
-      const a = (i / CLOUD.puffs) * Math.PI * 2;
-      const r = CLOUD.spread * (0.4 + Math.random() * 0.6);
-      this.dust(
-        { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r * 0.5 },
-        CLOUD.scale,
-        CLOUD.ms,
-      );
+  /** Bina yıkıldı: tabanda boyutla büyüyen toz bulutu + kısa sarsıntı. intensity 0-1. */
+  collapse(at: Vec2, intensity: number): void {
+    const { cloud, shake } = COLLAPSE_FX;
+    const lerp = (a: number, b: number) => a + (b - a) * intensity;
+    const puffs = Math.round(lerp(cloud.minPuffs, cloud.maxPuffs));
+    const spread = lerp(cloud.minSpread, cloud.maxSpread);
+    this.cloud(at, puffs, spread, cloud.scale * (0.6 + 0.4 * intensity), cloud.ms);
+    this.shaker.shake(shake.ms, lerp(shake.minPx, shake.maxPx));
+  }
+
+  /** Meteor çarpması: şok halkası, toz, savrulan taşlar, yanık izi, parlama ve sarsıntı. */
+  meteorImpact(at: Vec2, rx: number, ry: number): void {
+    const { shock, dust, stones, scorch, shake } = METEOR_FX;
+    this.scorch(at, rx * scorch.scale, ry * scorch.scale);
+    const ring = this.scene.add
+      .ellipse(at.x, at.y, rx * 2, ry * 2)
+      .setStrokeStyle(shock.width, shock.color, 1)
+      .setDepth(depthFromScreenY(at.y, DepthLayer.effect))
+      .setScale(0.3);
+    this.hideFromUi(ring);
+    this.scene.tweens.add({
+      targets: ring,
+      scale: shock.endScale,
+      alpha: 0,
+      duration: shock.ms,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    this.cloud(at, dust.puffs, rx * dust.spread, dust.scale, dust.ms);
+    for (let i = 0; i < stones.count; i++) this.stone(at, rx, ry, i / stones.count);
+    this.flash();
+    this.shaker.shake(shake.ms, shake.px);
+  }
+
+  /** Kısa beyaz parlama (hareketi azalt açıksa yok). */
+  flash(): void {
+    if (prefersReducedMotion()) return;
+    const { flash } = METEOR_FX;
+    const cam = this.scene.cameras.main;
+    if (!this.flashRect) {
+      this.flashRect = this.scene.add
+        .rectangle(0, 0, 1, 1, flash.color, 1)
+        .setOrigin(0)
+        .setDepth(this.flashDepth)
+        .setVisible(false);
+      this.hideFromUi(this.flashRect);
     }
-    this.scene.cameras.main.shake(SHAKE.ms, SHAKE.intensity);
+    const view = cam.worldView;
+    const pad = Math.max(view.width, view.height);
+    const rect = this.flashRect
+      .setPosition(view.x - pad, view.y - pad)
+      .setSize(view.width + pad * 2, view.height + pad * 2)
+      .setAlpha(flash.alpha)
+      .setVisible(true);
+    this.scene.tweens.killTweensOf(rect);
+    this.scene.tweens.add({
+      targets: rect,
+      alpha: 0,
+      duration: flash.ms,
+      onComplete: () => rect.setVisible(false),
+    });
+  }
+
+  private cloud(at: Vec2, puffs: number, spread: number, scale: number, ms: number): void {
+    for (let i = 0; i < puffs; i++) {
+      const a = (i / puffs) * Math.PI * 2 + Math.random() * 0.5;
+      const r = spread * (0.4 + Math.random() * 0.6);
+      this.dust({ x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r * 0.5 }, scale, ms);
+    }
+  }
+
+  private stone(at: Vec2, rx: number, ry: number, t: number): void {
+    const s = this.stones.acquire();
+    if (!s) return;
+    const { stones } = METEOR_FX;
+    const a = t * Math.PI * 2 + Math.random() * 0.6;
+    const dist = stones.distance * (0.5 + Math.random() * 0.5);
+    const tx = at.x + Math.cos(a) * rx * dist;
+    const ty = at.y + Math.sin(a) * ry * dist;
+    this.show(s, at.x, at.y, ty)
+      .setAlpha(1)
+      .setScale(0.7 + Math.random() * 0.6);
+    // Yatayda doğrusal, dikeyde yukarı kalkıp düşen yay.
+    this.scene.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: stones.ms,
+      onUpdate: (tw) => {
+        const k = tw.getValue() ?? 0;
+        s.setPosition(
+          at.x + (tx - at.x) * k,
+          at.y + (ty - at.y) * k - Math.sin(k * Math.PI) * stones.height,
+        );
+        s.setAlpha(1 - Math.max(0, k - 0.7) / 0.3);
+      },
+      onComplete: () => this.hide(this.stones, s),
+    });
+  }
+
+  private scorch(at: Vec2, rx: number, ry: number): void {
+    const { scorch } = METEOR_FX;
+    const e = this.scene.add
+      .ellipse(at.x, at.y, rx * 2, ry * 2, scorch.color, scorch.alpha)
+      .setDepth(depthFromScreenY(at.y, DepthLayer.ground) + 1);
+    this.hideFromUi(e);
+    this.scene.tweens.add({
+      targets: e,
+      alpha: 0,
+      delay: scorch.ms - scorch.fadeMs,
+      duration: scorch.fadeMs,
+      onComplete: () => e.destroy(),
+    });
   }
 
   /** Okçu atışı: kaynaktan hedefe kısa iz (yalnızca kaynağı ve hedefi belli olayda). */
@@ -155,7 +266,7 @@ export class HitEffects {
     return g;
   }
 
-  private show<T extends Phaser.GameObjects.Graphics | Phaser.GameObjects.Ellipse>(
+  private show<T extends Phaser.GameObjects.Graphics | Phaser.GameObjects.Shape>(
     obj: T,
     x: number,
     y: number,
@@ -165,7 +276,7 @@ export class HitEffects {
     return obj;
   }
 
-  private hide<T extends Phaser.GameObjects.Graphics | Phaser.GameObjects.Ellipse>(
+  private hide<T extends Phaser.GameObjects.Graphics | Phaser.GameObjects.Shape>(
     pool: Pool<T>,
     obj: T,
   ): void {

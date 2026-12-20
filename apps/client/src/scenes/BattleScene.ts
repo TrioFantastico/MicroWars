@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import {
   balance,
   secondsToTicks,
+  TICK_MS,
   type AbilityStats,
   type BattleResult,
   type ChampionId,
@@ -33,7 +34,9 @@ import { MeteorView } from '../battle/MeteorView';
 import { buildLocalMatchInput } from '../battle/matchInput';
 import { squadStartHp, teamSummary } from '../battle/summary';
 import { UnitView } from '../battle/UnitView';
-import { sound } from '../audio/SoundManager';
+import { panAt, sound } from '../audio/SoundManager';
+import { METEOR_DUCK } from '../effects/impactConfig';
+import { Shaker } from '../effects/Shaker';
 import { CombatFeedback } from '../effects/CombatFeedback';
 import { HitEffects } from '../effects/HitEffects';
 import { championSprite } from '../sprites/championSprites';
@@ -42,7 +45,7 @@ import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { afterBattleTarget, type MatchRole } from '../flow/onlinePhase';
 import { screenToWorld } from '../iso/projection';
 import { currentMatch } from '../net/OnlineMatch';
-import { depthFromScreenY, DepthLayer } from '../iso/depth';
+import { depthFromScreenY, DepthLayer, LAYER_SPAN } from '../iso/depth';
 import { groupScreenRadii } from '../placement/groupShape';
 import { SIDE_COLORS, sideOf, type Side } from '../ui/side';
 import { Colors, FONT_FAMILY, FontSize, TextColors } from '../ui/theme';
@@ -122,6 +125,7 @@ export class BattleScene extends PhaseScene {
   };
   private aimGhost?: Phaser.GameObjects.Graphics;
   private feedback!: CombatFeedback;
+  private effects!: HitEffects;
   private cancelHint?: Phaser.GameObjects.Container;
 
   constructor() {
@@ -152,11 +156,21 @@ export class BattleScene extends PhaseScene {
     this.source.onEvents((e) => this.buffer.pushEvents(e));
     this.source.onEnd((r) => this.finish(r));
     this.source.onAbilityRejected(() => (this.targeting = onRejected(this.targeting)));
-    this.setupMeteor();
-    this.feedback = new CombatFeedback(
-      new HitEffects(this, (obj) => this.uiCamera.ignore(obj)),
-      (r) => groupScreenRadii(r, this.arenaView.iso),
+    // Arena ana kamerada, UI ayrı kamerada: sarsıntı yalnız arenayı oynatır.
+    const shaker = new Shaker(this);
+    this.effects = new HitEffects(
+      this,
+      shaker,
+      (obj) => this.uiCamera.ignore(obj),
+      (DepthLayer.effect + 1) * LAYER_SPAN,
     );
+    this.feedback = new CombatFeedback({
+      effects: this.effects,
+      shaker,
+      radii: (r) => groupScreenRadii(r, this.arenaView.iso),
+      panOf: (p) => this.panOf(p),
+    });
+    this.setupMeteor();
     sound.play('battleStart');
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
     this.source.start();
@@ -231,7 +245,7 @@ export class BattleScene extends PhaseScene {
       const view = this.viewFor(u);
       view.update(u, this.arenaView.toScreen(u), now);
     }
-    this.feedback.units(units, (u) => this.arenaView.toScreen(u));
+    this.feedback.units(units, (u) => this.arenaView.toScreen(u), now);
     this.feedback.events(events);
     this.timerText.setText(String(battleSecondsLeft(tick, balance.timings.battleMaxSeconds)));
     this.updateBars(units);
@@ -252,11 +266,23 @@ export class BattleScene extends PhaseScene {
       this.targeting = onOwnCast(this.targeting);
       if (isOnline(getSession())) currentMatch()?.recordAbilityUsed(this.targeting.used);
     }
+    const pan = this.panOf(screen);
     if (effect.kind === 'cast') {
       this.meteorView.cast(effect.key, e.tick, screen, this.meteorRadii(), color);
+      // Islık meteor gecikmesine esnetilir: çarpma anında biter.
+      sound.play('meteorFall', { pan, durationMs: (this.meteor?.delay ?? 0) * 1000 });
     } else {
       this.meteorView.impact(effect.key, screen, this.meteorRadii(), color);
+      const { rx, ry } = this.meteorRadii();
+      this.effects.meteorImpact(screen, rx, ry);
+      sound.play('meteorImpact', { pan });
     }
+  }
+
+  /** Arena noktasının ekrandaki yerine göre sol-sağ dağılım (kamera yakınlaşmasıyla). */
+  private panOf(p: Vec2): number {
+    const view = this.cameras.main.worldView;
+    return panAt(p.x - view.x, view.width);
   }
 
   private meteorRadii(): { rx: number; ry: number } {
@@ -268,7 +294,10 @@ export class BattleScene extends PhaseScene {
     const meteor = this.meteor;
     if (!meteor) return;
     const hide = (obj: Phaser.GameObjects.GameObject) => this.uiCamera.ignore(obj);
-    this.meteorView = new MeteorView(this, hide, secondsToTicks(meteor.delay));
+    this.meteorView = new MeteorView(this, hide, secondsToTicks(meteor.delay), {
+      ticks: Math.ceil(METEOR_DUCK.leadMs / TICK_MS),
+      onSoon: () => sound.duck(METEOR_DUCK.ms, METEOR_DUCK.gain),
+    });
     this.aimGhost = this.add
       .graphics()
       .setDepth(depthFromScreenY(this.scale.height, DepthLayer.effect))
@@ -412,6 +441,7 @@ export class BattleScene extends PhaseScene {
         sprite: championSprite(u.championId),
         initialFacing: INITIAL_FACING[side],
         id: u.id,
+        onCue: (cue) => this.feedback.unitCue(u.id, cue),
       });
       this.uiCamera.ignore(view.container);
       this.views.set(u.id, view);

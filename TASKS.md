@@ -104,7 +104,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [ ] Köy ekranı (bakiye, savunma taşıma, şampiyon kilidi açma, savunma yükseltme) — Badu (`village/VillageView` ortak)
   - [x] 1. PR iskelet (salt okunur): Menü → Köyüm, bakiye + köy görünümü, yapı paneli yer tutucusu — Badu, feat/client-koy-iskelet (merge edildi, PR #68)
   - [x] 2. PR savunma taşıma: sürükle-bırak, Geri Al / Sıfırla / Kaydet (`PUT /me/village`), istemcide `validateVillage` — Badu, feat/client-koy-tasima (merge edildi, PR #72)
-  - [x] 3. PR savunma yükseltme: panelde seviye, stat farkı ve odun bedeli, Yükselt (`POST /me/village/upgrade`), seviye rozeti, süslerin taşımadan sonra yeniden çizimi — Badu, feat/client-koy-yukseltme (PR açık)
+  - [x] 3. PR savunma yükseltme: panelde seviye, stat farkı ve odun bedeli, Yükselt (`POST /me/village/upgrade`), seviye rozeti, süslerin taşımadan sonra yeniden çizimi — Badu, feat/client-koy-yukseltme (merge edildi, PR #74)
+  - [x] 4. PR şampiyon kilidi: Şampiyonlar sekmesi (`POST /champions/unlock`), açık şampiyon deposu, Kadro'da kilitli şampiyon seçilemez, Menü'de kilitli kadro uyarısı — Badu, feat/client-koy-kilit (PR açık)
 - [ ] Railway yayını + baskın doğrulamasının uçtan uca denenmesi — Burak
 - [x] Savunma yükseltme ucu (server): `POST /me/village/upgrade`
 - [x] Havanın kaldırılması (server): eski köylerin geçişi, havan için 400 (balance değişikliği A'da)
@@ -119,8 +120,9 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Havan köyden çıktı (`maxDefenses.havan` 0), varsayılan köyde 2. okçu kulesi `okcu_kulesi_2` (15,10), şampiyon hızları ×1.3 — Badu (shared + sim, merge edildi, PR #62; server #60)
 - [ ] Meteor gecikmesi 2 → 1.5 sn (katkı +7.0 puan) — Badu (shared, feat/balance-meteor-gecikme)
 - [ ] Denge turu
-- [x] Efekt ve ses (istemci): WebAudio sesleri, ses aç/kapa, havuzlu vuruş efektleri, sonuç animasyonu — Kutay, feat/client-ses-efekt (PR açık)
-- [x] Baskını tekrar izleme (istemci): rapor ve antrenman sonucunda Tekrar İzle, 1x/2x, Baştan, Kapat — Kutay, feat/client-replay (PR açık, ses-efekt'ten sonra merge)
+- [x] Efekt ve ses (istemci): WebAudio sesleri, ses aç/kapa, havuzlu vuruş efektleri, sonuç animasyonu — Kutay, feat/client-ses-efekt (merge edildi, PR #73)
+- [x] Baskını tekrar izleme (istemci): rapor ve antrenman sonucunda Tekrar İzle, 1x/2x, Baştan, Kapat — Kutay, feat/client-replay (merge edildi, PR #75)
+- [x] Karakter sesleri, meteor ve bina yıkılması sesi/görüntüsü, sınırlayıcı, tek sarsıntı, ?sestest=1 — Kutay, feat/client-carpma (PR açık)
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
 - [ ] Capacitor APK

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { balance } from '@microwars/shared';
 import {
   defaultSquad,
   isValidSquad,
@@ -33,6 +34,46 @@ describe('kayıtlı kadro', () => {
 
   it('varsayılan: ilk slotCount şampiyon', () => {
     expect(defaultSquad(rules, ids)).toEqual(['barbar', 'okcu', 'dev']);
+  });
+
+  it('varsayılan: bedelsiz şampiyonlar sırayla, döngüsel', () => {
+    const five = { slotCount: 5, maxSameChampion: 2 };
+    expect(defaultSquad(five, ids, ['barbar', 'okcu', 'goblin'])).toEqual([
+      'barbar',
+      'okcu',
+      'goblin',
+      'barbar',
+      'okcu',
+    ]);
+    expect(defaultSquad(rules, ids, ['okcu', 'goblin'])).toEqual(['okcu', 'goblin', 'okcu']);
+  });
+
+  it('varsayılan: bedelsiz yoksa veya döngü aynı şampiyon sınırını aşarsa ilk slotCount', () => {
+    expect(defaultSquad(rules, ids, [])).toEqual(['barbar', 'okcu', 'dev']);
+    expect(defaultSquad(rules, ids, ['goblin'])).toEqual(['barbar', 'okcu', 'dev']);
+  });
+
+  it('balance: bedelsiz şampiyonlardan geçerli kadro', () => {
+    const allIds = Object.keys(balance.champions);
+    const free = allIds.filter((id) => balance.champions[id]?.unlockCost === 0);
+    const squad = defaultSquad(balance.squad, allIds, free);
+    expect(squad).toHaveLength(balance.squad.slotCount);
+    expect(squad.every((id) => free.includes(id))).toBe(true);
+    expect(isValidSquad(squad, balance.squad, allIds)).toBe(true);
+  });
+
+  it('kayıtlı kadro bedelsiz varsayılandan etkilenmez', () => {
+    expect(parseSquad('["goblin","goblin","dev"]', rules, ids, ['okcu'])).toEqual([
+      'goblin',
+      'goblin',
+      'dev',
+    ]);
+    expect(parseSquad(null, rules, ids, ['okcu', 'goblin'])).toEqual(['okcu', 'goblin', 'okcu']);
+    expect(loadSquad(null, 'k', rules, ids, ['okcu', 'goblin'])).toEqual([
+      'okcu',
+      'goblin',
+      'okcu',
+    ]);
   });
 
   it('kayıt yoksa, bozuksa veya geçersizse varsayılan', () => {

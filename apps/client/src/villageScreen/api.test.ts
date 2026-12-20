@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VillageLayout } from '@microwars/shared';
 import {
+  fetchPlayer,
   fetchVillageScreen,
+  postUnlock,
   postUpgrade,
   putVillage,
   requestJson,
   saveVillage,
+  unlockChampion,
   upgradeDefense,
 } from './api';
 
@@ -247,6 +250,81 @@ describe('upgradeDefense', () => {
     });
     const upgraded = await upgradeDefense('http://h', 'd', 'tok', 'x', asFetch(fetchFn));
     expect(upgraded).toMatchObject({ token: 'tok', result: { ok: false, status: 400 } });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('fetchPlayer', () => {
+  it('misafir girişinden sonra /me token ile istenir, profil özeti döner', async () => {
+    const fetchFn = fakeFetch(okRoutes());
+    expect(await fetchPlayer('http://h', 'd', asFetch(fetchFn))).toEqual({
+      gold: 120,
+      wood: 45,
+      unlockedChampions: ['barbar'],
+    });
+    const [, init] = fetchFn.mock.calls[1] as unknown as [string, RequestInit];
+    expect(authOf(init)).toBe('Bearer tok');
+  });
+
+  it('HTTP hatasında fırlatır', async () => {
+    const fetchFn = fakeFetch(okRoutes({ '/me': () => new Response(null, { status: 500 }) }));
+    await expect(fetchPlayer('http://h', 'd', asFetch(fetchFn))).rejects.toThrow('/me');
+  });
+});
+
+describe('postUnlock', () => {
+  it('championId POST gövdesinde gider, 200 yanıtında güncel profil döner', async () => {
+    const unlocked = { ...PLAYER, gold: 20, unlockedChampions: ['barbar', 'dev'] };
+    const fetchFn = fakeFetch({ '/champions/unlock': () => Response.json(unlocked) });
+    expect(await postUnlock('http://h', 't', 'dev', asFetch(fetchFn))).toEqual({
+      ok: true,
+      player: { gold: 20, wood: 45, unlockedChampions: ['barbar', 'dev'] },
+    });
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://h/champions/unlock');
+    expect(init.method).toBe('POST');
+    expect(authOf(init)).toBe('Bearer t');
+    expect(JSON.parse(init.body as string)).toEqual({ championId: 'dev' });
+  });
+
+  it('hata kodu ve durumu döner', async () => {
+    const fetchFn = fakeFetch({
+      '/champions/unlock': () => serverError(409, 'alreadyUnlocked', 'Zaten açık'),
+    });
+    expect(await postUnlock('http://h', 't', 'dev', asFetch(fetchFn))).toEqual({
+      ok: false,
+      status: 409,
+      error: { code: 'alreadyUnlocked', message: 'Zaten açık' },
+    });
+  });
+
+  it('beklenmeyen 200 gövdesinde fırlatır', async () => {
+    const fetchFn = fakeFetch({ '/champions/unlock': () => Response.json({ player: PLAYER }) });
+    await expect(postUnlock('http://h', 't', 'dev', asFetch(fetchFn))).rejects.toThrow('/me');
+  });
+});
+
+describe('unlockChampion', () => {
+  it('401 gelince misafir girişini yenileyip bir kez tekrar dener', async () => {
+    const fetchFn = fakeFetch({
+      '/auth/guest': () => Response.json({ token: 'yeni', player: { id: 'p', name: 'M' } }),
+      '/champions/unlock': (init) =>
+        authOf(init) === 'Bearer yeni'
+          ? Response.json(PLAYER)
+          : serverError(401, 'unauthorized', 'oturum'),
+    });
+    const unlocked = await unlockChampion('http://h', 'd', 'eski', 'dev', asFetch(fetchFn));
+    expect(unlocked.token).toBe('yeni');
+    expect(unlocked.result).toMatchObject({ ok: true });
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+  });
+
+  it('400 tekrar denenmez', async () => {
+    const fetchFn = fakeFetch({
+      '/champions/unlock': () => serverError(400, 'insufficientGold', 'Altın yetmiyor'),
+    });
+    const unlocked = await unlockChampion('http://h', 'd', 'tok', 'dev', asFetch(fetchFn));
+    expect(unlocked).toMatchObject({ token: 'tok', result: { ok: false, status: 400 } });
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 });

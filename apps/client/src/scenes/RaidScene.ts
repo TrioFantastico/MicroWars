@@ -25,7 +25,8 @@ import { currentMatch } from '../net/OnlineMatch';
 import { RAID_DEADLINE_LEAD_MS } from '../net/raidSubmit';
 import { scheduleDeadline } from '../raid/deadline';
 import { floaterText, LootTally } from '../raid/lootTally';
-import { sound } from '../audio/SoundManager';
+import { panAt, sound } from '../audio/SoundManager';
+import { Shaker } from '../effects/Shaker';
 import { CombatFeedback } from '../effects/CombatFeedback';
 import { HitEffects } from '../effects/HitEffects';
 import { RaidSource } from '../raid/RaidSource';
@@ -131,6 +132,8 @@ export class RaidScene extends Phaser.Scene {
   private lootText!: Phaser.GameObjects.Text;
   private loot = new LootTally();
   private feedback!: CombatFeedback;
+  /** Üst ve alt şerit (tek kamera): sarsıntıda yerinde tutulur. */
+  private uiLayer: Phaser.GameObjects.Container | null = null;
   private ended = false;
   private online = false;
   private forward!: Vec2;
@@ -181,11 +184,20 @@ export class RaidScene extends Phaser.Scene {
       for (const s of this.raid.village.structures)
         this.village.structure(s.id)?.setTint(OWN_STRUCTURE_TINT);
     }
-    this.feedback = new CombatFeedback(
-      new HitEffects(this),
-      (r) => groupScreenRadii(r, this.village.iso),
-      (id) => this.village.structure(id)?.base,
-    );
+    this.uiLayer = null;
+    const shaker = new Shaker(this, () => (this.uiLayer ? [this.uiLayer] : []));
+    this.feedback = new CombatFeedback({
+      effects: new HitEffects(this, shaker, undefined, UI_DEPTH - 1),
+      shaker,
+      radii: (r) => groupScreenRadii(r, this.village.iso),
+      panOf: (p) => panAt(p.x - this.cameras.main.scrollX, this.scale.width),
+      structureBase: (id) => this.village.structure(id)?.base,
+      structureArea: (id) => {
+        const type = this.village.structure(id)?.type;
+        const size = type ? structureSizeOf(type) : { w: 1, h: 1 };
+        return size.w * size.h;
+      },
+    });
     this.buildUi();
 
     this.source = new RaidSource(balance, this.raid, undefined, {
@@ -231,7 +243,7 @@ export class RaidScene extends Phaser.Scene {
     this.village.update(structures, now);
     const events = buffer.takeEvents();
     for (const e of events) this.playEvent(e, now);
-    this.feedback.units(units, (u) => this.screenById.get(u.id) ?? this.village.toScreen(u));
+    this.feedback.units(units, (u) => this.screenById.get(u.id) ?? this.village.toScreen(u), now);
     this.feedback.structures(structures);
     this.feedback.events(events);
     this.showLoot(now);
@@ -326,6 +338,7 @@ export class RaidScene extends Phaser.Scene {
         sprite: championSprite(u.championId),
         initialFacing: INITIAL_FACING.own,
         id: u.id,
+        onCue: (cue) => this.feedback.unitCue(u.id, cue),
       });
       this.views.set(u.id, view);
     }
@@ -344,6 +357,7 @@ export class RaidScene extends Phaser.Scene {
   private buildUi(): void {
     const { width, height } = this.scale;
     const ui = this.add.container(0, 0).setDepth(UI_DEPTH);
+    this.uiLayer = ui;
     ui.add([
       this.add.rectangle(0, 0, width, TOP_BAR_HEIGHT, Colors.background, BAR_ALPHA).setOrigin(0),
       this.add
