@@ -2,14 +2,20 @@ import Phaser from 'phaser';
 import type { FrameStructure, VillageLayout, Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import type { IsoConfig } from '../iso/projection';
+import { villageTerrainPlan } from '../terrain/plan';
+import { drawTerrain } from '../terrain/TerrainLayer';
 import { Colors, mixColor } from '../ui/theme';
 import { screenToVillage, villageIso, villageToScreen } from './projection';
-import { StructureView } from './StructureView';
+import { structureSizeOf, StructureView } from './StructureView';
 
 /** Görsel oranlar (oyun değeri değil). */
 const LANE_TINT = 0.35;
 const LANE_HIGHLIGHT_ALPHA = 0.35;
 const TILE_LINE_ALPHA = 0.25;
+const GRID_ALPHA = 0.15;
+const TERRAIN_KEY = 'terrain:village-ground';
+/** Köy süslerinin tohum anahtarı (köyün kimliği yok; herkeste aynı). */
+const TERRAIN_SEED_KEY = 'village';
 
 /** Giriş şeridi (köy x aralığı), balance.village.entryLane. */
 export interface EntryLane {
@@ -18,14 +24,15 @@ export interface EntryLane {
 }
 
 /**
- * Döndürülmüş izometrik köy (Baskın ve Köy ekranı ortak): karo zemin, vurgulu giriş şeridi
- * (sol altta), yapılar. Zemin tek kapsayıcıda; yapılar sahnede ayrı nesneler, birimlerle
+ * Döndürülmüş izometrik köy (Baskın ve Köy ekranı ortak): doğal zemin (çim, giriş şeridi toprak;
+ * dokular yoksa karo zemin), sürüklerken parlayan giriş şeridi (sol altta), yapılar. Zemin tek kapsayıcıda; yapılar sahnede ayrı nesneler, birimlerle
  * ekranY'ye göre birlikte sıralansın diye.
  */
 export class VillageView {
   readonly iso: IsoConfig;
   readonly ground: Phaser.GameObjects.Container;
   private readonly laneHighlight: Phaser.GameObjects.Graphics;
+  private readonly grid: Phaser.GameObjects.Graphics;
   private readonly structures = new Map<string, StructureView>();
 
   constructor(
@@ -34,12 +41,33 @@ export class VillageView {
     readonly lane: EntryLane,
   ) {
     this.iso = villageIso(village);
-    const tiles = scene.add.graphics();
+    const terrain = drawTerrain(
+      scene,
+      TERRAIN_KEY,
+      villageTerrainPlan(
+        {
+          width: village.width,
+          height: village.height,
+          lane,
+          footprints: village.structures.map((s) => ({
+            x: s.x,
+            y: s.y,
+            ...structureSizeOf(s.type),
+          })),
+        },
+        TERRAIN_SEED_KEY,
+      ),
+      (p) => this.toScreen(p),
+      this.iso,
+    );
+    const tiles = terrain ?? scene.add.graphics();
     this.laneHighlight = scene.add.graphics().setVisible(false);
+    this.grid = scene.add.graphics().setVisible(false).setAlpha(GRID_ALPHA);
+    this.drawGrid();
     this.ground = scene.add
-      .container(0, 0, [tiles, this.laneHighlight])
+      .container(0, 0, [tiles, this.grid, this.laneHighlight])
       .setDepth(depthFromScreenY(0, DepthLayer.ground));
-    this.drawTiles(tiles);
+    if (!terrain) this.drawTiles(tiles as Phaser.GameObjects.Graphics);
     this.drawLane(this.laneHighlight, Colors.entryLane, LANE_HIGHLIGHT_ALPHA);
     for (const s of village.structures) {
       this.structures.set(s.id, new StructureView(scene, s.id, s.type, s, village, this.iso));
@@ -58,6 +86,11 @@ export class VillageView {
     return this.structures.get(id);
   }
 
+  /** Karo ızgarası (Köy ekranında yerleştirirken); varsayılan kapalı. */
+  showGrid(on: boolean): void {
+    this.grid.setVisible(on);
+  }
+
   /** Sürükleme sırasında şerit parlar. */
   setLaneHighlight(on: boolean): void {
     this.laneHighlight.setVisible(on);
@@ -71,6 +104,19 @@ export class VillageView {
   /** Kamera yok sayma listesi gibi işler için tüm nesneler. */
   get objects(): Phaser.GameObjects.GameObject[] {
     return [this.ground, ...[...this.structures.values()].map((v) => v.container)];
+  }
+
+  private drawGrid(): void {
+    const { width, height } = this.village;
+    const g = this.grid;
+    g.lineStyle(1, Colors.accent, 1);
+    const line = (a: Vec2, b: Vec2) => {
+      const s = this.toScreen(a);
+      const e = this.toScreen(b);
+      g.lineBetween(s.x, s.y, e.x, e.y);
+    };
+    for (let x = 0; x <= width; x++) line({ x, y: 0 }, { x, y: height });
+    for (let y = 0; y <= height; y++) line({ x: 0, y }, { x: width, y });
   }
 
   private inLane(i: number): boolean {

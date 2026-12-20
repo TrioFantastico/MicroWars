@@ -2,7 +2,7 @@
 
 > Her görev sonunda güncellenir. Devralan kişi önce bunu, sonra `apps/client/CLAUDE.md` ve PROJECT.md'yi okur.
 
-**Son güncelleme:** 2026-12-20, sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online), KutaySerhat + Claude
+**Son güncelleme:** 2026-12-20, sancak, geri çekilme, canlı ganimet, online geçiş + baskın + rapor (feat/client-baskin-online); doğal zemin, ızgara, yerleşim kamerası, gerçek diziliş (feat/client-zemin), KutaySerhat + Claude
 
 ## 5 dakikada durum
 
@@ -25,6 +25,10 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - **Canlı ganimet** (`raid/lootTally.ts`): `loot` olaylarından üst çubukta altın/odun, yapının üstünde +sayı (yapı başına en sık 400 ms). Bitişte sayaç `RaidResult.loot`'a eşitlenir.
 - **Online geçiş/baskın/rapor** (`flow/onlinePhase.ts`, `net/OnlineMatch.ts`, `WaitingScene`): sahne aşama + rol (state.winner) ile seçilir. Savaş sahnesi geçişe kendi geçer (kazanan Geçiş, kaybeden Bekleme). Geçişte butonlar `raidDecision`, süre dolunca kararı sunucu verir. Baskın aşamasında saldıran `raidStart`'ı bekler, gelince `RaidScene` girdiyi değiştirmeden motora verir; aynı girdi tekrar gelirse (SDK yeniden bağlanması) yok sayılır. Bitince bir kez `raidSubmit { commands }` (`net/raidSubmit.ts`: 4 KB sınırı, `invalidRaidCommands`'ta süre varsa bir kez yeniden). `phaseEndsAt - 2 sn`'de `setTimeout` (`raid/deadline.ts`, sekme arkadayken de çalışır) baskın sürüyorsa `finishNow` + gönderim. `report` → Sonuç ekranında rapor satırları (`raid/report.ts`); yeniden bağlanma anahtarı artık `report`'ta silinir. Baskında sayfayı yenileyen saldıran "Rapor bekleniyor" görür; `raidStart` gelirse baskın baştan açılır.
 - **Baskın Sonucu** (`RaidResultScene`): neden, yıkılan yapılar, toplam hasar, ham ganimet; Tekrar Oyna, Menü.
+- **Doğal zemin** (`terrain/`): `plan.ts` (saf, testli) arena (kendi yarı grass, rakip dry, orta dirt; bakış açısına göre) ve köy (grass, şerit dirt) planı; sınırlar yumuşatılmış düzensiz çizgi, üstleri dirt_patch + tuft. Süsler `arenaId`'den tohumlu, dünya koordinatında (iki oyuncuda aynı yer), seyrek ve soluk; köyde yapı tabanlarının altına gelmez. `TerrainLayer.ts` sahne açılışında bir kez canvas dokuya çizer (2x çözünürlük, iso desen dönüşümü, süsler alana kırpılır). Dokular `public/assets/terrain/` (Boot'ta doğrulanıp yüklenir); biri eksikse eski karo zemin.
+- **Izgara**: `ArenaView.setGrid('off' | 'faint' | 'strong')` yalnız kendi yarı; Yerleşimde soluk, sürüklerken belirgin, savaşta kapalı. `VillageView.showGrid(bool)` varsayılan kapalı (Köy ekranı için).
+- **Yerleşim kamerası** (`iso/camera.ts`, testli): kendi yarıya ~1.45x, şeritlerle çakışmayacak kadar; girdi `screenToCamera` ile dünyaya çevrilir. Savaş açılışta aynı görünümden 600 ms'de tam görünüme açılır (`BattleScene.openView`).
+- **Gerçek diziliş** (`placement/formation.ts`): `previewFormation` = sim `groupFormation` + sim'in `clampToArena` kırpması. Yerleşmiş gruplar, sürüklenen gölge (geçersizse kırmızı) ve soluk varsayılan önizleme küçük askerlerle (`addChampionFigure`, savaştaki ölçek); ad + sayı üstte. Test, savaşın ilk karesiyle sıra/slot/konumu karşılaştırır (fark ≤ bir tick'lik yürüme: sim birimleri kırpmadan oluşturur, kırpma her tick sonunda; kullanıcı kararıyla istemcide aynalandı, sim değişmedi).
 - **Okunurluk** (`battle/unitLook.ts`): ölçek 0.8, ayak gölgesi + own/enemy halkası, yüklemede üretilen 1 px kontur, id'ye göre parlaklık ve animasyon kayması, derinlik gölgesi.
 
 ## Sıradaki 3 iş
@@ -43,6 +47,7 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - Sayfa yenilenince saat farkı ölçülmez (fark 0 varsayılır); sahneyi sunucu değiştirdiği için zararsız.
 - Can çubuğu oranı şampiyon seviyesini bilmez; seviye >1 gelince %100'ü geçebilir.
 - `ENFORCE_CHAMPION_LOCKS` açıksa kayıtlı kadroda kilitli şampiyon olabilir → sunucu reddeder, "kadro geçersiz" hatası.
+- Zemin dokusu ekran boyunun 2 katı canvas (2560x1440); mobilde bellek bakılmalı. Yerleşimdeki asker sayısı kadar sprite (en fazla kadro kapasitesi) her yenilemede yeniden kurulur.
 - Bundle ~1.9 MB (Phaser); şimdilik sorun değil, Capacitor'da bakılacak.
 
 ## Nasıl çalıştırılır
