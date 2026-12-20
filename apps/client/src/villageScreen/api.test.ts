@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VillageLayout } from '@microwars/shared';
-import { fetchVillageScreen, putVillage, requestJson, saveVillage } from './api';
+import {
+  fetchVillageScreen,
+  postUpgrade,
+  putVillage,
+  requestJson,
+  saveVillage,
+  upgradeDefense,
+} from './api';
 
 const VILLAGE: VillageLayout = {
   width: 20,
@@ -183,6 +190,63 @@ describe('saveVillage', () => {
         error: { code: 'invalidVillage', message: 'Yapılar çakışıyor' },
       },
     });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('postUpgrade', () => {
+  const UPGRADED = { player: { ...PLAYER, wood: 5 }, village: VILLAGE };
+
+  it('structureId POST gövdesinde gider, 200 yanıtında profil ve köy döner', async () => {
+    const fetchFn = fakeFetch({ '/me/village/upgrade': () => Response.json(UPGRADED) });
+    expect(await postUpgrade('http://h', 't', 'okcu_kulesi_1', asFetch(fetchFn))).toEqual({
+      ok: true,
+      player: { gold: 120, wood: 5, unlockedChampions: ['barbar'] },
+      village: VILLAGE,
+    });
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({ structureId: 'okcu_kulesi_1' });
+  });
+
+  it('hata kodu ve durumu döner', async () => {
+    const fetchFn = fakeFetch({
+      '/me/village/upgrade': () => serverError(409, 'maxLevel', 'Savunma azami seviyede'),
+    });
+    expect(await postUpgrade('http://h', 't', 'x', asFetch(fetchFn))).toEqual({
+      ok: false,
+      status: 409,
+      error: { code: 'maxLevel', message: 'Savunma azami seviyede' },
+    });
+  });
+
+  it('beklenmeyen 200 gövdesinde fırlatır', async () => {
+    const fetchFn = fakeFetch({ '/me/village/upgrade': () => Response.json({ village: VILLAGE }) });
+    await expect(postUpgrade('http://h', 't', 'x', asFetch(fetchFn))).rejects.toThrow('/me');
+  });
+});
+
+describe('upgradeDefense', () => {
+  it('401 gelince misafir girişini yenileyip bir kez tekrar dener', async () => {
+    const fetchFn = fakeFetch({
+      '/auth/guest': () => Response.json({ token: 'yeni', player: { id: 'p', name: 'M' } }),
+      '/me/village/upgrade': (init) =>
+        authOf(init) === 'Bearer yeni'
+          ? Response.json({ player: PLAYER, village: VILLAGE })
+          : serverError(401, 'unauthorized', 'oturum'),
+    });
+    const upgraded = await upgradeDefense('http://h', 'd', 'eski', 'x', asFetch(fetchFn));
+    expect(upgraded.token).toBe('yeni');
+    expect(upgraded.result).toMatchObject({ ok: true, village: VILLAGE });
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+  });
+
+  it('400 tekrar denenmez', async () => {
+    const fetchFn = fakeFetch({
+      '/me/village/upgrade': () => serverError(400, 'insufficientWood', 'Odun yetmiyor'),
+    });
+    const upgraded = await upgradeDefense('http://h', 'd', 'tok', 'x', asFetch(fetchFn));
+    expect(upgraded).toMatchObject({ token: 'tok', result: { ok: false, status: 400 } });
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 });
