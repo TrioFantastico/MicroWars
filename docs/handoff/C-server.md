@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), online savaşta menzilli vuruşlar (PR #80)
+**Son güncelleme:** 2026-12-20, Burak (C), IP bazlı istek sınırları ve hile denetimi
 
 ## Bitenler
 
@@ -29,6 +29,7 @@
 - İstemci yayını: https://microwarsclient-production.up.railway.app, `deploy/client.Dockerfile` + Caddy; ayarlar `docs/deploy.md` "İstemci" bölümünde.
 - Ortam denetimi (`src/env.ts`, `src/checkEnv.ts`): production'da `DATABASE_URL`, `SESSION_SECRET` (örnek değer de olmaz) ve `CLIENT_ORIGIN` yoksa hepsini listeleyip durur.
 - Adres kısıtı (`src/cors.ts`): production'da yalnız `CLIENT_ORIGIN`.
+- İstek sınırları (`src/rateLimit.ts`): IP başına dakikada 30 yeni misafir hesabı (`RATE_LIMIT_GUEST_PER_MIN` ile ayarlanır; sunumda herkes aynı Wi-Fi'da), 20 `POST /me/village/upgrade`, 20 `POST /champions/unlock`, 30 `PUT /me/village`. Aşılınca 429 `rateLimited` + `Retry-After`. Var olan cihazın girişi sayılmaz: istemci her oda ve köy açılışında `/auth/guest` çağırır. Sayaçlar bellekte, yeniden başlatınca sıfırlanır.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
@@ -56,7 +57,12 @@ Android görsellerini de `render_ui.py` üretir. [Capacitor Assets](https://gith
 
 ## Bilinen buglar
 
-- (yok)
+Hile denetimi (2026-12-20), düzeltilmedi, ekip kararı gerekir:
+
+- Baskının gerçek süresi denetlenmez: saldıran `raidStart` ile köyü ve tohumu alır, süre dolana kadar yerelde sınırsız deneyip en iyi komutları yollayabilir. Çözüm komutları canlı yollamaktır (protokol değişir).
+- İki misafir hesabıyla kendine karşı maç yapıp ödül toplanabilir; aynı oyuncu engeli yalnız hesap id'sine bakar. Hesap açma sınırı bunu yavaşlatır, engellemez.
+
+Sağlam çıkanlar: `raidSubmit`'te tür, tamsayı tick (≥ 1) ve biçim denetlenir. Tick üst sınırı ve ayrı komut sayısı sınırı yok ama etkisiz: baskın bitişinden sonraki tick'ler hiç işlenmez, mesaj 4 KB ile sınırlı, slot başına tek bırakma ve 2 emir hakkını motor uygular. Aynı baskın iki kez ödenmez (aşama denetimi + `raidSettledAt` koşulu). Eşzamanlı yükseltme köy satırı kilidiyle sıralanır, bakiye eksiye düşmez.
 
 ## Nasıl çalıştırılır ve test edilir
 
@@ -93,6 +99,7 @@ Android görsellerini de `render_ui.py` üretir. [Capacitor Assets](https://gith
 - Token: HMAC-SHA256 imzalı `{ playerId, exp }`, 30 gün, `node:crypto`. Doğrulama yalnızca `verifyToken`'da; Colyseus `onAuth` da onu kullanacak.
 - `deviceId` giriş anahtarı gibidir, hiçbir yanıtta dönmez. Var olan oyuncuya gelen `name` yok sayılır.
 - CORS başlıklarını Colyseus ekler, ayrıca middleware yok. Geliştirmede her `Origin` kabul edilir. Production'da `restrictOrigins`, `matchMaker.controller.getCorsHeaders`'ı ezer (HTTP + matchmake) ve WebSocket el sıkışmasında izinsiz adrese 403 döner. `Origin` yollamayan istemci (sağlık denetimi, curl) engellenmez; asıl koruma token'dır.
+- İstemci adresi yayında `X-Real-IP`'den okunur (Railway'in belgelediği başlık), `trust proxy` açılmaz: Express onunla `X-Forwarded-For` okur, Railway atlama sayısını garanti etmez. IPv6'da /64 bloğu tek adres sayılır. Aynı ağdaki oyuncular sınırı paylaşır.
 - `prisma` paketi `dependencies`'te: migration yayında da çalışır. `importFileExtension = "js"` şemada sabit; yoksa Docker'da `.ts` import'lu client üretilir ve sunucu açılmaz.
 - Railway `railway.json` desteğini kaldırdı (2026-12-20): ayarlar doğrudan sunucu servisinde, listesi `docs/deploy.md`'de.
 - Oda kimliği = oda kodu. Oda private: `join` / `joinOrCreate` ile bulunmaz, yalnızca `joinById`. Maç başlayınca kilitlenir, ayrılanın yerine girilemez.

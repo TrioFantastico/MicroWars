@@ -33,6 +33,8 @@ export type UpgradeResult =
   | { ok: false; error: UpgradeFailure };
 
 export interface PlayerStore {
+  /** Cihazın oyuncusu; yoksa null. */
+  findGuest(deviceId: string): Promise<PlayerProfile | null>;
   /** Cihazın oyuncusunu döner, yoksa oluşturur. Var olan oyuncunun adı değişmez. */
   findOrCreateGuest(input: NewPlayerInput): Promise<PlayerProfile>;
   getProfile(playerId: string): Promise<PlayerProfile | null>;
@@ -88,6 +90,8 @@ export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
   };
 
   return {
+    findGuest: (deviceId) => db.player.findUnique({ where: { deviceId }, select: profileSelect }),
+
     async findOrCreateGuest(input) {
       const where = { deviceId: input.deviceId };
       const existing = await db.player.findUnique({ where, select: profileSelect });
