@@ -59,14 +59,30 @@ export class FrameBuffer {
     this.events.push(...events);
   }
 
-  /** Çizim saatini ilerletir; en son kareyi geçmez, çok geride kalırsa yetişir. */
+  /**
+   * Çizim saatini ilerletir; en son kareyi geçmez, çok geride kalırsa yetişir (sekme gizlenip
+   * dönünce, ağ takılınca). Yetişme bir meteoru atlamaz: verilmemiş 'cast' tick'inde durur,
+   * uyarı süren meteorun 'impact'i verilene kadar normal hızda oynar.
+   */
   advance(dtMs: number): void {
     const latest = this.latestTick;
     if (this.renderTick === null || latest === null) return;
     let t = this.renderTick + Math.max(0, dtMs) / this.tickMs;
-    if (latest - t > this.maxLagTicks) t = latest - this.delayTicks;
+    if (latest - t > this.maxLagTicks)
+      t = Math.max(t, Math.min(latest - this.delayTicks, this.skipLimit()));
     this.renderTick = Math.min(t, latest);
     this.prune();
+  }
+
+  /** Yetişmenin varabileceği en ileri tick: ilk verilmemiş meteor olayına göre. */
+  private skipLimit(): number {
+    let first: SimEvent | undefined;
+    for (const e of this.events) {
+      if (e.type === 'meteor' && (!first || e.tick < first.tick)) first = e;
+    }
+    if (!first || first.type !== 'meteor') return Infinity;
+    // Önce impact geliyorsa cast'i verilmiş, uyarısı ekranda: atlanmaz.
+    return first.phase === 'cast' ? first.tick : -Infinity;
   }
 
   /** Çizilen tick'teki birimler. Dönen dizi ve nesneler sonraki çağrıda yeniden kullanılır. */

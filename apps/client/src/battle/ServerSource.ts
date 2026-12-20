@@ -1,4 +1,4 @@
-import type { BattleResult, SimEvent, SimFrame } from '@microwars/shared';
+import type { AbilityId, BattleResult, SimEvent, SimFrame } from '@microwars/shared';
 import type { BattleSource } from './BattleSource';
 
 /** Sunucunun durum yayın aralığı (ms): STATE_PATCH_HZ = 10. */
@@ -20,8 +20,28 @@ export class ServerSource implements BattleSource {
   private frameListener?: (frame: SimFrame) => void;
   private eventsListener?: (events: readonly SimEvent[]) => void;
   private endListener?: (result: BattleResult) => void;
+  private rejectedListener?: () => void;
   private running = false;
   private stopped = false;
+
+  /** sendAbility: ağ katmanının 'ability' mesajını yollayan işlevi. */
+  constructor(
+    private readonly sendAbility: (abilityId: AbilityId, x: number, y: number) => void = () =>
+      undefined,
+  ) {}
+
+  castAbility(abilityId: AbilityId, x: number, y: number): void {
+    if (!this.stopped) this.sendAbility(abilityId, x, y);
+  }
+
+  onAbilityRejected(listener: () => void): void {
+    this.rejectedListener = listener;
+  }
+
+  /** Sunucu yetenek komutunu reddetti (ağ katmanı çağırır). */
+  rejectAbility(): void {
+    if (this.running) this.rejectedListener?.();
+  }
 
   start(): void {
     if (this.stopped) return;

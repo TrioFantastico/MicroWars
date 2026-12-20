@@ -17,6 +17,14 @@ export function serverErrorNotice(code: string): string | null {
   return null;
 }
 
+/** Yetenek komutunun reddi (MatchRoom.handleAbility): biçim geçersiz veya savaş dışında. */
+const ABILITY_REJECTION_CODES: ReadonlySet<string> = new Set(['invalidAbility', 'wrongPhase']);
+
+/** Bu hata bekleyen yetenek butonunu geri açar mı? */
+export function isAbilityRejection(code: string): boolean {
+  return ABILITY_REJECTION_CODES.has(code);
+}
+
 /** Colyseus ErrorCode (shared-types): oda kimliği geçersiz/kilitli, rezervasyon süresi doldu, sunucu hatası. */
 const ROOM_UNAVAILABLE_CODES: ReadonlySet<number> = new Set([522, 524]);
 const APPLICATION_ERROR = 526;

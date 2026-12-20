@@ -50,4 +50,19 @@ describe('ServerSource', () => {
     source.start();
     expect(log).toEqual([]);
   });
+
+  it('castAbility gönderir; red yalnızca çalışırken bildirilir; stop sonrası gönderilmez', () => {
+    const sent: unknown[] = [];
+    const source = new ServerSource((abilityId, x, y) => sent.push({ abilityId, x, y }));
+    let rejected = 0;
+    source.onAbilityRejected(() => rejected++);
+    source.rejectAbility();
+    source.start();
+    source.castAbility('meteor', 3, 4);
+    source.rejectAbility();
+    source.stop();
+    source.castAbility('meteor', 5, 6);
+    expect(sent).toEqual([{ abilityId: 'meteor', x: 3, y: 4 }]);
+    expect(rejected).toBe(1);
+  });
 });
