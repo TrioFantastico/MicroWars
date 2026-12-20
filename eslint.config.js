@@ -42,6 +42,7 @@ export default tseslint.config(
       '**/coverage/**',
       'apps/server/src/generated/**',
       'apps/client/public/**',
+      'apps/client/android/**',
       'assets/**',
     ],
   },

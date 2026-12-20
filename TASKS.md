@@ -128,4 +128,4 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Karakter sesleri, meteor ve bina yıkılması sesi/görüntüsü, sınırlayıcı, tek sarsıntı, ?sestest=1 — Kutay, feat/client-carpma (PR açık)
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
-- [ ] Capacitor APK
+- [x] Capacitor APK — Badu, feat/client-apk (PR açık; debug APK; sunucu CORS `https://localhost` Burak'ta)

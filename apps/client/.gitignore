@@ -1,0 +1,2 @@
+# Kök .gitignore .env.* dosyalarını dışlar; APK sunucu adresi gizli değil, sürümlenir.
+!.env.android
