@@ -15,8 +15,8 @@ export interface MatchRecord {
 }
 
 export interface MatchStore {
-  /** Maçı kaydeder ve ödülleri dağıtır; ikisi birden olur ya da hiçbiri olmaz. */
-  saveMatch(record: MatchRecord): Promise<void>;
+  /** Maçı kaydeder, ödülleri dağıtır ve maç id'sini döner; ikisi birden olur ya da hiçbiri olmaz. */
+  saveMatch(record: MatchRecord): Promise<string>;
 }
 
 export function createMatchStore(db: Db): MatchStore {
@@ -28,7 +28,7 @@ export function createMatchStore(db: Db): MatchStore {
       ];
       // Sabit kilit sırası: aynı oyuncuların eşzamanlı maçları birbirini kilitlemez.
       payouts.sort((a, b) => (a.id < b.id ? -1 : 1));
-      await db.$transaction([
+      const [match] = await db.$transaction([
         db.match.create({
           data: {
             seed,
@@ -45,6 +45,7 @@ export function createMatchStore(db: Db): MatchStore {
           }),
         ),
       ]);
+      return match.id;
     },
   };
 }
