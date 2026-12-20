@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@microwars/shared';
-import { boundsOf, framePixelAt, pickStructure, rectContains, spriteHit } from './structurePick';
+import {
+  boundsOf,
+  framePixelAt,
+  pickBadge,
+  pickStructure,
+  rectContains,
+  spriteHit,
+} from './structurePick';
 
 const rect = { left: 0, top: 0, right: 10, bottom: 20 };
 const never = () => false;
@@ -85,5 +92,28 @@ describe('sprite pikseli', () => {
 
   it('okunamayan piksel tutmaz', () => {
     expect(spriteHit(area, { x: 107, y: 57 }, () => null)).toBe(false);
+  });
+});
+
+describe('seviye rozeti', () => {
+  const badgeRect = { left: 40, top: 40, right: 60, bottom: 50 };
+
+  it('rozete basınca, örten yapıdan bağımsız, o savunma seçilir', () => {
+    const townHall = { id: 'hall', inFootprint: true, visualHit: always, depth: 9 };
+    const badge = { id: 'tower', bounds: badgeRect, depth: 1 };
+    const p = { x: 50, y: 45 };
+    // Belediye noktayı tamamen örtse de rozet önce bakılır.
+    expect(pickStructure([townHall], p)).toBe(townHall);
+    expect(pickBadge([badge], p)?.id).toBe('tower');
+  });
+
+  it('rozet dışında rozet seçilmez', () => {
+    expect(pickBadge([{ id: 't', bounds: badgeRect, depth: 1 }], { x: 61, y: 45 })).toBeUndefined();
+  });
+
+  it('üst üste binen rozetlerden öndeki yapınınki', () => {
+    const back = { id: 'back', bounds: badgeRect, depth: 2 };
+    const front = { id: 'front', bounds: badgeRect, depth: 8 };
+    expect(pickBadge([front, back], { x: 50, y: 45 })?.id).toBe('front');
   });
 });

@@ -87,3 +87,21 @@ export function pickStructure<T extends PickCandidate>(
     frontmost(candidates.filter((c) => c.inFootprint))
   );
 }
+
+/** Seviye rozeti: ekran sınırları ve sahibinin çizim derinliği. */
+export interface BadgeCandidate {
+  readonly bounds: ScreenRect;
+  readonly depth: number;
+}
+
+/**
+ * Basılan noktadaki rozet (saf). Rozetler her zaman en üstte çizildiği için yapı seçiminden önce
+ * bakılır; üst üste binenlerden öndeki yapınınki, eşitlikte listedeki ilki.
+ */
+export function pickBadge<T extends BadgeCandidate>(badges: readonly T[], p: Vec2): T | undefined {
+  let best: T | undefined;
+  for (const b of badges) {
+    if (rectContains(b.bounds, p) && (best === undefined || b.depth > best.depth)) best = b;
+  }
+  return best;
+}

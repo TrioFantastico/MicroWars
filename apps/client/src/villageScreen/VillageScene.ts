@@ -37,7 +37,7 @@ import {
 } from './draft';
 import { championUnlockRows, unlockErrorText } from './champions';
 import { screenToTile, screenToVillagePoint } from './tilePick';
-import { boundsOf, pickStructure, rectContains, spriteHit } from './structurePick';
+import { boundsOf, pickBadge, pickStructure, rectContains, spriteHit } from './structurePick';
 import { isRateLimited, NET_ERROR_TEXT } from '../net/errors';
 import { markUnlocked, setUnlockedChampions } from './unlockStore';
 import { defenseUpgradeInfo, formatStatChange, resourceLabel, upgradeErrorText } from './upgrade';
@@ -83,6 +83,8 @@ const VILLAGE_MARGIN = 16;
 const BOX_ASPECT = 2;
 /** Sürükleme eşiği, ekran (CSS) pikseli; oyun pikseline displayScale ile çevrilir. */
 const DRAG_THRESHOLD_PX = 10;
+/** Sürüklerken diğer yapıların saydamlığı. */
+const DRAG_FADE_ALPHA = 0.5;
 const SELECTION_LINE = { width: 2, alpha: 1 } as const;
 const MESSAGE_Y = 300;
 const ERROR_BUTTON_Y = 420;
@@ -471,18 +473,30 @@ export class VillageScene extends Phaser.Scene {
     const p = { x: pointer.x, y: pointer.y };
     if (!this.inVillageArea(p)) return;
     const at = screenToVillagePoint(p, view.village, view.iso);
-    const hit = pickStructure(
-      draft.structures.map((s) => {
-        const sv = view.structure(s.id);
-        return {
-          ...s,
-          inFootprint: inFootprint(s, at),
-          visualHit: sv ? this.visualHit(sv) : () => false,
-          depth: sv?.depth ?? 0,
-        };
-      }),
+    // Rozet her zaman en üstte: örtülmüş savunmaya ulaşmak için önce rozete bakılır.
+    const badgeId = pickBadge(
+      [...this.badges].map(([id, badge]) => ({
+        id,
+        bounds: badge.getBounds(),
+        depth: view.structure(id)?.depth ?? 0,
+      })),
       p,
-    );
+    )?.id;
+    const badgeHit = draft.structures.find((s) => s.id === badgeId);
+    const hit =
+      badgeHit ??
+      pickStructure(
+        draft.structures.map((s) => {
+          const sv = view.structure(s.id);
+          return {
+            ...s,
+            inFootprint: inFootprint(s, at),
+            visualHit: sv ? this.visualHit(sv) : () => false,
+            depth: sv?.depth ?? 0,
+          };
+        }),
+        p,
+      );
     this.selectedId = hit?.id ?? null;
     // Yapıya basınca bilgisi görünsün diye Yapılar sekmesine geçilir.
     if (hit) this.tab = 'structures';
@@ -504,6 +518,16 @@ export class VillageScene extends Phaser.Scene {
       spriteHit(area, p, (x, y) => this.textures.getPixelAlpha(x, y, frame.key, frame.frame));
   }
 
+  /** Sürüklerken taşınan dışındaki yapılar yarı saydam; null hepsini eski hâline döndürür. */
+  private fadeOthers(draggedId: string | null): void {
+    const { view, draft } = this;
+    if (!view || !draft) return;
+    for (const s of draft.structures) {
+      const faded = draggedId !== null && s.id !== draggedId;
+      view.structure(s.id)?.container.setAlpha(faded ? DRAG_FADE_ALPHA : 1);
+    }
+  }
+
   private onMove(pointer: Phaser.Input.Pointer): void {
     const { view, press } = this;
     if (!view || !press || !this.draft) return;
@@ -515,6 +539,7 @@ export class VillageScene extends Phaser.Scene {
       this.dragging = true;
       this.dragBase = this.draft;
       view.showGrid(true);
+      this.fadeOthers(press.id);
     }
     const target = screenToTile(p, press.type, view.village, view.iso, press.grab);
     this.apply(moveDefense(this.dragBase!, press.id, target));
@@ -522,7 +547,10 @@ export class VillageScene extends Phaser.Scene {
 
   private onUp(): void {
     const wasDragging = this.dragging;
-    if (wasDragging) this.view?.showGrid(false);
+    if (wasDragging) {
+      this.view?.showGrid(false);
+      this.fadeOthers(null);
+    }
     this.dragging = false;
     this.dragBase = undefined;
     this.press = null;
