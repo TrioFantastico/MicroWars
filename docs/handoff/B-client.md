@@ -31,6 +31,11 @@ Meydan savaşı uçtan uca çalışıyor: Menü → (Oda aç / Kodla katıl / An
 - **Gerçek diziliş** (`placement/formation.ts`): `previewFormation` = sim `groupFormation` + sim'in `clampToArena` kırpması. Yerleşmiş gruplar, sürüklenen gölge (geçersizse kırmızı) ve soluk varsayılan önizleme küçük askerlerle (`addChampionFigure`, savaştaki ölçek); ad + sayı üstte. Test, savaşın ilk karesiyle sıra/slot/konumu karşılaştırır (fark ≤ bir tick'lik yürüme: sim birimleri kırpmadan oluşturur, kırpma her tick sonunda; kullanıcı kararıyla istemcide aynalandı, sim değişmedi).
 - **Okunurluk** (`battle/unitLook.ts`): ölçek 0.8, ayak gölgesi + own/enemy halkası, yüklemede üretilen 1 px kontur, id'ye göre parlaklık ve animasyon kayması, derinlik gölgesi.
 
+## Köy ekranı
+
+- **1. PR, iskelet (salt okunur)** (Badu, feat/client-koy-iskelet): Menü → Köyüm → `villageScreen/VillageScene`. Misafir girişi + `GET /me` ve `GET /me/village` (`villageScreen/api.ts`, testli); ortada `VillageView`, üst şeritte altın/odun, sağda boş yapı paneli. Sunucuya ulaşılamazsa "Sunucuya bağlanılamadı" + Menü.
+- Sırada: savunma taşıma (`PUT /me/village`), yükseltme, şampiyon kilidi açma. Tarayıcıda sunucuyla henüz denenmedi.
+
 ## Sıradaki 3 iş
 
 1. **Online baskını iki pencereyle dene** (PR feat/client-baskin-online): karar ver / vazgeç, sancak, geri çekil, sekmeyi baskında arka plana al (son anda gönderim), baskında yenile, iki raporu karşılaştır.
