@@ -111,5 +111,6 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [ ] Meteor gecikmesi 2 → 1.5 sn (katkı +7.0 puan) — Badu (shared, feat/balance-meteor-gecikme)
 - [ ] Denge turu
 - [ ] Efekt ve ses
+- [x] Sunucu yayını: Railway (sunucu + Postgres)
 - [ ] Web yayını
 - [ ] Capacitor APK

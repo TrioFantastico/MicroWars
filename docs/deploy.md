@@ -1,6 +1,8 @@
 # Yayın: Railway
 
-Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `apps/server/Dockerfile`'dan derlenir, servis ayarları `apps/server/railway.json`'dadır. İstemcinin statik yayını bu belgenin konusu değil.
+Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `apps/server/Dockerfile`'dan derlenir. Yayındaki adres: https://microwarsserver-production.up.railway.app (2026-12-20).
+
+**`apps/server/railway.json` artık kullanılmıyor:** Railway bu dosyanın desteğini kaldırdı ("Config as Code is deprecated"), yolu servise girilemiyor. Ayarlar doğrudan sunucu servisinde durur; dosyayı değiştirmek yayını etkilemez. İstemcinin statik yayını bu belgenin konusu değil.
 
 ## Kurulum
 
@@ -8,7 +10,11 @@ Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `a
 2. **Postgres:** projede Create → Database → PostgreSQL. Servis adı `Postgres` kalsın; aşağıdaki başvuru bu adı kullanır.
 3. **Sunucu servisi → Settings:**
    - Root Directory: boş (depo kökü). Derleme `packages/`'a ihtiyaç duyar.
-   - Config-as-code dosyası: `/apps/server/railway.json`
+   - Builder: Dockerfile, yolu `apps/server/Dockerfile`
+   - Build Command ve Start Command: boş. Railway'in önerdiği `pnpm ... start` kalırsa Dockerfile'ın açılış sırasını ezer, migration'lar çalışmaz.
+   - Healthcheck Path: `/health`, süre 120 sn
+   - Restart Policy: On Failure, en fazla 5 deneme; kopya sayısı 1
+   - Watch Paths: `/apps/server/**`, `/packages/**`, `/package.json`, `/pnpm-lock.yaml`, `/pnpm-workspace.yaml`, `/tsconfig.base.json`, `/.dockerignore`
    - Branch: `main`
 4. **Sunucu servisi → Variables:** aşağıdaki tablo.
 5. **Sunucu servisi → Settings → Networking → Generate Domain.** Port sorulursa Railway'in verdiği `PORT`'u seç.
@@ -28,13 +34,17 @@ Sunucu (`apps/server`) ve Postgres, Railway'de tek projede çalışır. İmaj `a
 - Android (Capacitor) uygulamasının adresi varsayılan ayarla `https://localhost`'tur: APK yayınlanınca `CLIENT_ORIGIN`'e eklenmeli.
 - İstemci derlenirken `VITE_SERVER_URL=wss://<sunucu alan adı>` verilmeli.
 
+## Onay bekleyen yayınlar
+
+`main`'e gelen commit'in yayını `NEEDS_APPROVAL` durumunda kalabilir (ör. PR #62). O sürüm, panelde servis → Deployments altından onaylanana kadar yayına çıkmaz.
+
 ## Açılışta ne olur
 
 Ortam denetimi → `prisma migrate deploy` → sunucu. Biri başarısızsa sunucu açılmaz, `/health` yanıt vermez ve Railway eski sürümü yayında tutar; neden deploy loglarında yazar. Migration'lar geri alınmaz: eski sürüme dönülürse veritabanı yeni şemada kalır.
 
 ## Sınırlar
 
-- **Tek kopya:** odalar sunucunun belleğindedir, `numReplicas` 1 kalmalı.
+- **Tek kopya:** odalar sunucunun belleğindedir, kopya sayısı 1 kalmalı.
 - **Her yayın süren maçları bitirir.** Demo sırasında `main`'e merge etme ya da otomatik yayını kapat.
 
 ## Yerelde deneme
