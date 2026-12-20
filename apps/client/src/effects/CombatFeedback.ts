@@ -139,10 +139,12 @@ export class CombatFeedback {
       if (!from || !to) continue;
       const championId = this.champions.get(cue.sourceId);
       if (championId !== undefined) this.play(soundProfile(championId).impact, to);
-      if (cue.kind === 'arrow') this.o.effects.arrow(from, to);
-      else {
+      if (cue.kind === 'arrow') {
+        if (!this.o.effects.projectile('arrow', from, to)) this.o.effects.arrow(from, to);
+      } else {
         const { rx, ry } = this.o.radii(this.championOf(cue.sourceId)?.splashRadius ?? 0);
-        this.o.effects.ring(to, rx, ry);
+        const ring = () => this.o.effects.ring(to, rx, ry);
+        if (!this.o.effects.projectile('orb', from, to, ring)) ring();
       }
     }
   }

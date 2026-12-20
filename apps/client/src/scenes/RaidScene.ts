@@ -132,6 +132,7 @@ export class RaidScene extends Phaser.Scene {
   private lootText!: Phaser.GameObjects.Text;
   private loot = new LootTally();
   private feedback!: CombatFeedback;
+  private effects!: HitEffects;
   /** Üst ve alt şerit (tek kamera): sarsıntıda yerinde tutulur. */
   private uiLayer: Phaser.GameObjects.Container | null = null;
   private ended = false;
@@ -187,7 +188,7 @@ export class RaidScene extends Phaser.Scene {
     this.uiLayer = null;
     const shaker = new Shaker(this, () => (this.uiLayer ? [this.uiLayer] : []));
     this.feedback = new CombatFeedback({
-      effects: new HitEffects(this, shaker, undefined, UI_DEPTH - 1),
+      effects: (this.effects = new HitEffects(this, shaker, undefined, UI_DEPTH - 1)),
       shaker,
       radii: (r) => groupScreenRadii(r, this.village.iso),
       panOf: (p) => panAt(p.x - this.cameras.main.scrollX, this.scale.width),
@@ -299,7 +300,9 @@ export class RaidScene extends Phaser.Scene {
     if (shot.kind === 'tracer') {
       from.playAttack();
       sound.play('arrow');
-      this.tracer(from.muzzle, target);
+      // Kule oku da efekt atlasıyla; atlas yoksa eski iz.
+      if (!this.effects.projectile('arrow', from.muzzle, target, undefined, 0))
+        this.tracer(from.muzzle, target);
     } else {
       const splash = balance.defenses[from.type]?.attack?.splashRadius ?? 0;
       const { rx, ry } = groupScreenRadii(splash, this.village.iso);
