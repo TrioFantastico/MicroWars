@@ -130,6 +130,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Uçan ok ve büyü topu (efekt atlası, online dahil), savaş üst şeridi can barları, arayüz görselleri (logo, altın/odun, sancak, meteor, ses), Türkçe adlar — Kutay, feat/client-gorsel (PR açık, önce #81)
 - [x] Hata: online'da saldıranın ekranı boş kalıyor, baskın açılmıyor — Burak (Kutay'ın onayıyla), feat/client-baskin-bos-ekran
 - [x] Sunucu yayını: Railway (sunucu + Postgres)
+- [x] Yayında şampiyon kilidi açık: `ENFORCE_CHAMPION_LOCKS=true` (`/health` ve `pnpm smoke` canlıda geçti) — Burak
 - [x] Sunum hesabını sıfırlama aracı (`pnpm demo:reset`, Codex) — Burak, feat/server-demo-reset
 - [x] Web yayını: https://microwarsclient-production.up.railway.app
 - [x] Sunum görselleri (Codex): açılış, döngü, mimari, kapanış (`docs/sunum/`)
