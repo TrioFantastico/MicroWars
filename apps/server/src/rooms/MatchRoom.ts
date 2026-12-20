@@ -259,6 +259,8 @@ export function createMatchRoom({
       if (player) player.connected = true;
       const combatant = this.combatants.get(client.sessionId);
       for (const { type, payload } of combatant?.missed.splice(0) ?? []) client.send(type, payload);
+      // afterNextPatch olmaz: Colyseus onu istemcinin katılma onayını beklemeden, tam durumdan önce
+      // yollar (gecikmeli ağda). Düz send onaya kadar bekletilir, durumun ardından gider.
       this.sendRaidStart(client);
     }
 
@@ -266,10 +268,10 @@ export function createMatchRoom({
      * Baskın girdisini saldırana yollar. Baskın sürerken her dönüşte yinelenir: sayfayı yenileyen
      * girdiyi kaybeder, aynı baskına kalan sürede baştan başlar.
      */
-    sendRaidStart(client: Client): void {
+    sendRaidStart(client: Client, options?: { afterNextPatch: boolean }): void {
       if (this.state.phase !== 'raid' || !this.raidInput) return;
       if (this.combatants.get(client.sessionId)?.team !== this.raidInput.attacker.team) return;
-      client.send(ServerMessage.RaidStart, this.raidInput, { afterNextPatch: true });
+      client.send(ServerMessage.RaidStart, this.raidInput, options);
     }
 
     /** Oyuncu kendi isteğiyle çıktı veya yeniden bağlanma süresi doldu. */
@@ -382,7 +384,8 @@ export function createMatchRoom({
       }
       // Kopuk saldıran dönünce alır (onReconnect).
       for (const client of this.clients) {
-        if (this.state.players.get(client.sessionId)?.connected) this.sendRaidStart(client);
+        if (!this.state.players.get(client.sessionId)?.connected) continue;
+        this.sendRaidStart(client, { afterNextPatch: true });
       }
     }
 

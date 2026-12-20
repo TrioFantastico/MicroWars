@@ -58,7 +58,7 @@ import {
   saveToken,
   type MatchMemory,
 } from './resumeStore';
-import { buildRaidSubmit, canRetrySubmit } from './raidSubmit';
+import { buildRaidSubmit, canPlayRaid, canRetrySubmit } from './raidSubmit';
 import { SERVER_URL, serverEndpoints, type ServerEndpoints } from './serverUrl';
 import { stateToFrame } from './stateFrame';
 
@@ -203,6 +203,11 @@ export class OnlineMatch {
     null;
   /** Sonraki durum aşama değişimini canlı göstermez (dönüşten sonra); saat farkı ölçülmez. */
   private holdClock: boolean;
+  /**
+   * İlk durumdan önce gelen raidStart veya report (son gelen geçerli). Gecikmeli ağda dönüşte
+   * olur; beklemezse ilk durumun sahnesi (resumeSceneForPhase) açılan ekranı kapatır.
+   */
+  private early: (() => void) | null = null;
   /** Son istenen sahne; henüz açılmamış olabilir (startScene). */
   private requested: SceneKey | null = null;
   private ownReady = false;
@@ -364,13 +369,24 @@ export class OnlineMatch {
 
   /**
    * Baskın girdisi (yalnız saldırana). Değiştirilmeden motora verilir. Sunucu her yeniden
-   * bağlanmada yineler: aynı girdiyle baskın sürüyor veya gönderildiyse yok sayılır.
+   * bağlanmada yineler: aynı girdiyle baskın sürüyor veya gönderildiyse yok sayılır. Baskını
+   * oynamamış sayfaya (yenileme) az süre kaldıysa boş komut gider: sunucu baskını normal yoldan
+   * kapatıp raporu yollar.
    */
   private onRaidStart(input: RaidInput): void {
     if (this.left || this.reportSeen || this.background) return;
+    if (this.phase === undefined) {
+      this.early = () => this.onRaidStart(input);
+      return;
+    }
     const key = JSON.stringify(input);
     if (this.submitted || key === this.raidKey) return;
     this.raidKey = key;
+    if (!canPlayRaid(Date.now(), getSession().phaseEndsAt)) {
+      this.submitRaid([]);
+      this.startScene({ key: SceneKey.Waiting, data: { reason: 'report' } });
+      return;
+    }
     updateSession({ raidInput: input });
     this.startScene({ key: SceneKey.Raid });
   }
@@ -378,6 +394,10 @@ export class OnlineMatch {
   /** Maç raporu: dönüş bilgisi artık silinir; rapor ekranı açılır (açıksa yenilenir). */
   private onReport(report: MatchReport): void {
     if (this.left) return;
+    if (this.phase === undefined) {
+      this.early = () => this.onReport(report);
+      return;
+    }
     this.reportSeen = true;
     forgetResume();
     if (this.background) {
@@ -446,6 +466,9 @@ export class OnlineMatch {
         );
       }
     }
+    const early = this.early;
+    this.early = null;
+    early?.();
   }
 
   /** Takım, kadrolar, hazır durumu ve cihaz saatine çevrilmiş aşama bitişi; rakip koptu mu. */
