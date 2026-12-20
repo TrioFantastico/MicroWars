@@ -31,6 +31,8 @@ export interface RaidStructure {
   building: BuildingStats | undefined;
   /** Verilen toplam hasar (yapının canıyla sınırlı). */
   damageTaken: number;
+  /** Şimdiye kadar verilen ganimet (loot olaylarının toplamı). */
+  looted: number;
 }
 
 /** Köy yapılarını baskın yapısına çevirir (köy sırasıyla). Savunma seviyesi applyLevel ile. */
@@ -56,8 +58,22 @@ export function createStructures(village: VillageLayout, balance: Balance): Raid
       cooldown: 0,
       building: defense ? undefined : building,
       damageTaken: 0,
+      looted: 0,
     };
   });
+}
+
+export const isResource = (s: RaidStructure): boolean => s.building?.role === 'resource';
+
+/**
+ * Kaynak tesisinin ham ganimeti: min(hasar, azami can) / azami can * lootAtFullDestruction,
+ * aşağı yuvarlanır (Resources tam sayıdır). Diğer yapılar 0.
+ */
+export function lootOf(s: RaidStructure): number {
+  if (s.building?.role !== 'resource') return 0;
+  return Math.floor(
+    (Math.min(s.damageTaken, s.maxHp) / s.maxHp) * s.building.lootAtFullDestruction,
+  );
 }
 
 /** Yapı dikdörtgeninin p'ye en yakın noktası (p içerideyse kendisi). */

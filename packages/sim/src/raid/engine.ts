@@ -22,6 +22,8 @@ import { gridPositions, separate, type SnapshotPoint } from '../spatial.js';
 import {
   createStructures,
   distanceSqToStructure,
+  isResource,
+  lootOf,
   nearestPoint,
   type RaidStructure,
 } from './structures.js';
@@ -268,12 +270,16 @@ export function createRaidEngine(balance: Balance): RaidEngine {
     }
   }
 
-  /** En yakın yıkılmamış yapı (dikdörtgene mesafe); eşitlikte küçük id. */
-  function nearestStructure(s: RaidState, p: SnapshotPoint): RaidStructure | null {
+  /** En yakın yıkılmamış (ve accept'e uyan) yapı (dikdörtgene mesafe); eşitlikte küçük id. */
+  function nearestStructure(
+    s: RaidState,
+    p: SnapshotPoint,
+    accept: (structure: RaidStructure) => boolean = () => true,
+  ): RaidStructure | null {
     let best: RaidStructure | null = null;
     let bestDist = 0;
     for (const structure of s.structures) {
-      if (structure.destroyed) continue;
+      if (structure.destroyed || !accept(structure)) continue;
       const dist = distanceSqToStructure(structure, p);
       if (
         !best ||
@@ -285,6 +291,45 @@ export function createRaidEngine(balance: Balance): RaidEngine {
       }
     }
     return best;
+  }
+
+  /**
+   * Trait öncelikleri: prioritizeDefenses saldıran savunmaları (attack alanı olan; barikat değil),
+   * resourceDamage / resourceApproachSpeed kaynak tesislerini önceler. Öncelikli yapı kalmadıysa
+   * en yakın yapı. Öncelik trait'i yoksa null.
+   */
+  function preference(stats: UnitStats): ((structure: RaidStructure) => boolean) | null {
+    const defenses = stats.traits.some((t) => t.kind === 'prioritizeDefenses');
+    const resources = stats.traits.some(
+      (t) => t.kind === 'resourceDamage' || t.kind === 'resourceApproachSpeed',
+    );
+    if (!defenses && !resources) return null;
+    return (st) => (defenses && st.attack !== undefined) || (resources && isResource(st));
+  }
+
+  function autoTarget(s: RaidState, unit: RaidUnit, p: SnapshotPoint): RaidStructure | null {
+    const prefers = preference(unit.stats);
+    return (prefers && nearestStructure(s, p, prefers)) ?? nearestStructure(s, p);
+  }
+
+  /** Yapıya hasar: buildingDamageMultiplier tüm yapılara, resourceDamage kaynak tesislerine. */
+  function damageTo(stats: UnitStats, structure: RaidStructure): number {
+    let damage = stats.damage * stats.buildingDamageMultiplier;
+    for (const t of stats.traits) {
+      if (t.kind === 'resourceDamage' && isResource(structure)) damage *= t.multiplier;
+    }
+    return damage;
+  }
+
+  /** Hız: resourceApproachSpeed kaynak tesisine yürürken hızı artırır. */
+  function speedToward(stats: UnitStats, structure: RaidStructure | null): number {
+    let bonus = 0;
+    for (const t of stats.traits) {
+      if (t.kind === 'resourceApproachSpeed' && structure && isResource(structure)) {
+        bonus += t.speedBonus;
+      }
+    }
+    return stats.speed * (1 + bonus);
   }
 
   /** Sancak emri sürüyorsa döner; yıkılan yapı veya varılan konum emri bitirir. */
@@ -300,19 +345,24 @@ export function createRaidEngine(balance: Balance): RaidEngine {
     return unit.order;
   }
 
-  function walk(unit: RaidUnit, self: SnapshotPoint, x: number, y: number, maxMove: number) {
+  function walk(
+    unit: RaidUnit,
+    self: SnapshotPoint,
+    target: { x: number; y: number; maxMove: number; speed: number },
+  ) {
+    const { x, y, maxMove, speed } = target;
     const dx = x - self.x;
     const dy = y - self.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
     if (dist === 0) return;
-    const move = Math.min(unit.stats.speed * TICK_SECONDS, maxMove);
+    const move = Math.min(speed * TICK_SECONDS, maxMove);
     unit.x = self.x + (dx / dist) * move;
     unit.y = self.y + (dy / dist) * move;
   }
 
   /**
-   * Birimler: sancak emri varsa ona uyar (konum emrinde yolda saldırmaz), yoksa en yakın yapıya
-   * yürür, menzildeyse saldırır. Yapılar hareketi engellemez.
+   * Birimler: sancak emri varsa ona uyar (trait önceliklerinin de önüne geçer; konum emrinde yolda
+   * saldırmaz), yoksa otomatik hedefe yürür, menzildeyse saldırır. Yapılar hareketi engellemez.
    */
   function decideUnits(s: RaidState, snap: readonly SnapshotPoint[], hits: StructureHit[]) {
     s.units.forEach((unit, i) => {
@@ -324,10 +374,11 @@ export function createRaidEngine(balance: Balance): RaidEngine {
         unit.state = 'moving';
         const dx = order.x - self.x;
         const dy = order.y - self.y;
-        walk(unit, self, order.x, order.y, Math.sqrt(dx * dx + dy * dy));
+        const maxMove = Math.sqrt(dx * dx + dy * dy);
+        walk(unit, self, { x: order.x, y: order.y, maxMove, speed: speedToward(unit.stats, null) });
         return;
       }
-      const target = order?.kind === 'structure' ? order.structure : nearestStructure(s, self);
+      const target = order?.kind === 'structure' ? order.structure : autoTarget(s, unit, self);
       if (!target) {
         unit.state = 'idle';
         return;
@@ -336,14 +387,15 @@ export function createRaidEngine(balance: Balance): RaidEngine {
       if (gap <= unit.stats.range + EPSILON) {
         unit.state = 'attacking';
         if (unit.cooldown <= 0) {
-          hits.push({ sourceId: unit.id, target, amount: unit.stats.damage });
+          hits.push({ sourceId: unit.id, target, amount: damageTo(unit.stats, target) });
           unit.cooldown = secondsToTicks(unit.stats.attackInterval);
         }
         return;
       }
       unit.state = 'moving';
       const q = nearestPoint(target, self);
-      walk(unit, self, q.x, q.y, gap - unit.stats.range);
+      const speed = speedToward(unit.stats, target);
+      walk(unit, self, { x: q.x, y: q.y, maxMove: gap - unit.stats.range, speed });
     });
   }
 
@@ -378,7 +430,8 @@ export function createRaidEngine(balance: Balance): RaidEngine {
       const amount = Math.min(h.amount, h.target.hp);
       if (amount <= 0) continue;
       h.target.hp -= amount;
-      h.target.damageTaken += amount;
+      // Toplama yerine kalan candan: tam yıkımda hasar tam olarak azami can olsun (kayan nokta birikmesin).
+      h.target.damageTaken = h.target.maxHp - h.target.hp;
       events.push({
         type: 'damage',
         tick: s.tick,
@@ -386,6 +439,19 @@ export function createRaidEngine(balance: Balance): RaidEngine {
         targetId: h.target.id,
         amount,
       });
+    }
+  }
+
+  /** Kaynak tesisindeki ganimet artışı tesis başına loot olayıyla bildirilir (köy sırasıyla). */
+  function reportLoot(s: RaidState, events: SimEvent[]) {
+    for (const st of s.structures) {
+      const loot = lootOf(st);
+      if (loot <= st.looted || st.building?.role !== 'resource') continue;
+      const gain = loot - st.looted;
+      st.looted = loot;
+      const amount = { gold: 0, wood: 0 };
+      amount[st.building.resource] = gain;
+      events.push({ type: 'loot', tick: s.tick, structureId: st.id, amount });
     }
   }
 
@@ -498,6 +564,7 @@ export function createRaidEngine(balance: Balance): RaidEngine {
       );
 
       applyHits(s, unitHits, structureHits, events);
+      reportLoot(s, events);
       resolveLosses(s, events);
       s.outcome = checkOutcome(s);
       return frame(s, events);
@@ -511,7 +578,11 @@ export function createRaidEngine(balance: Balance): RaidEngine {
       const s = current();
       if (!s.outcome) throw new Error('baskın bitmedi: önce isFinished() true olmalı');
       const structureDamage: Record<string, number> = {};
-      for (const st of s.structures) structureDamage[st.id] = st.damageTaken;
+      const loot = { gold: 0, wood: 0 };
+      for (const st of s.structures) {
+        structureDamage[st.id] = st.damageTaken;
+        if (st.building?.role === 'resource') loot[st.building.resource] += st.looted;
+      }
       return {
         ...s.outcome,
         structureDamage,
@@ -519,7 +590,7 @@ export function createRaidEngine(balance: Balance): RaidEngine {
         townHallDestroyed: s.structures.some(
           (st) => st.destroyed && st.building?.role === 'townHall',
         ),
-        loot: { gold: 0, wood: 0 },
+        loot,
       };
     },
   };
