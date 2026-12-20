@@ -13,7 +13,7 @@ import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { SoundToggle } from '../ui/SoundToggle';
 import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TextColors } from '../ui/theme';
 import { footprintCorners } from '../village/projection';
-import { structureSizeOf } from '../village/StructureView';
+import { structureSizeOf, type StructureView } from '../village/StructureView';
 import { VillageView } from '../village/VillageView';
 import {
   fetchVillageScreen,
@@ -37,7 +37,7 @@ import {
 } from './draft';
 import { championUnlockRows, unlockErrorText } from './champions';
 import { screenToTile, screenToVillagePoint } from './tilePick';
-import { boundsOf, pickStructure } from './structurePick';
+import { boundsOf, pickStructure, rectContains, spriteHit } from './structurePick';
 import { isRateLimited, NET_ERROR_TEXT } from '../net/errors';
 import { markUnlocked, setUnlockedChampions } from './unlockStore';
 import { defenseUpgradeInfo, formatStatChange, resourceLabel, upgradeErrorText } from './upgrade';
@@ -477,7 +477,7 @@ export class VillageScene extends Phaser.Scene {
         return {
           ...s,
           inFootprint: inFootprint(s, at),
-          bounds: sv ? boundsOf(sv.outline) : null,
+          visualHit: sv ? this.visualHit(sv) : () => false,
           depth: sv?.depth ?? 0,
         };
       }),
@@ -491,6 +491,17 @@ export class VillageScene extends Phaser.Scene {
         ? { id: hit.id, type: hit.type, start: p, grab: { x: hit.x - at.x, y: hit.y - at.y } }
         : null;
     this.refresh();
+  }
+
+  /** Yapı görselinin noktada dolu olup olmadığı: sprite'ta saydam olmayan piksel, yoksa kutu. */
+  private visualHit(sv: StructureView): (p: Vec2) => boolean {
+    const bounds = boundsOf(sv.outline);
+    const frame = sv.spriteFrame;
+    if (!bounds) return () => false;
+    if (!frame) return (p) => rectContains(bounds, p);
+    const area = { bounds, frameSize: frame.frameSize };
+    return (p) =>
+      spriteHit(area, p, (x, y) => this.textures.getPixelAlpha(x, y, frame.key, frame.frame));
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {

@@ -8,12 +8,18 @@ export interface ScreenRect {
   bottom: number;
 }
 
-/** Tutulabilecek yapı: taban karesinde mi, görselin ekran sınırları ve çizim derinliği. */
+/**
+ * Tutulabilecek yapı: taban karesinde mi, görselin basılan noktada dolu olup olmadığı ve çizim
+ * derinliği. `visualHit` dışarıdan verilir (piksel okuma Phaser'a bağlı, burada enjekte edilir).
+ */
 export interface PickCandidate {
   readonly inFootprint: boolean;
-  readonly bounds: ScreenRect | null;
+  readonly visualHit: (p: Vec2) => boolean;
   readonly depth: number;
 }
+
+/** Bu alfanın (0-255) üstündeki piksel dolu sayılır. */
+export const ALPHA_THRESHOLD = 0;
 
 export const rectContains = (r: ScreenRect, p: Vec2): boolean =>
   p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
@@ -31,18 +37,53 @@ export function boundsOf(points: readonly Vec2[]): ScreenRect | null {
   };
 }
 
+/** Sprite karesi: ekrandaki sınırları ve kenar uzunluğu (kaynak piksel). */
+export interface SpriteFrameArea {
+  readonly bounds: ScreenRect;
+  readonly frameSize: number;
+}
+
+/** Ekran noktası → kare pikseli (tam sayı); kare dışındaysa null. */
+export function framePixelAt(area: SpriteFrameArea, p: Vec2): Vec2 | null {
+  const { bounds: b, frameSize } = area;
+  if (!rectContains(b, p)) return null;
+  const toPixel = (v: number, start: number, end: number) =>
+    Math.min(frameSize - 1, Math.floor(((v - start) / (end - start)) * frameSize));
+  return { x: toPixel(p.x, b.left, b.right), y: toPixel(p.y, b.top, b.bottom) };
+}
+
 /**
- * Basılan noktadaki yapı (saf): tutma alanı taban karesi ile görselin sınırlarının birleşimi.
- * Birden çok yapı tutuyorsa öndeki (derinliği en yüksek) seçilir; eşitlikte listedeki ilki.
+ * Sprite pikselinde dolu mu: `readAlpha` kare pikselinin alfasını (0-255) ya da okunamıyorsa
+ * null verir. Saydam kenar tutmaz.
+ */
+export function spriteHit(
+  area: SpriteFrameArea,
+  p: Vec2,
+  readAlpha: (px: number, py: number) => number | null,
+): boolean {
+  const px = framePixelAt(area, p);
+  if (!px) return false;
+  const alpha = readAlpha(px.x, px.y);
+  return alpha !== null && alpha > ALPHA_THRESHOLD;
+}
+
+function frontmost<T extends PickCandidate>(list: readonly T[]): T | undefined {
+  let best: T | undefined;
+  for (const c of list) if (best === undefined || c.depth > best.depth) best = c;
+  return best;
+}
+
+/**
+ * Basılan noktadaki yapı (saf). Önce taban karesi: nokta bir tabandaysa o yapı (birden çoksa
+ * öndeki). Hiçbir tabanda değilse görselin dolu kısmı: üstünde olunan yapılardan öndeki.
+ * Eşit derinlikte listedeki ilki.
  */
 export function pickStructure<T extends PickCandidate>(
   candidates: readonly T[],
   p: Vec2,
 ): T | undefined {
-  let best: T | undefined;
-  for (const c of candidates) {
-    const hit = c.inFootprint || (c.bounds !== null && rectContains(c.bounds, p));
-    if (hit && (best === undefined || c.depth > best.depth)) best = c;
-  }
-  return best;
+  return (
+    frontmost(candidates.filter((c) => c.inFootprint)) ??
+    frontmost(candidates.filter((c) => c.visualHit(p)))
+  );
 }

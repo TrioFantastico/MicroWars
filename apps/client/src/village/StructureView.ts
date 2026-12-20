@@ -128,6 +128,16 @@ export class StructureView {
     return this.outlinePoints.map((p) => ({ x: this.base.x + p.x, y: this.base.y + p.y }));
   }
 
+  /** Gösterilen sprite karesi (doku, kare adı, kenar pikseli); sprite yoksa null. */
+  get spriteFrame(): { key: string; frame: string; frameSize: number } | null {
+    if (!this.sprite || !this.body) return null;
+    return {
+      key: this.sprite.texture,
+      frame: this.body.frame.name,
+      frameSize: this.sprite.atlas.frameSize,
+    };
+  }
+
   /** Görselin çizim derinliği (öndeki yapı yüksek). */
   get depth(): number {
     return this.container.depth;

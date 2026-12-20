@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { boundsOf, pickStructure, rectContains } from './structurePick';
+import type { Vec2 } from '@microwars/shared';
+import { boundsOf, framePixelAt, pickStructure, rectContains, spriteHit } from './structurePick';
 
 const rect = { left: 0, top: 0, right: 10, bottom: 20 };
+const never = () => false;
+const always = () => true;
+const inRect = (p: Vec2) => rectContains(rect, p);
 
 describe('yapı tutma alanı', () => {
   it('dikdörtgen sınırları dahil', () => {
@@ -19,27 +23,53 @@ describe('yapı tutma alanı', () => {
     expect(boundsOf([])).toBeNull();
   });
 
-  it('görselin üst kısmı da tutar (taban dışı)', () => {
-    const tower = { id: 'a', inFootprint: false, bounds: rect, depth: 1 };
-    expect(pickStructure([tower], { x: 5, y: 2 })).toBe(tower);
-    expect(pickStructure([tower], { x: 50, y: 2 })).toBeUndefined();
+  it('taban karesi görselin önüne geçer: arkadaki kulenin tabanı öndeki görselden önce', () => {
+    const tower = { id: 'tower', inFootprint: true, visualHit: never, depth: 1 };
+    const lumber = { id: 'lumber', inFootprint: false, visualHit: always, depth: 9 };
+    expect(pickStructure([lumber, tower], { x: 5, y: 5 })).toBe(tower);
   });
 
-  it('taban karesi sınırsız da tutar', () => {
-    const a = { id: 'a', inFootprint: true, bounds: null, depth: 1 };
-    expect(pickStructure([a], { x: 99, y: 99 })).toBe(a);
+  it('birden çok tabanda öndeki', () => {
+    const back = { id: 'back', inFootprint: true, visualHit: never, depth: 2 };
+    const front = { id: 'front', inFootprint: true, visualHit: never, depth: 5 };
+    expect(pickStructure([front, back], { x: 0, y: 0 })).toBe(front);
   });
 
-  it('üst üste binende öndeki (derinliği yüksek) seçilir', () => {
-    const back = { id: 'back', inFootprint: true, bounds: rect, depth: 5 };
-    const front = { id: 'front', inFootprint: false, bounds: rect, depth: 9 };
-    expect(pickStructure([back, front], { x: 5, y: 5 })).toBe(front);
-    expect(pickStructure([front, back], { x: 5, y: 5 })).toBe(front);
+  it('tabanda değilse görselin dolu kısmı tutar, birden çoksa öndeki', () => {
+    const back = { id: 'back', inFootprint: false, visualHit: inRect, depth: 2 };
+    const front = { id: 'front', inFootprint: false, visualHit: inRect, depth: 7 };
+    const empty = { id: 'empty', inFootprint: false, visualHit: never, depth: 99 };
+    expect(pickStructure([back, front, empty], { x: 5, y: 5 })).toBe(front);
+    expect(pickStructure([back, front, empty], { x: 50, y: 5 })).toBeUndefined();
   });
 
   it('eşit derinlikte listedeki ilki', () => {
-    const a = { id: 'a', inFootprint: true, bounds: null, depth: 3 };
-    const b = { id: 'b', inFootprint: true, bounds: null, depth: 3 };
+    const a = { id: 'a', inFootprint: true, visualHit: never, depth: 3 };
+    const b = { id: 'b', inFootprint: true, visualHit: never, depth: 3 };
     expect(pickStructure([a, b], { x: 0, y: 0 })?.id).toBe('a');
+  });
+});
+
+describe('sprite pikseli', () => {
+  // 4x4 kare, ekranda 2 kat ölçekli (8x8).
+  const area = { bounds: { left: 100, top: 50, right: 108, bottom: 58 }, frameSize: 4 };
+  // Yalnız sağ alt piksel (3,3) dolu.
+  const alpha = (x: number, y: number) => (x === 3 && y === 3 ? 255 : 0);
+
+  it('ekran noktası kare pikseline', () => {
+    expect(framePixelAt(area, { x: 100, y: 50 })).toEqual({ x: 0, y: 0 });
+    expect(framePixelAt(area, { x: 103.9, y: 52 })).toEqual({ x: 1, y: 1 });
+    expect(framePixelAt(area, { x: 108, y: 58 })).toEqual({ x: 3, y: 3 });
+    expect(framePixelAt(area, { x: 99, y: 50 })).toBeNull();
+  });
+
+  it('saydam piksel tutmaz, dolu piksel tutar', () => {
+    expect(spriteHit(area, { x: 101, y: 51 }, alpha)).toBe(false);
+    expect(spriteHit(area, { x: 107, y: 57 }, alpha)).toBe(true);
+    expect(spriteHit(area, { x: 120, y: 57 }, alpha)).toBe(false);
+  });
+
+  it('okunamayan piksel tutmaz', () => {
+    expect(spriteHit(area, { x: 107, y: 57 }, () => null)).toBe(false);
   });
 });
