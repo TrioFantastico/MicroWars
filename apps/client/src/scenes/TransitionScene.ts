@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { balance } from '@microwars/shared';
+import { balance, type TransitionResult } from '@microwars/shared';
 import { transition } from '@microwars/sim';
-import { getSession, SceneKey, updateSession } from '../flow/session';
+import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { MS_PER_SECOND } from '../flow/time';
+import { currentMatch } from '../net/OnlineMatch';
 import { transitionRows, type TransitionRow } from '../raid/transitionSummary';
 import { Button } from '../ui/Button';
 import { Countdown } from '../ui/Countdown';
@@ -21,13 +22,15 @@ const BUTTON_DX = 160;
 const BUTTON_WIDTH = 260;
 
 /**
- * Geçiş (antrenman, yalnız kazanan): sim'in geçiş sonucunu gösterir; slot başına sağ kalan,
- * geri dönen ve baskına giden can. Süre dolunca baskına geçilir; Vazgeç savaş Sonuç'una gider.
- * Kural hesaplamaz: sonuç @microwars/sim transition'dan.
+ * Geçiş (yalnız kazanan): geçiş sonucunu gösterir; slot başına sağ kalan, geri dönen ve baskına
+ * giden can. Antrenmanda sonuç @microwars/sim transition'dan; süre dolunca baskın, Vazgeç → Sonuç.
+ * Online'da sonuç sunucunun 'transition' mesajından; butonlar raidDecision yollar, süre dolunca
+ * baskını sunucu başlatır, sahneyi aşama değiştirir.
  */
 export class TransitionScene extends Phaser.Scene {
   private countdown?: Countdown;
   private leaving = false;
+  private buttons: Button[] = [];
 
   constructor() {
     super(SceneKey.Transition);
@@ -35,36 +38,68 @@ export class TransitionScene extends Phaser.Scene {
 
   create(): void {
     this.leaving = false;
+    this.buttons = [];
     const { width } = this.scale;
-    const battle = getSession().battleResult;
-    if (!battle) {
-      this.scene.start(SceneKey.Result);
-      return;
+    const session = getSession();
+    const online = isOnline(session);
+    let result: TransitionResult | undefined;
+    if (online) {
+      result = session.transitionResult;
+    } else {
+      const battle = session.battleResult;
+      if (!battle) {
+        this.scene.start(SceneKey.Result);
+        return;
+      }
+      result = transition(battle, balance);
+      updateSession({ transitionResult: result, raidResult: undefined });
     }
-    const result = transition(battle, balance);
-    updateSession({ transitionResult: result, raidResult: undefined });
 
     addTitle(this, 'Geçiş', TITLE_Y);
+    if (!result) {
+      // Online: 'transition' mesajı gelince sahne yeniden açılır.
+      addLabel(this, width / 2, HINT_Y, 'Geçiş bekleniyor');
+      return;
+    }
     addLabel(this, width / 2, HINT_Y, 'Sağ kalanlar iyileşti, bazı ölenler geri döndü.');
     this.addHeader();
     transitionRows(result).forEach((row, i) =>
       this.addRow(row, TABLE.top + (i + 1) * TABLE.rowGap),
     );
 
-    this.countdown = new Countdown(
-      this,
-      TIMER.x,
-      TIMER.y,
-      Date.now() + balance.timings.transitionSeconds * MS_PER_SECOND,
-      () => this.go(SceneKey.Raid),
+    const endsAt =
+      (online ? session.phaseEndsAt : undefined) ??
+      Date.now() + balance.timings.transitionSeconds * MS_PER_SECOND;
+    this.countdown = new Countdown(this, TIMER.x, TIMER.y, endsAt, () =>
+      online ? this.decide(null) : this.go(SceneKey.Raid),
     );
-    new Button(this, width / 2 - BUTTON_DX, BUTTON_Y, 'Baskına Git', () => this.go(SceneKey.Raid), {
-      width: BUTTON_WIDTH,
-    });
-    new Button(this, width / 2 + BUTTON_DX, BUTTON_Y, 'Vazgeç', () => this.go(SceneKey.Result), {
-      width: BUTTON_WIDTH,
-    });
+    this.buttons = [
+      new Button(
+        this,
+        width / 2 - BUTTON_DX,
+        BUTTON_Y,
+        'Baskına Git',
+        () => (online ? this.decide(true) : this.go(SceneKey.Raid)),
+        { width: BUTTON_WIDTH },
+      ),
+      new Button(
+        this,
+        width / 2 + BUTTON_DX,
+        BUTTON_Y,
+        'Vazgeç',
+        () => (online ? this.decide(false) : this.go(SceneKey.Result)),
+        { width: BUTTON_WIDTH },
+      ),
+    ];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.countdown?.stop());
+  }
+
+  /** Online karar bir kez yollanır (null: süre doldu, kararı sunucu verir). */
+  private decide(raid: boolean | null): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    for (const b of this.buttons) b.setEnabled(false);
+    if (raid !== null) currentMatch()?.sendRaidDecision(raid);
   }
 
   private go(key: SceneKey): void {

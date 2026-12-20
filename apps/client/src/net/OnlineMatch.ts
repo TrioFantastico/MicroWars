@@ -8,16 +8,27 @@ import {
   type BattleResult,
   type ChampionId,
   type ClientMessagePayloads,
+  type Command,
   type CreateRoomOptions,
   type MatchPhase,
+  type MatchReport,
   type Placement,
   type PlayerStateShape,
+  type RaidInput,
   type ServerMessagePayloads,
+  type Team,
+  type TransitionResult,
   type UnitStateShape,
 } from '@microwars/shared';
 import { ServerSource } from '../battle/ServerSource';
 import { setConnectionStatus } from '../flow/connectionStatus';
-import { battleResultAction, resumeSceneForPhase, sceneForPhase } from '../flow/onlinePhase';
+import {
+  battleResultAction,
+  resumeSceneForPhase,
+  sceneForPhase,
+  type MatchRole,
+  type SceneTarget,
+} from '../flow/onlinePhase';
 import { getSession, resetSession, SceneKey, updateSession } from '../flow/session';
 import { guestLogin } from './auth';
 import { ServerClock } from './clock';
@@ -38,6 +49,7 @@ import {
   saveToken,
   type MatchMemory,
 } from './resumeStore';
+import { buildRaidSubmit, canRetrySubmit } from './raidSubmit';
 import { serverEndpoints, type ServerEndpoints } from './serverUrl';
 import { stateToFrame } from './stateFrame';
 
@@ -50,6 +62,7 @@ interface RoomState {
   phase: MatchPhase;
   phaseEndsAt: number;
   battleTick: number;
+  winner: Team | -1;
   players: { get(key: string): PlayerView | undefined; values(): Iterable<PlayerView> };
   units: { size: number; values(): Iterable<UnitStateShape> };
 }
@@ -158,8 +171,16 @@ export class OnlineMatch {
   private lastTick = 0;
   private left = false;
   private noticeListener?: (text: string) => void;
-  /** battleResult görüldü: tekrarı yok sayılır, maç bitti sayılır (dönüş bilgisi silinir). */
-  private resultSeen = false;
+  /** battleResult görüldü: tekrarı yok sayılır. */
+  private battleSeen = false;
+  /** report görüldü: maç bitti sayılır (dönüş bilgisi silinir, artık yazılmaz). */
+  private reportSeen = false;
+  private winner: Team | -1 = -1;
+  /** Çalışan/bitmiş baskının girdisi (JSON): aynı raidStart tekrar gelirse baskın baştan açılmaz. */
+  private raidKey: string | null = null;
+  /** Yollanan raidSubmit; invalidRaidCommands'ta süre varsa bir kez yeniden denenir. */
+  private submitted: { payload: ClientMessagePayloads['raidSubmit']; retriesLeft: number } | null =
+    null;
   /** Sonraki durum aşama değişimini canlı göstermez (dönüşten sonra); saat farkı ölçülmez. */
   private holdClock: boolean;
   private ownReady = false;
@@ -187,6 +208,9 @@ export class OnlineMatch {
       this.source.pushEvents(m.events satisfies BattleEvent[]),
     );
     room.onMessage(ServerMessage.BattleResult, (r: BattleResult) => this.onBattleResult(r));
+    room.onMessage(ServerMessage.Transition, (t: TransitionResult) => this.onTransition(t));
+    room.onMessage(ServerMessage.RaidStart, (input: RaidInput) => this.onRaidStart(input));
+    room.onMessage(ServerMessage.Report, (r: MatchReport) => this.onReport(r));
     room.onMessage(ServerMessage.Error, (e: ServerMessagePayloads['error']) => this.onError(e));
     // Henüz kullanılmayan mesajlar uyarı üretmesin.
     room.onMessage(ServerMessage.OpponentPlacements, () => undefined);
@@ -237,6 +261,20 @@ export class OnlineMatch {
     this.send(ClientMessage.Ready, payload);
   }
 
+  /** Geçişte kazananın kararı. */
+  sendRaidDecision(raid: boolean): void {
+    const payload: ClientMessagePayloads['raidDecision'] = { raid };
+    this.send(ClientMessage.RaidDecision, payload);
+  }
+
+  /** Baskın bitti: motorun kabul ettiği komutlar bir kez (sonuç yollanmaz). */
+  submitRaid(commands: readonly Command[]): void {
+    if (this.submitted) return;
+    const payload = buildRaidSubmit(commands);
+    this.submitted = { payload, retriesLeft: 1 };
+    this.send(ClientMessage.RaidSubmit, payload);
+  }
+
   leave(): void {
     if (this.left) return;
     this.left = true;
@@ -249,38 +287,74 @@ export class OnlineMatch {
 
   private remember(patch: Partial<MatchMemory>): void {
     this.memory = { ...this.memory, ...patch };
-    if (this.resultSeen) return;
+    if (this.reportSeen) return;
     const { storage, keys } = resumeStore();
     saveMemory(storage, keys, this.memory);
   }
 
-  /** Maç bitince (battleResult) yazılmaz: dönülecek maç kalmadı. */
+  /** Maç bitince (report) yazılmaz: dönülecek maç kalmadı. */
   private storeToken(): void {
-    if (this.resultSeen || this.left) return;
+    if (this.reportSeen || this.left) return;
     const { storage, keys } = resumeStore();
     saveToken(storage, keys, this.room.reconnectionToken);
   }
 
-  /** İlki Savaş sahnesine (o bitirir) veya doğrudan Sonuç'a; dönüşte tekrar gelirse yok sayılır. */
+  /** İlki Savaş sahnesine (o bitirir, geçişe kendisi geçer); başka sahnedeyse saklanır. */
   private onBattleResult(result: BattleResult): void {
     if (this.left) return;
-    const action = battleResultAction(this.resultSeen, this.activeSceneKey());
-    this.resultSeen = true;
+    const action = battleResultAction(this.battleSeen, this.activeSceneKey());
+    this.battleSeen = true;
+    if (action === 'toBattle') this.source.pushResult(result);
+    else if (action === 'store') updateSession({ battleResult: result });
+  }
+
+  /** Geçiş sonucu (iki oyuncuya da gelir); Geçiş ekranı açıksa onu doldurur. */
+  private onTransition(result: TransitionResult): void {
+    if (this.left) return;
+    updateSession({ transitionResult: result, raidResult: undefined });
+    if (this.activeSceneKey() === SceneKey.Transition)
+      this.startScene({ key: SceneKey.Transition });
+  }
+
+  /**
+   * Baskın girdisi (yalnız saldırana). Değiştirilmeden motora verilir. Sunucu her yeniden
+   * bağlanmada yineler: aynı girdiyle baskın sürüyor veya gönderildiyse yok sayılır.
+   */
+  private onRaidStart(input: RaidInput): void {
+    if (this.left || this.reportSeen) return;
+    const key = JSON.stringify(input);
+    if (this.submitted || key === this.raidKey) return;
+    this.raidKey = key;
+    updateSession({ raidInput: input });
+    this.startScene({ key: SceneKey.Raid });
+  }
+
+  /** Maç raporu: dönüş bilgisi artık silinir; rapor ekranı açılır (açıksa yenilenir). */
+  private onReport(report: MatchReport): void {
+    if (this.left) return;
+    this.reportSeen = true;
     forgetResume();
     setConnectionStatus({ opponentAway: false });
-    if (action === 'toBattle') this.source.pushResult(result);
-    else if (action === 'openResult') {
-      updateSession({ battleResult: result });
-      this.startScene(SceneKey.Result);
-    }
+    updateSession({ report });
+    this.startScene({ key: SceneKey.Result });
   }
 
   /** Sunucu hatası oyunu bozmaz: tanınanlar kısa uyarı, diğerleri yalnızca konsola. */
   private onError({ code, message }: ServerMessagePayloads['error']): void {
+    if (code === 'invalidRaidCommands') this.retrySubmit();
     if (isAbilityRejection(code)) this.source.rejectAbility();
     const notice = serverErrorNotice(code);
     if (notice) this.noticeListener?.(notice);
     else if (code !== 'alreadyReady') console.warn(`Sunucu hatası: ${code}: ${message}`);
+  }
+
+  private retrySubmit(): void {
+    const submitted = this.submitted;
+    const endsAt = getSession().phaseEndsAt;
+    if (!submitted || endsAt === undefined) return;
+    if (!canRetrySubmit(Date.now(), endsAt, submitted.retriesLeft)) return;
+    submitted.retriesLeft -= 1;
+    this.send(ClientMessage.RaidSubmit, submitted.payload);
   }
 
   private send(type: string, payload: unknown): void {
@@ -293,17 +367,22 @@ export class OnlineMatch {
     // Dönüşte görülen aşama değişimi az önce olmamış olabilir: saat farkı ölçülmez.
     this.clock.observe(state.phase, state.phaseEndsAt, Date.now(), live && !this.holdClock);
     this.holdClock = false;
+    this.winner = state.winner;
     this.syncSession(state);
     this.pushBattleFrame(state);
     if (live) {
       const first = this.phase === undefined;
       this.phase = state.phase;
+      const role = this.role();
       const target =
         first && this.resumed
-          ? resumeSceneForPhase(state.phase)
-          : sceneForPhase(state.phase, this.activeSceneKey());
-      if (target)
-        this.startScene(target, target === SceneKey.Lobby ? { resumed: true } : undefined);
+          ? resumeSceneForPhase(state.phase, role)
+          : sceneForPhase(state.phase, this.activeSceneKey(), role);
+      if (target) {
+        this.startScene(
+          target.key === SceneKey.Lobby ? { ...target, data: { resumed: true } } : target,
+        );
+      }
     }
   }
 
@@ -317,7 +396,13 @@ export class OnlineMatch {
       ...(me ? { team: me.team, squad: [...me.squad] } : {}),
       ...(opponent ? { opponentSquad: [...opponent.squad] } : {}),
     });
-    setConnectionStatus({ opponentAway: !this.resultSeen && opponent?.connected === false });
+    setConnectionStatus({ opponentAway: !this.reportSeen && opponent?.connected === false });
+  }
+
+  /** Savaştan sonra kazanan mı (durumdaki winner; savaş bitmeden null). */
+  private role(): MatchRole {
+    if (this.winner === -1) return null;
+    return this.winner === getSession().team ? 'winner' : 'loser';
   }
 
   private pushBattleFrame(state: RoomState): void {
@@ -336,7 +421,7 @@ export class OnlineMatch {
     setConnectionStatus({ reconnecting: false, opponentAway: false });
     // Sonuç ekranındaysa kopma önemsiz; Menü'ye dönüşte zaten çıkılır.
     if (code === CloseCode.CONSENTED || this.activeSceneKey() === SceneKey.Result) return;
-    this.startScene(SceneKey.Error, { message: NET_ERROR_TEXT.disconnected });
+    this.startScene({ key: SceneKey.Error, data: { message: NET_ERROR_TEXT.disconnected } });
   }
 
   /** Bağlantı bandı (StatusScene) hep açık; asıl sahne odur dışındaki ilk etkin sahne. */
@@ -348,7 +433,7 @@ export class OnlineMatch {
     return this.currentScene()?.scene.key;
   }
 
-  private startScene(key: SceneKey, data?: object): void {
+  private startScene({ key, data }: SceneTarget | { key: SceneKey; data?: object }): void {
     const current = this.currentScene();
     if (current) current.scene.start(key, data);
     else this.game.scene.start(key, data);

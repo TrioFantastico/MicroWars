@@ -32,6 +32,10 @@ export abstract class PhaseScene extends Phaser.Scene {
 
   protected abstract readonly heading: string;
   protected abstract readonly next: SceneKey;
+  /** Sonraki sahneye verilecek veri (ör. bekleme nedeni). */
+  protected get nextData(): object | undefined {
+    return undefined;
+  }
   /** Aşama süresi (sn), balance.timings'den. */
   protected abstract durationSeconds(): number;
 
@@ -102,7 +106,7 @@ export abstract class PhaseScene extends Phaser.Scene {
     this.leaving = true;
     this.countdown?.stop();
     this.beforeLeave();
-    this.scene.start(this.next);
+    this.scene.start(this.next, this.nextData);
   }
 
   /** Sahne değişmeden önce oturuma yazılacaklar için. */

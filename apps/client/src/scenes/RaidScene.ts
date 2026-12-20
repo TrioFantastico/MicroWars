@@ -10,7 +10,7 @@ import {
 import { championLook } from '../battle/championLook';
 import { battleSecondsLeft, FrameBuffer } from '../battle/frameBuffer';
 import { UnitView } from '../battle/UnitView';
-import { getSession, SceneKey, updateSession } from '../flow/session';
+import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { depthFromScreenY, DepthLayer, LAYER_SPAN } from '../iso/depth';
 import { groupScreenRadii, groupWorldRadius } from '../placement/groupShape';
 import {
@@ -20,6 +20,9 @@ import {
   structureAt,
   structureShot,
 } from '../raid/raid';
+import { currentMatch } from '../net/OnlineMatch';
+import { RAID_DEADLINE_LEAD_MS } from '../net/raidSubmit';
+import { scheduleDeadline } from '../raid/deadline';
 import { floaterText, LootTally } from '../raid/lootTally';
 import { RaidSource } from '../raid/RaidSource';
 import { championSprite } from '../sprites/championSprites';
@@ -89,9 +92,11 @@ interface Drag {
 }
 
 /**
- * Baskın (antrenman): sim yerelde çalışır (RaidSource), kareler bir aralık geriden ara
- * değerlenerek çizilir. Slot kartı giriş şeridine sürüklenip bırakılır; her slot bir kez.
- * Kural hesaplamaz; baskını kaynağın onEnd'i bitirir.
+ * Baskın: sim yerelde çalışır (RaidSource), kareler bir aralık geriden ara değerlenerek çizilir.
+ * Slot kartı giriş şeridine sürüklenip bırakılır; her slot bir kez. Kural hesaplamaz; baskını
+ * kaynağın onEnd'i bitirir. Online'da girdi sunucunun raidStart'ı; bitince kabul edilen komutlar
+ * bir kez raidSubmit ile gider (sonuç yollanmaz). Sunucu süresine yetişmek için phaseEndsAt'ten
+ * RAID_DEADLINE_LEAD_MS önce, baskın hâlâ sürüyorsa kalan adımlar çizilmeden işletilir.
  */
 export class RaidScene extends Phaser.Scene {
   private source!: RaidSource;
@@ -114,6 +119,7 @@ export class RaidScene extends Phaser.Scene {
   private lootText!: Phaser.GameObjects.Text;
   private loot = new LootTally();
   private ended = false;
+  private online = false;
   private forward!: Vec2;
 
   constructor() {
@@ -132,12 +138,22 @@ export class RaidScene extends Phaser.Scene {
     this.confirm = null;
     this.loot = new LootTally();
     this.ended = false;
-    const attacker = getSession().transitionResult;
-    if (!attacker) {
-      this.scene.start(SceneKey.Result);
-      return;
+    const session = getSession();
+    this.online = isOnline(session);
+    if (this.online) {
+      if (!session.raidInput) {
+        this.scene.start(SceneKey.Waiting, { reason: 'report' });
+        return;
+      }
+      this.raid = session.raidInput;
+    } else {
+      const attacker = session.transitionResult;
+      if (!attacker) {
+        this.scene.start(SceneKey.Result);
+        return;
+      }
+      this.raid = buildLocalRaidInput(Math.floor(Math.random() * SEED_RANGE), attacker, balance);
     }
-    this.raid = buildLocalRaidInput(Math.floor(Math.random() * SEED_RANGE), attacker, balance);
     this.village = new VillageView(this, this.raid.village, balance.village.entryLane);
     this.forward = this.forwardDir();
     this.buildUi();
@@ -149,7 +165,15 @@ export class RaidScene extends Phaser.Scene {
     this.source.onEnd((r) => this.finish(r));
     this.raid.attacker.slots.forEach((s) => s.units.length === 0 && this.dropped.add(s.slot));
     this.setupDrag();
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
+    const endsAt = session.phaseEndsAt;
+    const cancelDeadline =
+      this.online && endsAt
+        ? scheduleDeadline(endsAt, Date.now(), RAID_DEADLINE_LEAD_MS, () => this.source.finishNow())
+        : undefined;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      cancelDeadline?.();
+      this.source.stop();
+    });
     this.source.start();
   }
 
@@ -569,6 +593,14 @@ export class RaidScene extends Phaser.Scene {
     // Kesin ganimet canlı sayaç değil, sonuçtur.
     const { gold, wood } = result.loot;
     this.lootText.setText(`Altın ${Math.floor(gold)} · Odun ${Math.floor(wood)}`);
+    if (this.online) {
+      // Sekme arkadayken de hemen gider; sonucu sunucu hesaplar, sahneyi aşama değiştirir.
+      currentMatch()?.submitRaid(this.source.commands);
+      this.time.delayedCall(END_DELAY_MS, () =>
+        this.scene.start(SceneKey.Waiting, { reason: 'report' }),
+      );
+      return;
+    }
     updateSession({ raidResult: result });
     this.time.delayedCall(END_DELAY_MS, () =>
       this.scene.start(SceneKey.RaidResult, { village: this.raid.village }),
