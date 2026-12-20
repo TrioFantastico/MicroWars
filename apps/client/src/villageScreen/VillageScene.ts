@@ -13,7 +13,7 @@ import { depthFromScreenY, DepthLayer } from '../iso/depth';
 import { SoundToggle } from '../ui/SoundToggle';
 import { Colors, FONT_FAMILY, FontSize, MIN_TOUCH, TextColors } from '../ui/theme';
 import { footprintCorners } from '../village/projection';
-import { structureSizeOf } from '../village/StructureView';
+import { structureSizeOf, type StructureView } from '../village/StructureView';
 import { VillageView } from '../village/VillageView';
 import {
   fetchVillageScreen,
@@ -29,7 +29,7 @@ import {
   isDirty,
   moveDefense,
   reset,
-  structureAt,
+  inFootprint,
   toPutBody,
   undo,
   validateDraft,
@@ -37,6 +37,14 @@ import {
 } from './draft';
 import { championUnlockRows, unlockErrorText } from './champions';
 import { screenToTile, screenToVillagePoint } from './tilePick';
+import {
+  boundsOf,
+  expandToMin,
+  pickBadge,
+  pickStructure,
+  rectContains,
+  spriteHit,
+} from './structurePick';
 import { isRateLimited, NET_ERROR_TEXT } from '../net/errors';
 import { markUnlocked, setUnlockedChampions } from './unlockStore';
 import { defenseUpgradeInfo, formatStatChange, resourceLabel, upgradeErrorText } from './upgrade';
@@ -60,6 +68,8 @@ const PANEL = {
   reasonDy: 405,
 } as const;
 /** Savunma seviye rozeti: yarı saydam koyu zeminli küçük yazı. */
+/** Rozetin dokunma alanı: ekranda en az bu kadar piksel kare (görsel boyutu değişmez). */
+const BADGE_TOUCH_SCREEN_PX = 44;
 const BADGE = { background: 'rgba(27, 31, 42, 0.85)', padding: { x: 5, y: 1 } } as const;
 /** Panelin üstündeki sekmeler: Yapılar, Şampiyonlar (px). */
 const TABS = { dy: 40, gap: 8, underlineDy: 34, underlineHeight: 4 } as const;
@@ -82,6 +92,8 @@ const VILLAGE_MARGIN = 16;
 const BOX_ASPECT = 2;
 /** Sürükleme eşiği, ekran (CSS) pikseli; oyun pikseline displayScale ile çevrilir. */
 const DRAG_THRESHOLD_PX = 10;
+/** Sürüklerken diğer yapıların saydamlığı. */
+const DRAG_FADE_ALPHA = 0.5;
 const SELECTION_LINE = { width: 2, alpha: 1 } as const;
 const MESSAGE_Y = 300;
 const ERROR_BUTTON_Y = 420;
@@ -470,7 +482,31 @@ export class VillageScene extends Phaser.Scene {
     const p = { x: pointer.x, y: pointer.y };
     if (!this.inVillageArea(p)) return;
     const at = screenToVillagePoint(p, view.village, view.iso);
-    const hit = structureAt(draft, at);
+    // Rozet her zaman en üstte: örtülmüş savunmaya ulaşmak için önce rozete bakılır.
+    const badgeId = pickBadge(
+      [...this.badges].map(([id, badge]) => ({
+        id,
+        // Ekran pikseli → oyun pikseli: displayScale = oyun boyutu / ekran boyutu.
+        bounds: expandToMin(badge.getBounds(), BADGE_TOUCH_SCREEN_PX * this.scale.displayScale.x),
+        depth: view.structure(id)?.depth ?? 0,
+      })),
+      p,
+    )?.id;
+    const badgeHit = draft.structures.find((s) => s.id === badgeId);
+    const hit =
+      badgeHit ??
+      pickStructure(
+        draft.structures.map((s) => {
+          const sv = view.structure(s.id);
+          return {
+            ...s,
+            inFootprint: inFootprint(s, at),
+            visualHit: sv ? this.visualHit(sv) : () => false,
+            depth: sv?.depth ?? 0,
+          };
+        }),
+        p,
+      );
     this.selectedId = hit?.id ?? null;
     // Yapıya basınca bilgisi görünsün diye Yapılar sekmesine geçilir.
     if (hit) this.tab = 'structures';
@@ -479,6 +515,27 @@ export class VillageScene extends Phaser.Scene {
         ? { id: hit.id, type: hit.type, start: p, grab: { x: hit.x - at.x, y: hit.y - at.y } }
         : null;
     this.refresh();
+  }
+
+  /** Yapı görselinin noktada dolu olup olmadığı: sprite'ta saydam olmayan piksel, yoksa kutu. */
+  private visualHit(sv: StructureView): (p: Vec2) => boolean {
+    const bounds = boundsOf(sv.outline);
+    const frame = sv.spriteFrame;
+    if (!bounds) return () => false;
+    if (!frame) return (p) => rectContains(bounds, p);
+    const area = { bounds, frameSize: frame.frameSize };
+    return (p) =>
+      spriteHit(area, p, (x, y) => this.textures.getPixelAlpha(x, y, frame.key, frame.frame));
+  }
+
+  /** Sürüklerken taşınan dışındaki yapılar yarı saydam; null hepsini eski hâline döndürür. */
+  private fadeOthers(draggedId: string | null): void {
+    const { view, draft } = this;
+    if (!view || !draft) return;
+    for (const s of draft.structures) {
+      const faded = draggedId !== null && s.id !== draggedId;
+      view.structure(s.id)?.container.setAlpha(faded ? DRAG_FADE_ALPHA : 1);
+    }
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
@@ -492,6 +549,7 @@ export class VillageScene extends Phaser.Scene {
       this.dragging = true;
       this.dragBase = this.draft;
       view.showGrid(true);
+      this.fadeOthers(press.id);
     }
     const target = screenToTile(p, press.type, view.village, view.iso, press.grab);
     this.apply(moveDefense(this.dragBase!, press.id, target));
@@ -499,7 +557,10 @@ export class VillageScene extends Phaser.Scene {
 
   private onUp(): void {
     const wasDragging = this.dragging;
-    if (wasDragging) this.view?.showGrid(false);
+    if (wasDragging) {
+      this.view?.showGrid(false);
+      this.fadeOthers(null);
+    }
     this.dragging = false;
     this.dragBase = undefined;
     this.press = null;
