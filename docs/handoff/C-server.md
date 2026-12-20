@@ -17,13 +17,13 @@
 - `ENFORCE_CHAMPION_LOCKS=true` iken oda, kilidi açılmamış şampiyonlu kadroyu `onAuth`'ta reddeder (varsayılan kapalı).
 - Meydan ödülü (`src/economy.ts` `battleRewards`): `balance.economy.battleWin` / `battleLoss`, maç kaydıyla aynı transaction'da bakiyelere eklenir (`src/db/matches.ts`). `result` aşamasında herkese kendi `report` mesajı gider; baskın yapılmadıysa `raid: null`, `conquestBonus: null`, `defenderLoss` 0.
 - Geçiş (`MatchRoom.ts`: `transitionResult`, `handleRaidDecision`): savaş bitince sim'in `transition`'ı kazanana uygulanır, `transition` mesajı iki oyuncuya da `battleResult`'ın hemen ardından gider. `raidDecision { raid }` yalnızca geçişte ve kazanandan kabul edilir: `true` baskını hemen başlatır, `false` doğrudan `result`, karar gelmezse süre dolunca baskın. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidDecision`.
-- Baskın (`MatchRoom.ts`: `startRaid`, `handleRaidSubmit`, `settleRaid`; `src/rooms/raid.ts`): aşama başlayınca rakibin köyü `players.getVillage` ile okunur, `raidStart` (`RaidInput`) yalnızca saldırana gider. Saldıran bitince `raidSubmit { commands }` yollar; sunucu aynı girdiyle `createRaidEngine`'i yeniden çalıştırır, sonuç yalnızca bu hesaptır. İlk geçerli gönderim aşamayı bitirir. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidCommands` (baskın sürer, yeniden yollanabilir).
+- Baskın (`MatchRoom.ts`: `startRaid`, `handleRaidSubmit`, `settleRaid`; `src/rooms/raid.ts`): aşama başlayınca rakibin köyü `players.getVillage` ile okunur, `raidStart` (`RaidInput`) yalnızca saldırana gider. Saldıran bitince `raidSubmit { commands }` yollar; sunucu aynı girdiyle `createRaidEngine`'i yeniden çalıştırır, sonuç yalnızca bu hesaptır. Komutlar `raidDrop`, `raidOrder`, `raidRetreat`; her biri kendi tick'inde uygulanır, geri çekilme baskını o tick'te bitirir. İlk geçerli gönderim aşamayı bitirir. Hatalar: `wrongPhase`, `notWinner`, `invalidRaidCommands` (baskın sürer, yeniden yollanabilir).
 - Baskın ekonomisi: `raidTransfers` (`src/economy.ts`, saf hesap) ve `createRaidStore(db, balance).settleRaid({ matchId, result })` (`src/db/raids.ts`): bakiyeler, `Match.raidSettledAt` ve `Match.raidResult` tek transaction'da. Rapor: saldıranın `earned`'ü meydan ödülü + `loot` + `conquestBonus`; `raid`, `defenderLoss`, `conquestBonus` iki raporda da aynı.
 - Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
 
 ## Yarım kalanlar (dosya + nerede kaldı)
 
-- Ganimet motorda henüz hep 0 (Batu'nun PR3'ü), sancak ve geri çekilme komutları yok sayılıyor (PR2). Sunucu bu komutları şimdiden doğrulayıp motora iletiyor; motor gelince sunucuda değişiklik gerekmez.
+- Ganimet motorda henüz hep 0 (Batu'nun PR3'ü). Gelince sunucuda değişiklik gerekmez.
 
 ## Sıradaki 3 iş
 

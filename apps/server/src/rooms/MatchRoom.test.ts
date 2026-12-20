@@ -635,6 +635,51 @@ describe('MatchRoom', () => {
       expect(defender.reports[0]).toMatchObject({ ...shared, earned: battleLoss });
     });
 
+    it('raidOrder kendi tick’inde motora verilir: emirdeki yapı önce yıkılır', async () => {
+      const { attacker } = await finishBattle();
+      await untilStart(attacker);
+      const input = attacker.raidStarts[0]!;
+      const drop = commands[0]!;
+      const ordered: Command[] = [
+        drop,
+        {
+          type: 'raidOrder',
+          tick: 2,
+          slot: 0,
+          target: { kind: 'structure', structureId: 'oduncu' },
+        },
+      ];
+      attacker.room.send(ClientMessage.RaidSubmit, { commands: ordered });
+      await untilReports(attacker);
+      const { result } = settled[0]!;
+      expect(result).toEqual(runRaid(raidBalance, input, ordered).result);
+      expect(result.destroyedStructureIds[0]).toBe('oduncu');
+      // Emir olmasa önce başka yapı yıkılırdı.
+      const free = runRaid(raidBalance, input, [drop]).result;
+      expect(free.destroyedStructureIds[0]).not.toBe('oduncu');
+      expect(attacker.reports[0]!.raid).toEqual(result);
+    });
+
+    it('raidRetreat baskını o tick’te bitirir; o ana kadarki sonuç ödenir', async () => {
+      const { attacker } = await finishBattle();
+      await untilStart(attacker);
+      const retreatTick = 12;
+      const sent: Command[] = [
+        commands[0]!,
+        { type: 'raidRetreat', tick: retreatTick },
+        // Geri çekildikten sonraki bırakma etkisizdir.
+        { ...commands[1]!, tick: retreatTick + 1 },
+      ];
+      attacker.room.send(ClientMessage.RaidSubmit, { commands: sent });
+      await untilReports(attacker);
+      expect(settled).toHaveLength(1);
+      const { result } = settled[0]!;
+      expect(result).toEqual(runRaid(raidBalance, attacker.raidStarts[0]!, sent).result);
+      expect(result).toMatchObject({ reason: 'retreat', endTick: retreatTick });
+      expect(Object.values(result.structureDamage).some((damage) => damage > 0)).toBe(true);
+      expect(attacker.reports[0]!.raid).toEqual(result);
+    });
+
     it('savunanın, biçimsiz veya baskın dışı gönderim reddedilir; baskın sürer', async () => {
       const { attacker, defender } = await finishBattle();
       attacker.room.send(ClientMessage.RaidSubmit, { commands });
