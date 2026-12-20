@@ -508,6 +508,7 @@ export class RaidScene extends Phaser.Scene {
     const point = this.village.toVillage({ x: p.x, y: p.y });
     if (!this.ended && this.isValid(p) && this.source.drop(drag.slot, point.x, point.y)) {
       this.dropped.add(drag.slot);
+      sound.play('place');
       drag.ghost.destroy();
       return;
     }
