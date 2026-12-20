@@ -9,6 +9,7 @@ import {
   type UnitState,
   type UnitStats,
 } from '@microwars/shared';
+import { gridPositions } from '../spatial.js';
 
 export interface BattleUnit {
   id: number;
@@ -65,19 +66,15 @@ export function createUnits(input: MatchInput, balance: Balance): BattleUnit[] {
       if (count === 0) continue;
       createdBySlot.set(group.slot, created + count);
 
-      const cols = Math.ceil(Math.sqrt(count));
-      const rows = Math.ceil(count / cols);
-      for (let i = 0; i < count; i++) {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
+      for (const { x, y } of gridPositions(group, count, spacing, rowDirection)) {
         units.push({
           id: units.length + 1,
           team,
           slot: group.slot,
           championId: squadSlot.championId,
           stats,
-          x: group.x + (col - (cols - 1) / 2) * spacing,
-          y: group.y + rowDirection * (row - (rows - 1) / 2) * spacing,
+          x,
+          y,
           hp: stats.hp,
           state: 'idle',
           cooldown: 0,

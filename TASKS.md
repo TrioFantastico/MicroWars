@@ -57,8 +57,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 ### A — sim
 
 - [x] Geçiş (iyileşme + geri dönme): `transition` (`TransitionFn`)
-- [ ] Köy doğrulama `validateVillage` + balance yapı boyutları (`size`) ve `village.maxDefenses` (PR açık, shared değişikliği: ekip onayı bekleniyor)
-- [ ] Baskın simülasyonu: slot bırakma, yapılar, savunma saldırıları, havan gecikmesi
+- [x] Köy doğrulama `validateVillage` + balance yapı boyutları (`size`) ve `village.maxDefenses` (merge edildi, PR #29)
+- [x] Baskın simülasyonu: slot bırakma, yapılar, savunma saldırıları, havan gecikmesi (PR açık; `blocksMovement` kaldırma shared değişikliği, ekip onayı bekleniyor)
 - [ ] Sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme
 - [ ] Ganimet ve fetih (belediye) olayları; dev ve goblin baskın davranışları
 
