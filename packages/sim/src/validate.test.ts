@@ -118,7 +118,7 @@ describe('validateVillage', () => {
     (b.defenses[type] ?? b.buildings[type])!.size;
   const find = (v: VillageLayout, id: string): VillageStructure =>
     v.structures.find((s) => s.id === id)!;
-  const [tower, mortar, barricade] = cfg.defaultDefenses.map((d) => d.id) as [
+  const [tower, second, barricade] = cfg.defaultDefenses.map((d) => d.id) as [
     string,
     string,
     string,
@@ -170,10 +170,10 @@ describe('validateVillage', () => {
   });
 
   it('savunmalar birbiriyle ve sabit binalarla çakışamaz; kenar teması serbest', () => {
-    const a = find(village(), mortar);
+    const a = find(village(), second);
     const { w } = sizeOf(a.type);
     const tw = sizeOf(find(village(), tower).type).w;
-    const touching = a.x - w / 2 - tw / 2; // havanın soluna bitişik
+    const touching = a.x - w / 2 - tw / 2; // ikinci kulenin soluna bitişik
 
     expect(check(moved(tower, touching, a.y)).ok).toBe(true);
     expect(errorOf(moved(tower, touching + 0.1, a.y))).toMatch(/çakışıyor/);
@@ -186,14 +186,20 @@ describe('validateVillage', () => {
     const b = patched((x) => (x.defenses[find(village(), barricade).type]!.size = { w: 1, h: 3 }));
     const hall = find(village(b), 'belediye');
     const hallSize = sizeOf('belediye', b);
-    const m = find(village(b), mortar);
-    const mortarRight = m.x + sizeOf(m.type, b).w / 2;
     const hallLeft = hall.x - hallSize.w / 2;
-    expect(hallLeft - mortarRight).toBe(1); // varsayılan köyde havan ile belediye arası 1 birim
+    const secondRight = hallLeft - 1; // ikinci kule belediyenin solunda, arada 1 birim boşluk
+    /** İkinci kuleyi boşluğu bırakacak yere, barikatı (bx, belediye hizası)'na koyar. */
+    const gap = (bx: number, bal: Balance) => {
+      const v = village(bal);
+      const s = find(v, second);
+      Object.assign(s, { x: secondRight - sizeOf(s.type, bal).w / 2, y: hall.y });
+      Object.assign(find(v, barricade), { x: bx, y: hall.y });
+      return v;
+    };
     // 1 genişlik aradaki boşluğa tam sığar (iki yana değer); 2x2 olsaydı çakışırdı.
-    expect(check(moved(barricade, mortarRight + 0.5, m.y, b), b).ok).toBe(true);
-    expect(errorOf(moved(barricade, mortarRight + 0.4, m.y, b), b)).toMatch(/çakışıyor/);
-    expect(errorOf(moved(barricade, mortarRight + 0.5, m.y, balance))).toMatch(/çakışıyor/);
+    expect(check(gap(secondRight + 0.5, b), b).ok).toBe(true);
+    expect(errorOf(gap(secondRight + 0.4, b), b)).toMatch(/çakışıyor/);
+    expect(errorOf(gap(secondRight + 0.5, balance))).toMatch(/çakışıyor/);
     // Üst kenar yükseklikle (3) ölçülür, genişlikle (1) değil.
     const x = find(village(b), barricade).x;
     expect(check(moved(barricade, x, 1.5, b), b).ok).toBe(true);
@@ -203,16 +209,27 @@ describe('validateVillage', () => {
   it('tür başına sayı sınırı ve bilinmeyen tür', () => {
     const v = village();
     const t = find(v, tower);
-    v.structures.push({ ...t, id: 'okcu_kulesi_2', x: t.x, y: t.y + 5 });
-    const ownedWithExtra = { ...owned(), okcu_kulesi_2: 1 };
+    const max = cfg.maxDefenses[t.type]!;
+    expect(v.structures.filter((s) => s.type === t.type)).toHaveLength(max);
+    v.structures.push({ ...t, id: 'okcu_kulesi_extra', x: t.x, y: t.y + 5 });
+    const ownedWithExtra = { ...owned(), okcu_kulesi_extra: 1 };
     const r = validateVillage(v, { ownedLevels: ownedWithExtra }, balance);
-    expect(r.ok ? '' : r.error).toMatch(/en fazla 1 tane/);
-    const b = patched((x) => (x.village.maxDefenses[t.type] = 2));
+    expect(r.ok ? '' : r.error).toMatch(new RegExp(`en fazla ${max} tane`));
+    const b = patched((x) => (x.village.maxDefenses[t.type] = max + 1));
     expect(validateVillage(v, { ownedLevels: ownedWithExtra }, b).ok).toBe(true);
 
     const unknown = village();
     find(unknown, tower).type = 'kale';
     expect(errorOf(unknown)).toMatch(/bilinmeyen yapı türü/);
+  });
+
+  it('sınırı 0 olan savunma türü (havan) köyde olamaz', () => {
+    const v = village();
+    find(v, second).type = 'havan';
+    expect(cfg.maxDefenses['havan']).toBe(0);
+    expect(errorOf(v)).toBe('havan en fazla 0 tane');
+    const b = patched((x) => (x.village.maxDefenses['havan'] = 1));
+    expect(check(v, b).ok).toBe(true);
   });
 
   it('seviye kayıttaki seviyeyi aşamaz; kayıtta olmayan savunma reddedilir', () => {
@@ -223,10 +240,10 @@ describe('validateVillage', () => {
     expect(validateVillage(v, { ownedLevels: { ...owned(), [tower]: 3 } }, balance).ok).toBe(true);
     find(v, tower).level = 1.5;
     expect(errorOf(v)).toMatch(/geçersiz seviye/);
-    const rest = Object.fromEntries(Object.entries(owned()).filter(([id]) => id !== mortar));
+    const rest = Object.fromEntries(Object.entries(owned()).filter(([id]) => id !== second));
     expect(validateVillage(village(), { ownedLevels: rest }, balance)).toEqual({
       ok: false,
-      error: `sahip olunmayan savunma: ${mortar}`,
+      error: `sahip olunmayan savunma: ${second}`,
     });
   });
 
