@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcHeight, FLIGHT, flightAt } from './flight';
+import { arcHeight, FLIGHT, flightAt, orbFlightMs } from './flight';
 import { parseEffectAtlas } from '../sprites/effectAtlas';
 import atlas from '../../public/assets/effects/effects.json';
 
@@ -26,6 +26,15 @@ describe('mermi uçuşu', () => {
   it('uzun atışta yay üst sınırlı', () => {
     expect(arcHeight({ x: 0, y: 0 }, { x: 5000, y: 0 })).toBe(FLIGHT.maxArc);
   });
+
+  it('büyü topu: yaysız düz çizgi, süre mesafeyle artar ve 250 ms ile sınırlı', () => {
+    const b = { x: 200, y: 300 };
+    expect(flightAt(from, b, 0.5, 0)).toEqual({ x: 100, y: 200, angle: Math.PI / 4 });
+    const at = (x: number) => orbFlightMs({ x: 0, y: 0 }, { x, y: 0 });
+    expect(at(0)).toBe(FLIGHT.orb.minMs);
+    expect(at(120)).toBeLessThan(at(180));
+    expect(at(5000)).toBe(250);
+  });
 });
 
 describe('efekt atlası', () => {
@@ -34,6 +43,8 @@ describe('efekt atlası', () => {
     expect(info).not.toBeNull();
     expect(info!.hit_spark).toEqual({ frames: 4, fps: 20, loop: false });
     expect(info!.magic_orb.loop).toBe(true);
+    expect(info!.blue_fireball).toMatchObject({ frames: 4, loop: true });
+    expect(info!.blue_burst).toMatchObject({ frames: 4, loop: false });
   });
 
   it('eksik kare ya da HTML yanıtı reddedilir', () => {

@@ -10,6 +10,7 @@ import {
 } from '@microwars/shared';
 import { championLook } from '../battle/championLook';
 import { battleSecondsLeft, FrameBuffer } from '../battle/frameBuffer';
+import { castIntervalMs } from '../battle/castCycle';
 import { UnitView } from '../battle/UnitView';
 import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
 import { depthFromScreenY, DepthLayer, LAYER_SPAN } from '../iso/depth';
@@ -203,6 +204,7 @@ export class RaidScene extends Phaser.Scene {
         const size = type ? structureSizeOf(type) : { w: 1, h: 1 };
         return size.w * size.h;
       },
+      castUnit: (id) => this.views.get(id)?.castNow(this.time.now),
     });
     this.buildUi();
 
@@ -241,6 +243,8 @@ export class RaidScene extends Phaser.Scene {
     const tick = buffer.tick;
     if (tick === null) return;
     const now = this.time.now;
+    const events = buffer.takeEvents();
+    this.feedback.prepare(events, now);
     const units = buffer.sample();
     for (const u of units) {
       const screen = this.village.toScreen(u);
@@ -249,7 +253,6 @@ export class RaidScene extends Phaser.Scene {
     }
     const structures = buffer.structures();
     this.village.update(structures, now);
-    const events = buffer.takeEvents();
     for (const e of events) this.playEvent(e, now);
     this.feedback.units(units, (u) => this.screenById.get(u.id) ?? this.village.toScreen(u), now);
     this.feedback.structures(structures);
@@ -348,6 +351,7 @@ export class RaidScene extends Phaser.Scene {
         sprite: championSprite(u.championId),
         initialFacing: INITIAL_FACING.own,
         id: u.id,
+        castIntervalMs: castIntervalMs(u.championId),
         onCue: (cue) => this.feedback.unitCue(u.id, cue),
       });
       this.views.set(u.id, view);

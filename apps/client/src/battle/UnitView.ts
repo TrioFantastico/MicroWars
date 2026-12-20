@@ -18,6 +18,7 @@ import {
 } from '../sprites/facing';
 import { ANIM_CUES, cueFrame } from '../audio/championSounds';
 import { Colors, FONT_FAMILY } from '../ui/theme';
+import { CastCycle } from './castCycle';
 import type { ChampionLook } from './championLook';
 import { animStartFrame, brightnessTint, depthShade, idBrightness, scaleColor } from './unitLook';
 
@@ -62,6 +63,8 @@ export interface UnitViewStyle {
   initialFacing: Facing;
   /** Birim id'si: sabit parlaklık farkı ve animasyon başlangıç karesi. */
   id: number;
+  /** Alan hasarlı birimde (büyücü) saldırı aralığı: animasyon yalnız gerçek atışta oynar. */
+  castIntervalMs?: number;
   /** Ses tetikleri (yalnızca görünür birimde, animasyon karesinden). */
   onCue?: (cue: UnitCue) => void;
 }
@@ -93,6 +96,9 @@ export class UnitView {
   private readonly hpFill: Phaser.GameObjects.Rectangle;
   private lastHp: number | null = null;
   private flashUntil = 0;
+  private flashHeldUntil = 0;
+  private readonly cast: CastCycle | null = null;
+  private castStartedAt: number | null = null;
   private dyingSince: number | null = null;
   /** Daire görünümünde son tetiklenen döngü (saldırı) ve adım dilimi. */
   private circleCycle = { attack: -1, step: -1 };
@@ -106,6 +112,13 @@ export class UnitView {
     let barY: number;
     if (style.sprite) {
       this.parts = this.buildSprite(scene, style.sprite, children);
+      const { fps, frames } = style.sprite.atlas.anims.attack;
+      if (style.castIntervalMs !== undefined)
+        this.cast = new CastCycle(
+          style.castIntervalMs,
+          (cueFrame(frames, ANIM_CUES.attack) / fps) * 1000,
+          animDurationMs(style.sprite, 'attack'),
+        );
       barY = -style.sprite.atlas.frameSize * SPRITE_ORIGIN.y * SPRITE_SCALE - HP_BAR.gap;
     } else {
       this.circleFlash = this.buildCircle(scene, children);
@@ -230,6 +243,16 @@ export class UnitView {
     this.flashUntil = now + FLASH_MS;
   }
 
+  /** Büyü topu yolda: can düşüşü bu süre parlatmaz. */
+  holdFlash(now: number, ms: number): void {
+    this.flashHeldUntil = now + ms;
+  }
+
+  /** Büyücünün gerçek atışı (hasar olayı). */
+  castNow(now: number): void {
+    this.cast?.release(now);
+  }
+
   update(unit: FrameUnit, screen: Vec2, now: number): void {
     const c = this.container;
     if (this.dyingSince !== null || unit.state === 'dead') {
@@ -238,7 +261,8 @@ export class UnitView {
     }
     c.setVisible(true).setAlpha(1).setScale(1);
 
-    if (this.lastHp !== null && unit.hp < this.lastHp) this.flashHit(now);
+    if (this.lastHp !== null && unit.hp < this.lastHp && now >= this.flashHeldUntil)
+      this.flashHit(now);
     this.lastHp = unit.hp;
     const flashAlpha = Math.max(0, this.flashUntil - now) / FLASH_MS;
 
@@ -252,7 +276,8 @@ export class UnitView {
     if (this.parts) {
       const p = this.parts;
       p.facing = trackFacing(p.facing, screen, unit.state === 'moving');
-      this.playAnim(p, ANIM_FOR_STATE[unit.state]);
+      if (this.cast) this.playCaster(p, this.cast, unit.state, now);
+      else this.playAnim(p, ANIM_FOR_STATE[unit.state]);
       p.flash.setVisible(flashAlpha > 0).setAlpha(flashAlpha);
       this.syncOverlays(p);
       this.applyShade(p, screen.y);
@@ -268,6 +293,30 @@ export class UnitView {
     }
     c.setPosition(x, y);
     c.setDepth(depthFromScreenY(screen.y, DepthLayer.unit));
+  }
+
+  /** Büyücü: atış döngüsü sürüyorsa saldırı (başlangıç değişince yeniden), yoksa bekleme/yürüme. */
+  private playCaster(
+    p: SpriteParts,
+    cast: CastCycle,
+    state: FrameUnit['state'],
+    now: number,
+  ): void {
+    const startedAt = cast.update(state === 'attacking', now);
+    if (startedAt === null)
+      this.playAnim(p, state === 'attacking' ? 'idle' : ANIM_FOR_STATE[state]);
+    else if (startedAt !== this.castStartedAt) {
+      const { dir, flipX } = drawnFacing(p.facing.facing);
+      const { fps, frames } = p.data.atlas.anims.attack;
+      const frame = Math.round(((now - startedAt) / 1000) * fps);
+      p.body.setFlipX(flipX);
+      p.body.play({
+        key: animKey(p.data.id, 'attack', dir),
+        startFrame: Math.min(frames - 1, frame),
+      });
+      p.anim = 'attack';
+    }
+    this.castStartedAt = startedAt;
   }
 
   /**

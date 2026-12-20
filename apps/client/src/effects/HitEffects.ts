@@ -1,9 +1,14 @@
 import Phaser from 'phaser';
 import type { Vec2 } from '@microwars/shared';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
-import { ARROW_FRAME, EFFECTS_TEXTURE, effectAnimKey } from '../sprites/effectAtlas';
+import {
+  ARROW_FRAME,
+  EFFECTS_TEXTURE,
+  effectAnimKey,
+  type EffectAnim,
+} from '../sprites/effectAtlas';
 import { effectAtlas } from '../sprites/effectSprites';
-import { arcHeight, FLIGHT, flightAt } from './flight';
+import { arcHeight, FLIGHT, flightAt, orbFlightMs } from './flight';
 import { COLLAPSE_FX, METEOR_FX } from './impactConfig';
 import { Pool } from './pool';
 import { prefersReducedMotion } from './shake';
@@ -11,12 +16,12 @@ import type { Shaker } from './Shaker';
 
 /** Görsel sabitler (oyun değeri değil). Üst sınırlar kalabalıkta kare düşmesini önler. */
 const SPARK = { cap: 24, ms: 140, arm: 7, width: 2, color: 0xfff1a8, dy: -14 } as const;
-const RING = { cap: 12, ms: 380, width: 3, color: 0xc77dff, startScale: 0.25 } as const;
+const RING = { cap: 12, ms: 380, width: 3, color: 0x5cb8ff, startScale: 0.25 } as const;
 const DUST = { cap: 32, ms: 480, rx: 12, ry: 6, color: 0x9c8a6a, alpha: 0.7, rise: 10 } as const;
 const STONE_CAP = 24;
 const ARROW = { cap: 16, ms: 140, width: 2, head: 6, color: 0xf2e6c8, dy: -12 } as const;
-/** Atlaslı mermiler: aynı anda en fazla uçan, iz ve varış kıvılcımı; büyü izinin rengi. */
-const BOLT = { cap: 32, trailAlpha: 0.7, trailScale: 0.6, orbTint: 0xc77dff } as const;
+/** Atlaslı mermiler: aynı anda en fazla uçan, iz ve varış efekti. */
+const BOLT = { cap: 32, trailAlpha: 0.7, trailScale: 0.6 } as const;
 const HIT_SPARK_CAP = 32;
 
 export type ProjectileKind = 'arrow' | 'orb';
@@ -74,8 +79,9 @@ export class HitEffects {
   }
 
   /**
-   * Ok / büyü topu (efekt atlası varsa): kaynaktan hedefe FLIGHT.ms'de hafif yaylı uçuş,
-   * uçuş yönüne döner, arkasında kısa iz, varınca hit_spark ve onArrive. Yalnızca görsel.
+   * Ok / büyü topu (efekt atlası varsa): kaynaktan hedefe uçar ve uçuş yönüne döner.
+   * Ok: FLIGHT.ms, hafif yay, arkasında iz, varınca hit_spark. Büyü: blue_fireball (izi
+   * karesinde), düz çizgi, mesafeye göre süre, varınca blue_burst. Sonra onArrive.
    * Atlas yoksa false (çağıran eski efekte döner). fromDy: kaynağın gövde yüksekliği.
    */
   projectile(
@@ -91,18 +97,17 @@ export class HitEffects {
       onArrive?.();
       return true;
     }
-    const trail = this.trails.acquire();
+    const orb = kind === 'orb';
+    const trail = orb ? null : this.trails.acquire();
     const a = { x: from.x, y: from.y + fromDy };
     const b = { x: to.x, y: to.y + FLIGHT.bodyDy };
-    const height = arcHeight(a, b);
+    const height = orb ? 0 : arcHeight(a, b);
     const depthY = Math.max(from.y, to.y);
-    if (kind === 'arrow') body.stop().setFrame(ARROW_FRAME);
-    else body.play(effectAnimKey('magic_orb'));
+    if (orb) body.play(effectAnimKey('blue_fireball'));
+    else body.stop().setFrame(ARROW_FRAME);
     this.show(body, a.x, a.y, depthY).setScale(FLIGHT.scale).setAlpha(1);
     if (trail) {
       trail.play(effectAnimKey('arrow_trail'));
-      if (kind === 'orb') trail.setTint(BOLT.orbTint);
-      else trail.clearTint();
       this.show(trail, a.x, a.y, depthY)
         .setScale(FLIGHT.scale * BOLT.trailScale)
         .setAlpha(BOLT.trailAlpha);
@@ -110,10 +115,10 @@ export class HitEffects {
     this.scene.tweens.addCounter({
       from: 0,
       to: 1,
-      duration: FLIGHT.ms,
+      duration: orb ? orbFlightMs(a, b) : FLIGHT.ms,
       onUpdate: (tw) => {
         const p = flightAt(a, b, tw.getValue() ?? 0, height);
-        body.setPosition(p.x, p.y).setRotation(kind === 'arrow' ? p.angle : 0);
+        body.setPosition(p.x, p.y).setRotation(p.angle);
         trail?.setPosition(p.x, p.y).setRotation(p.angle);
       },
       onComplete: () => {
@@ -123,20 +128,20 @@ export class HitEffects {
           trail.stop();
           this.hide(this.trails, trail);
         }
-        this.hitSpark(b, depthY);
+        this.impact(orb ? 'blue_burst' : 'hit_spark', b, depthY);
         onArrive?.();
       },
     });
     return true;
   }
 
-  /** Varışta atlasın hit_spark animasyonu (bir kez). */
-  private hitSpark(at: Vec2, depthY: number): void {
+  /** Varışta atlasın vuruş animasyonu (bir kez). */
+  private impact(anim: EffectAnim, at: Vec2, depthY: number): void {
     const s = this.hitSparks.acquire();
     if (!s) return;
     this.show(s, at.x, at.y, depthY).setScale(FLIGHT.scale).setAlpha(1).setRotation(0);
     s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => this.hide(this.hitSparks, s));
-    s.play(effectAnimKey('hit_spark'));
+    s.play(effectAnimKey(anim));
   }
 
   /** Yakın vuruş: hedefin gövdesinde kısa yıldız. */
