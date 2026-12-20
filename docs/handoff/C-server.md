@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C), Codex ile görsel işi yöntemi
+**Son güncelleme:** 2026-12-20, Burak (C), sunum görselleri
 
 ## Bitenler
 
@@ -25,7 +25,7 @@
 - Köy kaydı (`src/village.ts`, `src/db/players.ts`): `PUT /me/village { defenses: VillageStructure[] }` (Bearer token) → güncel `VillageLayout`. Hatalar: 400 `invalidVillage` (`message` = neden), 401. `getVillage` kaydı `validateVillage`'dan geçirir; geçmezse konumları varsayılana sıfırlayıp kaydeder, savunma seviyeleri korunur.
 - Savunma yükseltme: `POST /me/village/upgrade { structureId }` (Bearer token) → `{ player, village }` (güncel profil ve köy). Seviye bir artar, bedel `upgradeCost`'tan. Hatalar: 400 `unknownDefense` (sabit binalar dahil) / `insufficientWood`, 409 `maxLevel`, 401.
 - Havanın kaldırılması (ekip, 2026-12-20): `village.maxDefenses.havan` 0 olunca havanlı kayıt ilk okumada (`GET` / `PUT /me/village`, yükseltme, baskın) `resetVillage` ile yeni varsayılan köye geçer; ayrı migration yok. Konumlar sıfırlanır, `okcu_kulesi_1` ve `barikat_1` seviyesi korunur, havan seviyesi düşer. Havanlı `PUT` 400 `invalidVillage` ("havan oyundan kaldırıldı…"), havan yükseltme 400 `unknownDefense`. Testler `src/noHavan.fixture.ts` ile; balance.json değişikliği Badu'nun sim PR'ında.
-- Yayın hazırlığı (Railway; adımlar `docs/deploy.md`): `apps/server/Dockerfile`, kökte `.dockerignore`; servis ayarları Railway'de durur, `apps/server/railway.json` artık kullanılmıyor. Konteyner sırası: `checkEnv` → `prisma migrate deploy` → sunucu. Sunucu ve Postgres yayında (2026-12-20): https://microwarsserver-production.up.railway.app; `CLIENT_ORIGIN` istemci adresini ve `http://localhost:5173`'ü içerir.
+- Yayın hazırlığı (Railway; adımlar `docs/deploy.md`): `apps/server/Dockerfile`, kökte `.dockerignore`; servis ayarları Railway'de durur, `apps/server/railway.json` artık kullanılmıyor. Konteyner sırası: `checkEnv` → `prisma migrate deploy` → sunucu. Sunucu ve Postgres yayında (2026-12-20): https://microwarsserver-production.up.railway.app; `CLIENT_ORIGIN` istemci adresini, `http://localhost:5173`'ü ve Android uygulaması için `https://localhost`'u içerir.
 - İstemci yayını: https://microwarsclient-production.up.railway.app, `deploy/client.Dockerfile` + Caddy; ayarlar `docs/deploy.md` "İstemci" bölümünde.
 - Ortam denetimi (`src/env.ts`, `src/checkEnv.ts`): production'da `DATABASE_URL`, `SESSION_SECRET` (örnek değer de olmaz) ve `CLIENT_ORIGIN` yoksa hepsini listeleyip durur.
 - Adres kısıtı (`src/cors.ts`): production'da yalnız `CLIENT_ORIGIN`.
@@ -54,6 +54,8 @@ Arayüz için Blender 5.3.1 ile kökte `blender -b --factory-startup --python-ex
 Aynı komut `ui_effects.py` ile `apps/client/public/assets/effects/effects.png` ve `effects.json` üretir. Tüm karelerin merkezi (0.5, 0.5). `arrow` (24×8) sağa bakar. `arrow_trail` (48×8) ve `magic_orb` (16×16) döngülüdür. `hit_spark` (16×16) bir kez oynar. Üç animasyonun kareleri `_00`–`_03` eklerini kullanır ve 20 kare/sn hızında oynatılır.
 
 Android görsellerini de `render_ui.py` üretir. [Capacitor Assets](https://github.com/ionic-team/capacitor-assets#custom-mode) için kaynak dizini `--assetPath assets/app-icon`. `icon-only.png` ve `icon-1024.png` aynı opak ikondur. `icon-foreground.png` ve `icon-background.png` 1024×1024 katmanlardır. Betik, ön planı [Android güvenli alanına](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive) göre denetler. `splash.png` 2732×2732 boyutundadır. Önizlemenin son satırı kare ikonu, iki maske örneğini ve açılış ekranını gösterir.
+
+Sunum görselleri (`docs/sunum/`: `acilis`, `dongu`, `mimari`, `kapanis`, 1920×1080) kökte `/usr/bin/python3 assets/scripts/render_presentation.py` ile üretilir (Pillow ve numpy gerekir). Metinler, piksel yazı tipi ve QR kod script içindedir; istemci adresi değişirse yeniden üretilmeli.
 
 ## Görsel işleri: Codex alt ajanı
 
