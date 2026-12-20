@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@microwars/shared';
 import {
   boundsOf,
+  expandToMin,
   framePixelAt,
   pickBadge,
   pickStructure,
@@ -115,5 +116,23 @@ describe('seviye rozeti', () => {
     const back = { id: 'back', bounds: badgeRect, depth: 2 };
     const front = { id: 'front', bounds: badgeRect, depth: 8 };
     expect(pickBadge([front, back], { x: 50, y: 45 })?.id).toBe('front');
+  });
+});
+
+describe('rozet dokunma alanı', () => {
+  const small = { left: 40, top: 40, right: 60, bottom: 50 };
+
+  it('küçük rozet merkezi sabit en az minSize kareye büyür', () => {
+    expect(expandToMin(small, 44)).toEqual({ left: 28, top: 23, right: 72, bottom: 67 });
+  });
+
+  it('zaten büyük kenar küçülmez', () => {
+    expect(expandToMin(small, 10)).toEqual(small);
+  });
+
+  it('büyütülen alanın kenarına basınca rozet seçilir', () => {
+    const badge = { id: 'tower', bounds: expandToMin(small, 44), depth: 1 };
+    expect(pickBadge([badge], { x: 50, y: 66 })?.id).toBe('tower');
+    expect(pickBadge([badge], { x: 50, y: 68 })).toBeUndefined();
   });
 });

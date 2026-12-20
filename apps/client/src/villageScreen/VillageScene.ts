@@ -37,7 +37,14 @@ import {
 } from './draft';
 import { championUnlockRows, unlockErrorText } from './champions';
 import { screenToTile, screenToVillagePoint } from './tilePick';
-import { boundsOf, pickBadge, pickStructure, rectContains, spriteHit } from './structurePick';
+import {
+  boundsOf,
+  expandToMin,
+  pickBadge,
+  pickStructure,
+  rectContains,
+  spriteHit,
+} from './structurePick';
 import { isRateLimited, NET_ERROR_TEXT } from '../net/errors';
 import { markUnlocked, setUnlockedChampions } from './unlockStore';
 import { defenseUpgradeInfo, formatStatChange, resourceLabel, upgradeErrorText } from './upgrade';
@@ -61,6 +68,8 @@ const PANEL = {
   reasonDy: 405,
 } as const;
 /** Savunma seviye rozeti: yarı saydam koyu zeminli küçük yazı. */
+/** Rozetin dokunma alanı: ekranda en az bu kadar piksel kare (görsel boyutu değişmez). */
+const BADGE_TOUCH_SCREEN_PX = 44;
 const BADGE = { background: 'rgba(27, 31, 42, 0.85)', padding: { x: 5, y: 1 } } as const;
 /** Panelin üstündeki sekmeler: Yapılar, Şampiyonlar (px). */
 const TABS = { dy: 40, gap: 8, underlineDy: 34, underlineHeight: 4 } as const;
@@ -477,7 +486,8 @@ export class VillageScene extends Phaser.Scene {
     const badgeId = pickBadge(
       [...this.badges].map(([id, badge]) => ({
         id,
-        bounds: badge.getBounds(),
+        // Ekran pikseli → oyun pikseli: displayScale = oyun boyutu / ekran boyutu.
+        bounds: expandToMin(badge.getBounds(), BADGE_TOUCH_SCREEN_PX * this.scale.displayScale.x),
         depth: view.structure(id)?.depth ?? 0,
       })),
       p,

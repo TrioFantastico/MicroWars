@@ -105,3 +105,14 @@ export function pickBadge<T extends BadgeCandidate>(badges: readonly T[], p: Vec
   }
   return best;
 }
+
+/** Dikdörtgeni merkezi sabit kalarak her kenarda en az `minSize` olacak biçimde büyütür (saf). */
+export function expandToMin(r: ScreenRect, minSize: number): ScreenRect {
+  const grow = (start: number, end: number): [number, number] => {
+    const pad = Math.max(0, minSize - (end - start)) / 2;
+    return [start - pad, end + pad];
+  };
+  const [left, right] = grow(r.left, r.right);
+  const [top, bottom] = grow(r.top, r.bottom);
+  return { left, top, right, bottom };
+}
