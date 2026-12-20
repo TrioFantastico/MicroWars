@@ -49,6 +49,8 @@ Zeminler için `blender -b --factory-startup --python-exit-code 1 -P assets/scri
 
 Arayüz için Blender 5.3.1 ile kökte `blender -b --factory-startup --python-exit-code 1 -P assets/scripts/render_ui.py` çalıştırın. `apps/client/public/assets/ui/` altında `logo.png` (1024×320), `logo_512.png` (512×160) ve 128×128 ikonlar (`gold`, `wood`, `banner`, `meteor`, `sound_on`, `sound_off`) üretilir. `avatars/avatar_0.png` ile `avatar_5.png` arasındaki 96×96 portreler sırasıyla `barbar`, `okcu`, `dev`, `goblin`, `buyucu` ve ek karakter şövalyedir. [Önizlemedeki](ui-preview.png) dairelerin zemini PNG’lerde saydamdır.
 
+Aynı komut `ui_effects.py` ile `apps/client/public/assets/effects/effects.png` ve `effects.json` üretir. Tüm karelerin merkezi (0.5, 0.5). `arrow` (24×8) sağa bakar. `arrow_trail` (48×8) ve `magic_orb` (16×16) döngülüdür. `hit_spark` (16×16) bir kez oynar. Üç animasyonun kareleri `_00`–`_03` eklerini kullanır ve 20 kare/sn hızında oynatılır.
+
 ## Bilinen buglar
 
 - (yok)

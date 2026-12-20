@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render_common
 import render_config as cfg
 import sheet
+from render_terrain import read_png
+import ui_effects
 import ui_models
 from ui_logo import logo
 from characters.rig import Rig
@@ -85,12 +87,13 @@ def sound(speaker, enabled):
 def main():
     CACHE.mkdir(parents=True, exist_ok=True)
     (OUTPUT / "avatars").mkdir(parents=True, exist_ok=True)
-    canvas = np.full((760, 1272, 4), COLORS[22], dtype=np.uint8)
+    canvas = np.full((1064, 1272, 4), COLORS[22], dtype=np.uint8)
 
     def place(image, x, y):
         h, w = image.shape[:2]
-        mask = image[..., 3] > 0
-        canvas[y:y+h, x:x+w][mask] = image[mask]
+        rgb = canvas[y:y+h, x:x+w, :3]
+        alpha = image[..., 3:].astype(np.uint16)
+        rgb[:] = (image[..., :3]*alpha + rgb*(255-alpha) + 127)//255
 
     canvas[330:498] = COLORS[1]
     y, x = np.mgrid[:96, :96]
@@ -115,6 +118,15 @@ def main():
         image = scale(outline(icon), 2)
         save(name, image)
         place(image, i*208+52, 350)
+    canvas[760:] = COLORS[1]
+    effects = ui_effects.generate(OUTPUT.parent / "effects", COLORS)
+    grass = read_png(OUTPUT.parent / "terrain/grass.png")
+    place(scale(grass[:76, :156], 4), 0, 760)
+    for i in range(4):
+        place(scale(effects["arrow_trail"][i], 7), 64, 776+i*72)
+        place(scale(effects["arrow"][0], 7), 400, 776+i*72)
+        place(scale(effects["magic_orb"][i], 7), 650+i*160, 780)
+        place(scale(effects["hit_spark"][i], 7), 650+i*160, 932)
     (ROOT / "docs/handoff/ui-preview.png").write_bytes(sheet.png(canvas))
 
 
