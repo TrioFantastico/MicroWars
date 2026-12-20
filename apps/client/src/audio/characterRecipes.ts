@@ -13,13 +13,19 @@ export type CharacterSoundId =
   | 'giantHit'
   | 'barbarianCharge'
   | 'goblinCharge'
-  | 'goblinStep';
+  | 'goblinStep'
+  | 'giantRoar';
 
 /** "a" ve "i" ünlülerinin formantları (Hz, keskinlik, kazanç). */
 const VOWEL_A: readonly Formant[] = [
   { freq: 730, q: 6, gain: 1 },
   { freq: 1090, q: 8, gain: 0.5 },
   { freq: 2440, q: 10, gain: 0.2 },
+];
+const VOWEL_O: readonly Formant[] = [
+  { freq: 450, q: 6, gain: 1 },
+  { freq: 800, q: 8, gain: 0.45 },
+  { freq: 2500, q: 10, gain: 0.12 },
 ];
 const VOWEL_I: readonly Formant[] = [
   { freq: 300, q: 5, gain: 0.8 },
@@ -72,10 +78,16 @@ export const CHARACTER_RECIPES: Record<CharacterSoundId, Recipe> = {
   },
   /** Dev adımı: derin, kısa yer gümbürtüsü. */
   giantStep: {
-    layers: [tone('sine', 70, 40, 150, 0.2), noise('lowpass', 250, 80, 120, 0.12)],
+    // 40-70 Hz küçük hoparlörde duyulmaz: 120-180 Hz tok vuruş ve toprak sesi taşır.
+    layers: [
+      tone('sine', 70, 40, 150, 0.2),
+      tone('triangle', 180, 110, 90, 0.16),
+      noise('lowpass', 700, 150, 120, 0.16),
+    ],
     limit: { windowMs: 80, max: 2 },
     pitchCents: 60,
-    priority: Priority.step,
+    // Az sayıda dev var; kalabalıkta adım payına (eşzamanlı sesin %40'ı) takılmasın.
+    priority: Priority.charge,
   },
   /** Dev vuruşu: diğerlerinden ağır. */
   giantHit: {
@@ -129,9 +141,29 @@ export const CHARACTER_RECIPES: Record<CharacterSoundId, Recipe> = {
   },
   /** Goblin adımı: hafif, seri pıtırtı. */
   goblinStep: {
-    layers: [noise('bandpass', 2600, 2000, 30, 0.04, 0, 3), tone('triangle', 900, 600, 20, 0.02)],
+    layers: [noise('bandpass', 2600, 2000, 40, 0.08, 0, 3), tone('triangle', 900, 600, 25, 0.04)],
     limit: { windowMs: 60, max: 2 },
     pitchCents: 200,
-    priority: Priority.step,
+    priority: Priority.combat,
+  },
+  /** Dev kükremesi: kalın, uzun "ooo" (dev_roar dosyası yoksa). */
+  giantRoar: {
+    layers: [
+      voice({
+        f0: 80,
+        f0End: 62,
+        formants: VOWEL_O,
+        voices: 3,
+        detuneCents: 50,
+        spreadMs: 60,
+        ms: 900,
+        gain: 0.12,
+        breath: 0.05,
+      }),
+      noise('lowpass', 500, 150, 700, 0.06),
+    ],
+    limit: { windowMs: 400, max: 1 },
+    pitchCents: 50,
+    priority: Priority.charge,
   },
 };

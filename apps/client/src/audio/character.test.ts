@@ -110,13 +110,16 @@ describe('ChargeTracker', () => {
 });
 
 describe('karakter tarifleri', () => {
-  it('nidalar çok sesli, adımlar en düşük öncelik, büyü isabeti yankılı', () => {
+  it('nidalar çok sesli, ayak sesleri kalabalıkta kısılmaz, büyü isabeti yankılı', () => {
     const voice = RECIPES.barbarianCharge.layers[0]!;
     expect(voice.kind).toBe('voice');
     if (voice.kind === 'voice') expect(voice.voices).toBeGreaterThanOrEqual(3);
     expect(RECIPES.goblinCharge.layers.length).toBeGreaterThanOrEqual(3);
-    expect(RECIPES.giantStep.priority).toBe(Priority.step);
-    expect(RECIPES.goblinStep.priority).toBe(Priority.step);
+    // Hata: adım önceliği (eşzamanlı sesin %40'ı = 4.8) savaşta hep doluydu, adımlar hiç çalmıyordu.
+    expect(RECIPES.giantStep.priority).toBe(Priority.charge);
+    expect(RECIPES.goblinStep.priority).toBe(Priority.combat);
+    // Dev adımında küçük hoparlörün duyabildiği (>100 Hz) bir katman olmalı.
+    expect(RECIPES.giantStep.layers.some((l) => l.kind !== 'voice' && l.from > 100)).toBe(true);
     expect(RECIPES.spellImpact.echo).toBeDefined();
     expect(recipeDurationMs(RECIPES.spellImpact)).toBeGreaterThan(300);
   });
@@ -127,5 +130,18 @@ describe('karakter tarifleri', () => {
     const peak = (id: keyof typeof RECIPES) => Math.max(...RECIPES[id].layers.map((l) => l.gain));
     expect(peak('meteorImpact')).toBeGreaterThan(peak('hit') * 3);
     expect(RECIPES.meteorImpact.layers).toHaveLength(3);
+  });
+});
+
+describe('ayak sesi hatası', () => {
+  it('savaşta 5 vuruş/atış çalarken dev ve goblin adımı yine çalar', () => {
+    const limiter = new SoundLimiter<keyof typeof RECIPES>((id) => ({
+      ...RECIPES[id].limit,
+      priority: RECIPES[id].priority,
+    }));
+    for (const id of ['hit', 'arrowShot', 'spellCast', 'death', 'spellImpact'] as const)
+      expect(limiter.allow(id, 0, 500)).toBe(true);
+    expect(limiter.allow('giantStep', 10, 150)).toBe(true);
+    expect(limiter.allow('goblinStep', 10, 40)).toBe(true);
   });
 });
