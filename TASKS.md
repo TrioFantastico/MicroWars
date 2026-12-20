@@ -27,7 +27,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Şampiyon kilidi: balance.json `unlockCost` + `economy.startingGold`, şampiyon yükseltme bedeli kaldırıldı
 - [x] Kural testleri: hedefleme eşitliği, zaferin 3 durumu, meteor (hasar, hak, dost ateşi, arena dışı), barbar pasifi, ilk hasar belirleyici değilse tohumlu RNG
 - [x] Sonuç nedeni `tiebreak` (shared `BattleEndReason`)
-- [ ] Dikey arena 24x40 (balance + testler + fixture; Burak onayı bekleniyor)
+- [x] Dikey arena 24x40 (balance + testler + fixture; onaylandı ve merge edildi, PR #24)
 
 ### B — client
 
@@ -55,7 +55,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 
 ### A — sim
 
-- [ ] Geçiş (iyileşme + geri dönme)
+- [x] Geçiş (iyileşme + geri dönme): `transition` (`TransitionFn`)
 - [ ] Baskın simülasyonu: slot bırakma, yapılar, savunma saldırıları, havan gecikmesi
 - [ ] Sancak emirleri (2 hak, geçersiz emir hak tüketmez), geri çekilme
 - [ ] Ganimet ve fetih (belediye) olayları; dev ve goblin baskın davranışları
