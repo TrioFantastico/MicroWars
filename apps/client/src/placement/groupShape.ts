@@ -2,7 +2,7 @@ import type { IsoConfig } from '../iso/projection';
 
 /**
  * Grubun dünya yarıçapı: toplam alan count adet unitRadius dairesine eşit.
- * shared/sim'de dışa açık diziliş fonksiyonu olmadığı için grup tek daire + sayı olarak çizilir.
+ * Yerleşimde dokunma alanı ve gölge boyutu için; askerler previewFormation ile çizilir.
  */
 export function groupWorldRadius(count: number, unitRadius: number): number {
   return unitRadius * Math.sqrt(Math.max(count, 1));

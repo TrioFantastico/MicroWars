@@ -7,10 +7,11 @@ import {
   frameName,
   maskTextureKey,
   parseAtlas,
+  SPRITE_ORIGIN,
   textureKey,
   type AtlasInfo,
 } from './atlas';
-import { DRAWN_DIRECTIONS, type DrawnDirection } from './facing';
+import { DRAWN_DIRECTIONS, drawnFacing, INITIAL_FACING, type DrawnDirection } from './facing';
 import { outlineRgba, spriteScaleFromQuery, type Rect } from '../battle/unitLook';
 
 /** Savaştaki şampiyon sprite ölçeğinin varsayılanı (görsel). */
@@ -234,4 +235,29 @@ export function setChampionThumb(
     .setVisible(true);
   thumb.play(animKey(id, 'idle', THUMB_DIR), true);
   return true;
+}
+
+/**
+ * Yerleşim önizlemesi için duran asker: idle ilk karesi, kendi başlangıç yönü, savaştaki ölçek;
+ * maske takım rengiyle boyanır. Taban noktası (x, y). Sprite yoksa null.
+ */
+export function addChampionFigure(
+  scene: Phaser.Scene,
+  id: ChampionId,
+  x: number,
+  y: number,
+  color: number,
+): Phaser.GameObjects.Container | null {
+  const sprite = championSprite(id);
+  if (!sprite) return null;
+  const { dir, flipX } = drawnFacing(INITIAL_FACING.own);
+  const make = (texture: string) =>
+    scene.add
+      .sprite(0, 0, texture, frameName('idle', dir, 0))
+      .setOrigin(SPRITE_ORIGIN.x, SPRITE_ORIGIN.y)
+      .setScale(SPRITE_SCALE)
+      .setFlipX(flipX);
+  const parts = [make(sprite.texture)];
+  if (sprite.mask) parts.push(make(sprite.mask).setTint(color));
+  return scene.add.container(x, y, parts);
 }
