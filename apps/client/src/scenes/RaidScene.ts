@@ -220,6 +220,7 @@ export class RaidScene extends Phaser.Scene {
         ? scheduleDeadline(endsAt, Date.now(), RAID_DEADLINE_LEAD_MS, () => this.source.finishNow())
         : undefined;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.feedback.end();
       cancelDeadline?.();
       this.source.stop();
     });
@@ -654,6 +655,7 @@ export class RaidScene extends Phaser.Scene {
   private finish(result: RaidResult): void {
     if (this.ended) return;
     this.ended = true;
+    this.feedback.end();
     this.cancelDrag();
     this.closeConfirm();
     this.retreatButton.setEnabled(false);

@@ -172,7 +172,10 @@ export class BattleScene extends PhaseScene {
     });
     this.setupMeteor();
     sound.play('battleStart');
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.source.stop());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.feedback.end();
+      this.source.stop();
+    });
     this.source.start();
   }
 
@@ -462,6 +465,7 @@ export class BattleScene extends PhaseScene {
   private finish(result: BattleResult): void {
     if (this.ended) return;
     this.ended = true;
+    this.feedback.end();
     updateSession({ battleResult: result });
     this.time.delayedCall(END_DELAY_MS, () => this.leave());
   }

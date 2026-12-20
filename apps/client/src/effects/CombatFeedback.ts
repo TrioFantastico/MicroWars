@@ -6,8 +6,9 @@ import {
   type Vec2,
 } from '@microwars/shared';
 import type { UnitCue } from '../battle/UnitView';
-import { soundProfile } from '../audio/championSounds';
-import { ChargeTracker } from '../audio/charge';
+import { soundProfile, type SoundProfile } from '../audio/championSounds';
+import { AMBIENCE, ambienceGain, RUN_LOOP, runLoopGain } from '../audio/atmosphere';
+import { ChargeTracker, ShoutScheduler, type ChargeShout } from '../audio/charge';
 import { attackCues, eventSound, HpDropWatcher } from '../audio/cues';
 import { sound } from '../audio/SoundManager';
 import type { SoundId } from '../audio/recipes';
@@ -36,7 +37,9 @@ export interface CombatFeedbackOptions {
  * - kare canı düşünce kıvılcım + vuruş sesi;
  * - olaylarda ses, toz, boyuta göre bina yıkılması;
  * - saldırı/yürüme animasyon karesinde şampiyon profilinin atış, vuruş ve adım sesi;
- * - grup başına hücum nidası (ChargeTracker);
+ * - grup başına hücum nidası (ChargeTracker) ve savaş boyunca 4-7 sn'de bir rastgele nida
+ *   (ShoutScheduler; aynı anda en fazla iki);
+ * - kısık battle_loop (yaşayan azaldıkça kısılır) ve yürüyen goblin grubuna koşu döngüsü;
  * - kaynağı belli 'damage' olayında (yerel sim) ok izi / büyü halkası ve isabet sesi.
  */
 export class CombatFeedback {
@@ -47,7 +50,12 @@ export class CombatFeedback {
   private readonly charges = new ChargeTracker();
   private readonly structureBase: (id: string) => Vec2 | undefined;
   private readonly structureArea: (id: string) => number;
+  private readonly shouts = new ShoutScheduler();
   private aliveStructures: Vec2[] = [];
+  /** Atmosfer için en kalabalık an (birim + ayakta yapı). */
+  private peakAlive = 0;
+  private readonly runKeys = new Set<string>();
+  private ended = false;
 
   constructor(private readonly o: CombatFeedbackOptions) {
     this.structureBase = o.structureBase ?? (() => undefined);
@@ -61,15 +69,28 @@ export class CombatFeedback {
       this.champions.set(u.id, u.championId);
     }
     for (const id of this.unitHp.update(units)) this.hit(this.screens.get(id));
+    if (this.ended) return;
+    const canShout = (id: string) => soundProfile(id).charge !== undefined;
     const shouts = this.charges.update(
       units,
       nowMs,
       (team) => this.enemiesOf(units, team),
       (id) => balance.champions[id]?.range ?? 0,
-      (id) => soundProfile(id).charge !== undefined,
+      canShout,
     );
-    for (const s of shouts)
-      this.play(soundProfile(s.championId).charge, this.screens.get(s.unitId));
+    const alive = units.filter((u) => u.state !== 'dead');
+    const random = this.shouts.pick(groupLeads(alive.filter((u) => canShout(u.championId))), nowMs);
+    for (const s of random ? [...shouts, random] : shouts) this.shout(s, nowMs);
+    this.ambience(alive.length + this.aliveStructures.length);
+    this.runLoops(alive);
+  }
+
+  /** Savaş/baskın bitti: döngüler yumuşakça susar, yeni nida yok. Tekrar çağrılabilir. */
+  end(): void {
+    this.ended = true;
+    sound.stopLoops(AMBIENCE_KEY, AMBIENCE.fadeOutS);
+    sound.stopLoops(RUN_KEY, RUN_LOOP.fadeOutS);
+    this.runKeys.clear();
   }
 
   structures(structures: readonly FrameStructure[]): void {
@@ -86,7 +107,8 @@ export class CombatFeedback {
     if (cue === 'attack') {
       this.play(profile.shot ?? profile.swing, at);
     } else {
-      this.play(profile.step, at);
+      // Koşu döngüsü dosyası varsa adım onunla; yoksa adım sentezi.
+      if (!(profile.run && sound.hasFile(profile.run))) this.play(profile.step, at);
       if (profile.stepShake) this.o.shaker.shake(GIANT_STEP_SHAKE.ms, GIANT_STEP_SHAKE.px);
     }
   }
@@ -136,6 +158,41 @@ export class CombatFeedback {
     return id === undefined ? undefined : balance.champions[id];
   }
 
+  private shout(s: ChargeShout, nowMs: number): void {
+    const id = soundProfile(s.championId).charge;
+    if (!id || !this.shouts.tryShout(nowMs, sound.durationOf(id))) return;
+    this.play(id, this.screens.get(s.unitId));
+  }
+
+  private ambience(alive: number): void {
+    this.peakAlive = Math.max(this.peakAlive, alive);
+    sound.setLoop(AMBIENCE_KEY, 'battle_loop', ambienceGain(alive, this.peakAlive));
+  }
+
+  /** Yürüyen her goblin grubuna (takım + slot) bir koşu döngüsü, grubun ortasında. */
+  private runLoops(alive: readonly FrameUnit[]): void {
+    const groups = new Map<string, { name: NonNullable<SoundProfile['run']>; at: Vec2[] }>();
+    for (const u of alive) {
+      const name = soundProfile(u.championId).run;
+      const at = this.screens.get(u.id);
+      if (!name || u.state !== 'moving' || !at) continue;
+      const key = `${RUN_KEY}${u.team}:${u.slot}`;
+      const g = groups.get(key) ?? { name, at: [] };
+      g.at.push(at);
+      groups.set(key, g);
+    }
+    for (const key of this.runKeys) {
+      if (!groups.has(key)) sound.stopLoops(key, RUN_LOOP.fadeOutS);
+    }
+    this.runKeys.clear();
+    for (const [key, g] of groups) {
+      const x = g.at.reduce((sum, p) => sum + p.x, 0) / g.at.length;
+      const y = g.at.reduce((sum, p) => sum + p.y, 0) / g.at.length;
+      if (sound.setLoop(key, g.name, runLoopGain(g.at.length), this.o.panOf({ x, y })))
+        this.runKeys.add(key);
+    }
+  }
+
   private play(id: SoundId | undefined, at: Vec2 | undefined): void {
     if (id) sound.play(id, { pan: at ? this.o.panOf(at) : 0 });
   }
@@ -145,4 +202,18 @@ export class CombatFeedback {
     this.o.effects.spark(at);
     this.play('hit', at);
   }
+}
+
+const AMBIENCE_KEY = 'ambience';
+const RUN_KEY = 'run:';
+
+/** Her grubun (takım + slot) ilk birimi, nida için. */
+function groupLeads(units: readonly FrameUnit[]): ChargeShout[] {
+  const seen = new Map<string, ChargeShout>();
+  for (const u of units) {
+    const key = `${u.team}:${u.slot}`;
+    if (!seen.has(key))
+      seen.set(key, { team: u.team, slot: u.slot, championId: u.championId, unitId: u.id });
+  }
+  return [...seen.values()];
 }
