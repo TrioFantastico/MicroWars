@@ -55,8 +55,8 @@ export const FILE_LEVEL: Partial<Record<SoundFileName, number>> = {
   arrow_hit: 0.7,
   magic_cast: 0.7,
   magic_hit: 0.8,
-  goblin_run: 0.6,
-  dev_step: 1.1,
+  goblin_run: 0.3,
+  dev_step: 0.55,
   meteor_impact: 1.3,
   collapse: 1.2,
 };

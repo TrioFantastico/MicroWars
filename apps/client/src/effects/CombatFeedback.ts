@@ -44,8 +44,8 @@ export interface CombatFeedbackOptions {
  * - kare canı düşünce kıvılcım + vuruş sesi;
  * - olaylarda ses, toz, boyuta göre bina yıkılması;
  * - saldırı/yürüme animasyon karesinde şampiyon profilinin atış, vuruş ve adım sesi;
- * - grup başına hücum nidası (ChargeTracker) ve savaş boyunca 4-7 sn'de bir rastgele nida
- *   (ShoutScheduler; aynı anda en fazla iki);
+ * - grup hücum nidası (ChargeTracker) ve savaş boyunca rastgele nida; hepsi tek tek, 9-14 sn
+ *   arayla (ShoutScheduler);
  * - kısık battle_loop (yaşayan azaldıkça kısılır) ve yürüyen goblin grubuna koşu döngüsü;
  * - kaynağı belli 'damage' olayında (yerel sim ve online) uçan ok / büyü topu ve isabet sesi.
  */

@@ -1,7 +1,7 @@
 import type { Priority, SoundLimit } from './synth';
 
-/** Aynı anda çalan en fazla ses (84 birimlik savaşta uğultuyu önler). */
-export const MAX_VOICES = 12;
+/** Aynı anda çalan en fazla ses, döngüler dahil (84 birimlik savaşta uğultuyu önler). */
+export const MAX_VOICES = 7;
 
 /**
  * Önceliğe göre sesin çalabileceği doluluk: eşzamanlı ses sayısı maxVoices × oran altındaysa
@@ -27,13 +27,17 @@ export class SoundLimiter<Id extends string> {
     private readonly maxVoices: number = MAX_VOICES,
   ) {}
 
+  /** Bu öncelikte yeni bir sese yer var mı. loops: o an çalan döngüler (onlar da ses sayılır). */
+  hasRoom(priority: Priority, nowMs: number, loops = 0): boolean {
+    this.voiceEnds = this.voiceEnds.filter((end) => end > nowMs);
+    return this.voiceEnds.length + loops < this.maxVoices * PRIORITY_SHARE[priority];
+  }
+
   /** Çalabilirse kaydeder ve true döner. durationMs: sesin süresi (eşzamanlı sayım için). */
-  allow(id: Id, nowMs: number, durationMs: number): boolean {
+  allow(id: Id, nowMs: number, durationMs: number, loops = 0): boolean {
     const { windowMs, max, priority } = this.ruleOf(id);
     const times = (this.recent.get(id) ?? []).filter((t) => nowMs - t < windowMs);
-    this.voiceEnds = this.voiceEnds.filter((end) => end > nowMs);
-    const room = this.maxVoices * PRIORITY_SHARE[priority];
-    if (times.length >= max || this.voiceEnds.length >= room) {
+    if (times.length >= max || !this.hasRoom(priority, nowMs, loops)) {
       this.recent.set(id, times);
       return false;
     }

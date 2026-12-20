@@ -66,35 +66,30 @@ const shout = (u: FrameUnit): ChargeShout => ({
   unitId: u.id,
 });
 
-/** Savaş boyunca rastgele nida aralığı (ms) ve aynı anda en fazla nida. */
-export const SHOUTS = { minGapMs: 4000, maxGapMs: 7000, maxConcurrent: 2 } as const;
+/** Nidalar arası rastgele süre (ms, başlangıçtan başlangıca). */
+export const SHOUTS = { minGapMs: 9000, maxGapMs: 14000 } as const;
 
 /**
- * Nida zamanlayıcı (saf, rastgelelik dışarıdan): her 4-7 sn'de yaşayan gruplardan birini
- * seçer; her nida (ilk hücum nidaları dahil) tryShout'tan geçer, aynı anda en fazla iki.
+ * Nida zamanlayıcı (saf, rastgelelik dışarıdan). Savaşın ilk hücum nidası hemen çalar; sonraki
+ * her nida (hücum nidaları dahil) öncekinden 9-14 sn sonra, tek tek. Süresi gelince pick yaşayan
+ * gruplardan birini seçer.
  */
 export class ShoutScheduler {
-  private active: number[] = [];
+  /** Sıradaki nidanın en erken anı; ilk nidadan önce null. */
   private nextAt: number | null = null;
 
   constructor(private readonly rand: () => number = Math.random) {}
 
-  /** Sınır altındaysa nidayı kaydeder ve true döner. */
+  /** Sırası geldiyse nidayı kaydeder ve true döner. Uzun nida bitmeden yenisi başlamaz. */
   tryShout(nowMs: number, durationMs: number): boolean {
-    this.active = this.active.filter((end) => end > nowMs);
-    if (this.active.length >= SHOUTS.maxConcurrent) return false;
-    this.active.push(nowMs + durationMs);
+    if (this.nextAt !== null && nowMs < this.nextAt) return false;
+    this.nextAt = nowMs + Math.max(durationMs, this.gap());
     return true;
   }
 
-  /** Sırası gelmişse gruplardan rastgele biri; ilk çağrı yalnızca zamanı kurar. */
+  /** Sırası gelmişse gruplardan rastgele biri; ilk nidayı hücum başlatır. */
   pick<T>(groups: readonly T[], nowMs: number): T | null {
-    if (this.nextAt === null) {
-      this.nextAt = nowMs + this.gap();
-      return null;
-    }
-    if (nowMs < this.nextAt || groups.length === 0) return null;
-    this.nextAt = nowMs + this.gap();
+    if (this.nextAt === null || nowMs < this.nextAt || groups.length === 0) return null;
     return groups[Math.min(groups.length - 1, Math.floor(this.rand() * groups.length))]!;
   }
 
