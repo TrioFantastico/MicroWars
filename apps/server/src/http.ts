@@ -59,7 +59,7 @@ function authenticate(req: Request, res: Response): string | null {
   return payload?.playerId ?? null;
 }
 
-/** Colyseus'un Express uygulamasına HTTP uçlarını ekler. CORS başlıklarını Colyseus yazar. */
+/** Colyseus'un Express uygulamasına HTTP uçlarını ekler. CORS başlıklarını Colyseus yazar (bkz. cors.ts). */
 export function registerHttpRoutes(app: Application, players: PlayerStore): void {
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });

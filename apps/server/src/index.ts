@@ -1,7 +1,9 @@
+import './checkEnv.js'; // İlk import: ortam eksikse hiçbir şey başlamadan durur.
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { balance, ROOM_NAME } from '@microwars/shared';
 import { config } from './config.js';
+import { restrictOrigins } from './cors.js';
 import { createDb } from './db/client.js';
 import { createMatchStore } from './db/matches.js';
 import { createPlayerStore } from './db/players.js';
@@ -20,8 +22,12 @@ const players = createPlayerStore(db, balance);
 const matches = createMatchStore(db);
 const raids = createRaidStore(db, balance);
 
+// Geliştirmede her adres kabul edilir. Yayında liste boş olamaz: checkEnv denetler.
+const [firstOrigin, ...otherOrigins] = config.isProduction ? config.clientOrigins : [];
+const beforeUpgrade = firstOrigin ? restrictOrigins([firstOrigin, ...otherOrigins]) : undefined;
+
 const server = new Server({
-  transport: new WebSocketTransport(),
+  transport: new WebSocketTransport({ beforeUpgrade }),
   express: (app) => registerHttpRoutes(app, players),
 });
 
