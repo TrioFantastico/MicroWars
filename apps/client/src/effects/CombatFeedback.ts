@@ -40,7 +40,7 @@ export interface CombatFeedbackOptions {
  * - grup başına hücum nidası (ChargeTracker) ve savaş boyunca 4-7 sn'de bir rastgele nida
  *   (ShoutScheduler; aynı anda en fazla iki);
  * - kısık battle_loop (yaşayan azaldıkça kısılır) ve yürüyen goblin grubuna koşu döngüsü;
- * - kaynağı belli 'damage' olayında (yerel sim) ok izi / büyü halkası ve isabet sesi.
+ * - kaynağı belli 'damage' olayında (yerel sim ve online) uçan ok / büyü topu ve isabet sesi.
  */
 export class CombatFeedback {
   private readonly unitHp = new HpDropWatcher<number>();
