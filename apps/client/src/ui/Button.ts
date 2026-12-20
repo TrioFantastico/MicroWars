@@ -74,6 +74,19 @@ export class Button extends Phaser.GameObjects.Container {
     return this;
   }
 
+  /** Dokunma alanı (buton merkezine göre, px); görünüm değişmez. */
+  setTouchArea(left: number, top: number, width: number, height: number): this {
+    const { width: w, height: h } = this.bg;
+    // Dikdörtgenin yerel başlangıcı sol üst köşesidir.
+    (this.bg.input?.hitArea as Phaser.Geom.Rectangle | undefined)?.setTo(
+      left + w / 2,
+      top + h / 2,
+      width,
+      height,
+    );
+    return this;
+  }
+
   setEnabled(enabled: boolean): this {
     this.enabled = enabled;
     this.refresh();

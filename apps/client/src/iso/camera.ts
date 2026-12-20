@@ -93,8 +93,6 @@ export function cameraToScreen(w: Vec2, view: CameraView, vp: Viewport): Vec2 {
 export const ZOOM_RANGE = { min: 1, max: 2.5 } as const;
 /** Fare tekerleğinde piksel başına yakınlaşma (üstel: ileri + geri aynı yere döner). */
 const WHEEL_ZOOM_PER_PX = 0.0015;
-/** Dokunulan grubun ekrandaki en küçük yarı boyutu (CSS px). */
-export const TOUCH_RADIUS_CSS = { x: 32, y: 22 } as const;
 /** Çift dokunuş: iki dokunuş arası en fazla süre (ms) ve uzaklık (CSS px). */
 export const DOUBLE_TAP = { ms: 300, distanceCss: 30 } as const;
 
@@ -165,22 +163,6 @@ export function pinchView(
 export function wheelView(view: CameraView, at: Vec2, deltaY: number, vp: Viewport): CameraView {
   const zoom = view.zoom * Math.exp(-deltaY * WHEEL_ZOOM_PER_PX);
   return anchoredView(screenToCamera(at, view, vp), at, zoom, vp);
-}
-
-/**
- * Grubun dokunma elipsi (kamera düzleminde yarı boyut): kendi boyutu, ama ekranda en az
- * TOUCH_RADIUS_CSS. displayScale: oyun pikseli / CSS pikseli (FIT ölçekleme).
- */
-export function touchRadii(
-  own: { rx: number; ry: number },
-  zoom: number,
-  displayScale: number,
-): { rx: number; ry: number } {
-  const perCss = displayScale / zoom;
-  return {
-    rx: Math.max(own.rx, TOUCH_RADIUS_CSS.x * perCss),
-    ry: Math.max(own.ry, TOUCH_RADIUS_CSS.y * perCss),
-  };
 }
 
 /** Dokunuş: oyun pikselinde yer ve zaman (ms). */

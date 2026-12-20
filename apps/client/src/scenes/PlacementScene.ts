@@ -10,8 +10,8 @@ import {
   isDoubleTap,
   pinchView,
   screenToCamera,
-  touchRadii,
   wheelView,
+  type Bounds,
   type CameraView,
   type FingerPair,
   type Tap,
@@ -33,6 +33,13 @@ import {
 } from '../placement/draft';
 import { previewFormation } from '../placement/formation';
 import { groupScreenRadii, groupWorldRadius } from '../placement/groupShape';
+import {
+  buttonTouchArea,
+  dragPoint,
+  dropsOnBar,
+  nearestTarget,
+  touchRadius,
+} from '../placement/touch';
 import { addChampionFigure, addChampionThumb } from '../sprites/championSprites';
 import { Button } from '../ui/Button';
 import { displayName } from '../ui/names';
@@ -81,13 +88,15 @@ const OPPONENT = { left: 16, y: 32, width: 68, height: 48, gap: 6 } as const;
 const DEFAULT_ALPHA = 0.35;
 const GHOST_ALPHA = 0.55;
 const DRAGGED_ALPHA = 0.25;
+/** Basılan grup: büyüme ve beyaz parlama. */
+const PRESSED = { scale: 1.1, flashAlpha: 0.35 } as const;
 /** Grup adının en üstteki askerin tabanından yüksekliği (px, asker boyu kadar). */
 const LABEL_ABOVE_FEET = 44;
 const CARD_EMPTY_ALPHA = 0.5;
 const LABEL_GAP = 4;
 
 type Press =
-  | { kind: 'card'; slot: SlotIndex; start: Vec2; timer: Phaser.Time.TimerEvent }
+  | { kind: 'card'; slot: SlotIndex; start: Vec2; timer?: Phaser.Time.TimerEvent }
   | { kind: 'group'; id: number; start: Vec2 };
 type Drag = { kind: 'new'; slot: SlotIndex; count: number } | { kind: 'move'; id: number };
 
@@ -167,6 +176,7 @@ export class PlacementScene extends PhaseScene {
 
     this.ghost = [];
     this.arenaView.setGrid('faint');
+    this.updateTouchAreas();
     this.buildOpponentSlots();
     this.buildSplitPanel();
     this.hint = this.addText(
@@ -188,6 +198,8 @@ export class PlacementScene extends PhaseScene {
     this.input.on(Phaser.Input.Events.POINTER_UP, this.onUp, this);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
     this.input.on(Phaser.Input.Events.POINTER_WHEEL, this.onWheel, this);
+    // Ekran dönünce veya boyu değişince CSS pikseli oranı da değişir.
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.updateTouchAreas, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       match?.onNotice(undefined);
       this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
@@ -195,6 +207,7 @@ export class PlacementScene extends PhaseScene {
       this.input.off(Phaser.Input.Events.POINTER_UP, this.onUp, this);
       this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
       this.input.off(Phaser.Input.Events.POINTER_WHEEL, this.onWheel, this);
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.updateTouchAreas, this);
     });
     this.refresh();
     // Hazır dedikten sonra dönüldü: yerleşim kilitli, rakip beklenir.
@@ -289,8 +302,13 @@ export class PlacementScene extends PhaseScene {
     this.pinch = null;
     if (this.locked || this.press || this.drag) return;
     const p = { x: pointer.x, y: pointer.y };
-    // Butonlar (Böl, panel) tıklamayı kendileri alır; arkadaki kart sürükleme başlatmaz.
-    if (this.splitButtonAt(p) !== null) return;
+    // Böl tıklamayı kendisi alır; basılı tutma paneli açmaz ama çekince kart sürüklenir
+    // (telefonda dokunma alanı kartın büyük kısmını kaplar).
+    const splitSlot = this.splitButtonAt(p);
+    if (splitSlot !== null) {
+      this.press = { kind: 'card', slot: splitSlot, start: p };
+      return;
+    }
     if (this.split && this.inSplitPanel(p)) return;
 
     const slot = this.cardAt(p);
@@ -302,7 +320,10 @@ export class PlacementScene extends PhaseScene {
       return;
     }
     const id = this.groupAt(this.toArena(p));
-    if (id !== null) this.press = { kind: 'group', id, start: p };
+    if (id !== null) {
+      this.press = { kind: 'group', id, start: p };
+      this.refreshGroups();
+    }
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
@@ -325,7 +346,7 @@ export class PlacementScene extends PhaseScene {
       this.startDrag(this.press);
       this.clearPress();
     }
-    if (this.drag) this.drawGhost(p);
+    if (this.drag) this.drawGhost(this.dragPoint(pointer));
   }
 
   private onUp(pointer: Phaser.Input.Pointer): void {
@@ -336,11 +357,17 @@ export class PlacementScene extends PhaseScene {
     if (!this.drag) this.onTap(pointer);
     if (this.locked) return;
     if (this.drag) {
-      this.drop({ x: pointer.x, y: pointer.y });
+      this.drop({ x: pointer.x, y: pointer.y }, this.dragPoint(pointer));
       return;
     }
     // Basılı tutma bırakılınca panel açık kalır; kısa dokunma bir şey değiştirmez.
     this.clearPress();
+  }
+
+  /** Sürüklenen grubun ekrandaki yeri (dokunmatikte parmağın üstünde). */
+  private dragPoint(pointer: Phaser.Input.Pointer): Vec2 {
+    const p = { x: pointer.x, y: pointer.y };
+    return dragPoint(p, pointer.wasTouch, this.scale.displayScale.x);
   }
 
   /** Ekrana basan parmaklar (fare sayılmaz). */
@@ -382,7 +409,7 @@ export class PlacementScene extends PhaseScene {
   private onWheel(pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number): void {
     const p = { x: pointer.x, y: pointer.y };
     this.setView(wheelView(this.view, p, dy, this.viewport));
-    if (this.drag) this.drawGhost(p);
+    if (this.drag) this.drawGhost(this.dragPoint(pointer));
   }
 
   private setView(view: CameraView): void {
@@ -418,20 +445,23 @@ export class PlacementScene extends PhaseScene {
     if (this.drag) this.arenaView.setGrid('strong');
   }
 
-  private drop(p: Vec2): void {
+  /** pointer: parmak veya imleç; at: sürüklenen grubun durduğu yer. */
+  private drop(pointer: Vec2, at: Vec2): void {
     const drag = this.drag;
     this.drag = null;
     this.clearGhost();
     this.arenaView.setGrid('faint');
     if (!drag) return;
-    const overBar = p.y >= this.scale.height - BOTTOM_BAR_HEIGHT;
+    const world = this.toWorld(at);
+    const barTop = this.scale.height - BOTTOM_BAR_HEIGHT;
+    const overBar = dropsOnBar(pointer, at, barTop, canDropAt(this.draft, world));
     if (drag.kind === 'move') {
       this.draft = overBar
         ? withdrawGroup(this.draft, drag.id)
-        : moveGroup(this.draft, drag.id, this.toWorld(p));
+        : moveGroup(this.draft, drag.id, world);
     } else if (!overBar) {
       const before = this.draft;
-      this.draft = addGroup(this.draft, drag.slot, this.toWorld(p), drag.count);
+      this.draft = addGroup(this.draft, drag.slot, world, drag.count);
       if (this.draft !== before) {
         this.hint.setVisible(false);
         sound.play('place');
@@ -444,8 +474,11 @@ export class PlacementScene extends PhaseScene {
   }
 
   private clearPress(): void {
-    if (this.press?.kind === 'card') this.press.timer.remove();
+    const press = this.press;
     this.press = null;
+    if (press?.kind === 'card') press.timer?.remove();
+    // Basılı grubun büyümesi ve parlaması kalkar.
+    else if (press) this.refreshGroups();
   }
 
   // ---- Bölme ----
@@ -598,7 +631,8 @@ export class PlacementScene extends PhaseScene {
     for (const d of defaults) this.addGroupView(d, d.slot, d.count, DEFAULT_ALPHA);
     for (const g of this.draft.groups) {
       const dragged = this.drag?.kind === 'move' && this.drag.id === g.id;
-      this.addGroupView(g, g.slot, g.count, dragged ? DRAGGED_ALPHA : 1);
+      const pressed = !this.drag && this.press?.kind === 'group' && this.press.id === g.id;
+      this.addGroupView(g, g.slot, g.count, dragged ? DRAGGED_ALPHA : 1, pressed);
     }
     // Container çocukları depth'e göre kendiliğinden sıralanmaz.
     this.arenaView.sort('depth');
@@ -608,22 +642,35 @@ export class PlacementScene extends PhaseScene {
    * Grup, sim'in dizilişiyle (previewFormation: groupFormation + arena kırpması) küçük askerler
    * olarak çizilir: yerleşim savaşın ilk karesiyle aynı görünür. Ad ve sayı en üstteki askerin üstünde.
    */
-  private addGroupView(pos: Vec2, slot: SlotIndex, count: number, alpha: number): void {
+  private addGroupView(
+    pos: Vec2,
+    slot: SlotIndex,
+    count: number,
+    alpha: number,
+    pressed = false,
+  ): void {
     const session = getSession();
     const championId = session.squad[slot] ?? '';
     let top = Infinity;
+    const center = this.arenaView.toScreen(pos);
+    const scale = pressed ? PRESSED.scale : 1;
     for (const p of previewFormation(pos, count, session.team, currentArena(), balance)) {
-      const s = this.arenaView.toScreen(p);
-      const figure = this.makeFigure(championId, s).setAlpha(alpha);
+      const foot = this.arenaView.toScreen(p);
+      // Basılan grup kendi merkezinden büyür.
+      const s = {
+        x: center.x + (foot.x - center.x) * scale,
+        y: center.y + (foot.y - center.y) * scale,
+      };
+      const figure = this.makeFigure(championId, s).setAlpha(alpha).setScale(scale);
+      if (pressed) this.addFlash(figure);
       figure.setDepth(depthFromScreenY(s.y, DepthLayer.unit));
       this.arenaView.add(figure);
       this.groupObjects.push(figure);
       top = Math.min(top, s.y);
     }
-    const center = this.arenaView.toScreen(pos);
     const label = this.addText(
       center.x,
-      top - LABEL_ABOVE_FEET - LABEL_GAP,
+      top - LABEL_ABOVE_FEET * scale - LABEL_GAP,
       `${championId} ${count}`,
       FontSize.tiny,
     )
@@ -641,6 +688,26 @@ export class PlacementScene extends PhaseScene {
     if (figure) return figure;
     const { rx } = groupScreenRadii(balance.battle.unitRadius, this.arenaView.iso);
     return this.add.circle(s.x, s.y, rx, color);
+  }
+
+  /** Askerin üstüne aynı karede yarı saydam beyaz kopya; sprite yoksa daire beyaza döner. */
+  private addFlash(figure: Figure): void {
+    if (figure instanceof Phaser.GameObjects.Arc) {
+      figure.setFillStyle(Colors.flash);
+      return;
+    }
+    const body = figure.list[0] as Phaser.GameObjects.Sprite | undefined;
+    if (!body) return;
+    figure.add(
+      this.add
+        .sprite(body.x, body.y, body.texture.key, body.frame.name)
+        .setOrigin(body.originX, body.originY)
+        .setScale(body.scaleX, body.scaleY)
+        .setFlipX(body.flipX)
+        .setTint(Colors.flash)
+        .setTintMode(Phaser.TintModes.FILL)
+        .setAlpha(PRESSED.flashAlpha),
+    );
   }
 
   private clearGhost(): void {
@@ -701,29 +768,48 @@ export class PlacementScene extends PhaseScene {
     return null;
   }
 
+  /** Böl butonunun dokunma alanı; kartının içinde kalır. */
+  private splitTouchArea(slot: SlotIndex): Bounds {
+    const x = this.cardCenterX(slot);
+    return buttonTouchArea(this.cards[slot]!.splitButton, this.scale.displayScale.x, {
+      left: x - CARD.width / 2,
+      right: x + CARD.width / 2,
+      top: CARD.y - CARD.height / 2,
+      bottom: CARD.y + CARD.height / 2,
+    });
+  }
+
+  /** Böl, Geri Al ve Hazır: ekranda en az 44 CSS px dokunma alanı (görünüm aynı). */
+  private updateTouchAreas(): void {
+    const { width, height } = this.scale;
+    const bar = { left: 0, right: width, top: height - BOTTOM_BAR_HEIGHT, bottom: height };
+    const apply = (b: Button, r: Bounds) =>
+      b.setTouchArea(r.left - b.x, r.top - b.y, r.right - r.left, r.bottom - r.top);
+    this.cards.forEach((card, slot) => apply(card.splitButton, this.splitTouchArea(slot)));
+    for (const b of [this.undoButton, this.readyButton])
+      apply(b, buttonTouchArea(b, this.scale.displayScale.x, bar));
+  }
+
   /** Noktanın üstünde olduğu Böl butonunun slotu. */
   private splitButtonAt(p: Vec2): SlotIndex | null {
     for (let slot = 0; slot < this.cards.length; slot++) {
-      const b = this.cards[slot]!.splitButton;
-      if (Math.abs(p.x - b.x) <= b.width / 2 && Math.abs(p.y - b.y) <= b.height / 2) return slot;
+      const r = this.splitTouchArea(slot);
+      if (p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom) return slot;
     }
     return null;
   }
 
-  /** Dokunma noktasındaki en öndeki grup (ekranda en aşağıdaki). */
+  /** Dokunma dairesi noktayı içeren gruplardan en yakını (kamera düzlemi). */
   private groupAt(p: Vec2): number | null {
-    let best: { id: number; y: number } | null = null;
-    for (const g of this.draft.groups) {
-      const s = this.arenaView.toScreen(g);
-      const { rx, ry } = touchRadii(
-        groupScreenRadii(groupWorldRadius(g.count, balance.battle.unitRadius), this.arenaView.iso),
-        this.view.zoom,
-        this.scale.displayScale.x,
+    const targets = this.draft.groups.map((g) => {
+      const { rx } = groupScreenRadii(
+        groupWorldRadius(g.count, balance.battle.unitRadius),
+        this.arenaView.iso,
       );
-      const inside = ((p.x - s.x) / rx) ** 2 + ((p.y - s.y) / ry) ** 2 <= 1;
-      if (inside && (!best || s.y > best.y)) best = { id: g.id, y: s.y };
-    }
-    return best?.id ?? null;
+      const radius = touchRadius(rx, this.view.zoom, this.scale.displayScale.x);
+      return { id: g.id, ...this.arenaView.toScreen(g), radius };
+    });
+    return nearestTarget(p, targets);
   }
 
   private addText(
