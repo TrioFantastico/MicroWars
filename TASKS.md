@@ -73,8 +73,8 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 ### B — client
 
 - [x] Baskın sahnesi, antrenman (yerel sim): döndürülmüş köy (`VillageView`), slot bırakma, savunma efektleri, Baskın Sonucu — Kutay, feat/client-baskin
-- [ ] Baskın: sancak, geri çekilme, canlı ganimet sayacı — Kutay
-- [ ] Geçiş + baskın online akışı (`transition`, `raidDecision`, `raidStart`, `raidSubmit`, `report`) — Kutay
+- [x] Baskın: sancak, geri çekilme, canlı ganimet sayacı — Kutay, feat/client-baskin-online
+- [x] Geçiş + baskın online akışı (`transition`, `raidDecision`, `raidStart`, `raidSubmit`, `report`) ve rapor ekranı — Kutay, feat/client-baskin-online (PR açık, iki pencereyle denenmeli)
 - [x] Meteor hedefleme ve efekti — PR 6 (iki bilgisayarda online denendi)
 - [x] Kadro menüde ve localStorage'da; oda akışında kadro ekranı yok — PR 6
 - [x] Geçiş ekranı, antrenman (sim `transition`) — Kutay, feat/client-baskin

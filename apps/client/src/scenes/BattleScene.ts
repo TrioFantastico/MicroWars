@@ -36,6 +36,7 @@ import { UnitView } from '../battle/UnitView';
 import { championSprite } from '../sprites/championSprites';
 import { INITIAL_FACING } from '../sprites/facing';
 import { getSession, isOnline, SceneKey, updateSession } from '../flow/session';
+import { afterBattleTarget, type MatchRole } from '../flow/onlinePhase';
 import { screenToWorld } from '../iso/projection';
 import { currentMatch } from '../net/OnlineMatch';
 import { depthFromScreenY, DepthLayer } from '../iso/depth';
@@ -80,11 +81,21 @@ const otherTeam = (team: Team): Team => (team === 0 ? 1 : 0);
  */
 export class BattleScene extends PhaseScene {
   protected readonly heading = 'Meydan Savaşı';
-  /** Antrenmanda kazanınca Geçiş; kaybedince ve online'da Sonuç. */
+  /** Kazanınca Geçiş; kaybedince antrenmanda Sonuç, online'da "Rakip karar veriyor". */
   protected get next(): SceneKey {
     const session = getSession();
-    const won = session.battleResult?.winner === session.team;
-    return !isOnline(session) && won ? SceneKey.Transition : SceneKey.Result;
+    if (isOnline(session)) return afterBattleTarget(this.role()).key;
+    return session.battleResult?.winner === session.team ? SceneKey.Transition : SceneKey.Result;
+  }
+
+  protected override get nextData(): object | undefined {
+    return isOnline(getSession()) ? afterBattleTarget(this.role()).data : undefined;
+  }
+
+  private role(): MatchRole {
+    const { battleResult, team } = getSession();
+    if (!battleResult) return null;
+    return battleResult.winner === team ? 'winner' : 'loser';
   }
 
   private source!: BattleSource;
