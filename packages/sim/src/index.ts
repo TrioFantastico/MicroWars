@@ -5,3 +5,4 @@ export { stableHash } from './hash.js';
 export { createBattleEngine } from './battle/engine.js';
 export { validatePlacements, validateSquad, type ValidationResult } from './validate.js';
 export { runBattle, type BattleRun } from './battle/run.js';
+export { transition } from './transition.js';
