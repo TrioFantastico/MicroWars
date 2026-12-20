@@ -62,6 +62,9 @@ export interface SoundLimit {
   max: number;
 }
 
+/** Vuruş, ok, büyü ve ölüm: aynı ses en erken bu arayla yinelenir (kalabalıkta üst üste binmez). */
+export const HIT_LIMIT: SoundLimit = { windowMs: 120, max: 1 };
+
 export interface Echo {
   delayMs: number;
   feedback: number;

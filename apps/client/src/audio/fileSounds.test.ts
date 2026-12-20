@@ -64,16 +64,26 @@ describe('atmosfer ve nidalar', () => {
     expect(runLoopGain(100)).toBe(RUN_LOOP.gain);
   });
 
-  it('4-7 sn aralıkla rastgele grup, aynı anda en fazla iki nida', () => {
+  it('ilk nida hemen, sonrakiler 9-14 sn arayla ve tek tek', () => {
     const s = new ShoutScheduler(() => 0.5);
-    expect(s.pick(['a', 'b'], 0)).toBeNull();
     const gap = (SHOUTS.minGapMs + SHOUTS.maxGapMs) / 2;
-    expect(s.pick(['a', 'b'], gap - 1)).toBeNull();
-    expect(s.pick(['a', 'b'], gap)).toBe('b');
-    expect(s.pick(['a', 'b'], gap + 100)).toBeNull();
-    expect(s.tryShout(0, 1000)).toBe(true);
-    expect(s.tryShout(10, 1000)).toBe(true);
-    expect(s.tryShout(20, 1000)).toBe(false);
-    expect(s.tryShout(1001, 1000)).toBe(true);
+    expect([SHOUTS.minGapMs, SHOUTS.maxGapMs]).toEqual([9000, 14000]);
+    // Rastgele nida ilk hücumdan önce çalmaz.
+    expect(s.pick(['a', 'b'], 60_000)).toBeNull();
+    expect(s.tryShout(60_000, 1000)).toBe(true);
+    expect(s.tryShout(60_000, 1000)).toBe(false);
+    expect(s.tryShout(60_000 + gap - 1, 1000)).toBe(false);
+    expect(s.pick(['a', 'b'], 60_000 + gap - 1)).toBeNull();
+    expect(s.pick([], 60_000 + gap)).toBeNull();
+    expect(s.pick(['a', 'b'], 60_000 + gap)).toBe('b');
+    expect(s.tryShout(60_000 + gap, 1000)).toBe(true);
+    expect(s.pick(['a', 'b'], 60_000 + gap + 100)).toBeNull();
+  });
+
+  it('aralıktan uzun nida bitmeden yenisi başlamaz', () => {
+    const s = new ShoutScheduler(() => 0);
+    expect(s.tryShout(0, 20_000)).toBe(true);
+    expect(s.tryShout(SHOUTS.minGapMs, 1000)).toBe(false);
+    expect(s.tryShout(20_000, 1000)).toBe(true);
   });
 });

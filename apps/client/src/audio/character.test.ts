@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { FrameUnit } from '@microwars/shared';
 import { cueFrame, soundProfile, CHAMPION_SOUNDS, BEHAVIOR_SOUNDS } from './championSounds';
 import { CHARGE, ChargeTracker } from './charge';
-import { panForX, SoundLimiter } from './limiter';
-import { Priority, RECIPES, recipeDurationMs } from './recipes';
+import { MAX_VOICES, panForX, SoundLimiter } from './limiter';
+import { Priority, RECIPES, recipeDurationMs, type SoundId } from './recipes';
 
 describe('öncelikli sınırlayıcı', () => {
   const pri: Record<string, 0 | 1 | 2 | 3> = { step: 0, shot: 1, charge: 2, meteor: 3 };
@@ -134,14 +134,55 @@ describe('karakter tarifleri', () => {
 });
 
 describe('ayak sesi hatası', () => {
-  it('savaşta 5 vuruş/atış çalarken dev ve goblin adımı yine çalar', () => {
+  it('savaşta 4 vuruş/atış çalarken dev ve goblin adımı yine çalar', () => {
     const limiter = new SoundLimiter<keyof typeof RECIPES>((id) => ({
       ...RECIPES[id].limit,
       priority: RECIPES[id].priority,
     }));
-    for (const id of ['hit', 'arrowShot', 'spellCast', 'death', 'spellImpact'] as const)
+    for (const id of ['hit', 'arrowShot', 'spellCast', 'death'] as const)
       expect(limiter.allow(id, 0, 500)).toBe(true);
     expect(limiter.allow('giantStep', 10, 150)).toBe(true);
     expect(limiter.allow('goblinStep', 10, 40)).toBe(true);
+  });
+});
+
+describe('ses kalabalığı', () => {
+  const limiter = () =>
+    new SoundLimiter<SoundId>((id) => ({ ...RECIPES[id].limit, priority: RECIPES[id].priority }));
+
+  it('aynı vuruş, ok, büyü ve ölüm sesi en erken 120 ms sonra yinelenir', () => {
+    for (const id of [
+      'hit',
+      'giantHit',
+      'arrow',
+      'arrowShot',
+      'arrowImpact',
+      'spellCast',
+      'spellImpact',
+      'death',
+    ] as const) {
+      const l = limiter();
+      expect([0, 0, 119, 120].map((t) => l.allow(id, t, 10))).toEqual([true, false, false, true]);
+    }
+  });
+
+  it('döngülerle birlikte en fazla 7 ses; meteor, yıkılma, boru ve zafer yine çalar', () => {
+    const l = limiter();
+    const loops = 2;
+    const normal = (Object.keys(RECIPES) as SoundId[]).filter(
+      (id) => RECIPES[id].priority !== Priority.major,
+    );
+    const played = normal.filter((id) => l.allow(id, 0, 5000, loops)).length;
+    expect(played + loops).toBe(MAX_VOICES);
+    expect(MAX_VOICES).toBe(7);
+    for (const id of [
+      'meteorFall',
+      'meteorImpact',
+      'buildingCollapse',
+      'battleStart',
+      'victory',
+    ] as const)
+      expect(l.allow(id, 0, 5000, loops)).toBe(true);
+    expect(l.allow('barbarianCharge', 300, 500, loops)).toBe(false);
   });
 });
