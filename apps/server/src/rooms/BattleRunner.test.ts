@@ -100,6 +100,17 @@ describe('BattleRunner', () => {
     ]);
   });
 
+  it('skill olayını değiştirmeden iletir', () => {
+    const skill = (tick: number): SimEvent => {
+      return { type: 'skill', tick, unitId: 4, skill: 'sahte', phase: 'start', targetIds: [7] };
+    };
+    const { engine } = fakeEngine((tick) => [skill(tick)]);
+    const runner = new BattleRunner(engine, input, balance.champions);
+    runner.step();
+    runner.step();
+    expect(runner.takeEvents()).toEqual([skill(1), skill(2)]);
+  });
+
   it('sonucu yalnızca motor bitince verir', () => {
     const runner = new BattleRunner(fakeEngine(() => []).engine, input, balance.champions);
     runner.step();

@@ -103,7 +103,27 @@ export type SimEvent =
   | { type: 'death'; tick: Tick; unitId: number }
   | { type: 'meteor'; tick: Tick; phase: 'cast' | 'impact'; team: Team; x: number; y: number }
   | { type: 'buildingDestroyed'; tick: Tick; structureId: string; structureType: StructureTypeId }
-  | { type: 'loot'; tick: Tick; structureId: string; amount: Resources };
+  | { type: 'loot'; tick: Tick; structureId: string; amount: Resources }
+  | {
+      /** Karakter özelliği; tüm özellikler bu tek olayı kullanır. */
+      type: 'skill';
+      tick: Tick;
+      /** Özelliği kullanan birim. */
+      unitId: number;
+      /** Özelliğin adı; istemci efekti buna göre seçer. */
+      skill: string;
+      /** start: özellik başladı (anlık özellikte tek olay). end: süren özellik bitti. */
+      phase: 'start' | 'end';
+      /** Etkilenen birimlerin id'leri. */
+      targetIds?: number[];
+      /** Özelliğin arenadaki noktası. */
+      x?: number;
+      y?: number;
+      /** Süren özelliğin biteceği tick. */
+      endTick?: Tick;
+      /** Özelliğe özgü sayı (ör. kalkan miktarı). */
+      value?: number;
+    };
 
 /** Bir tick sonundaki görüntü. events yalnızca bu tick'te olanlardır. */
 export interface SimFrame {
