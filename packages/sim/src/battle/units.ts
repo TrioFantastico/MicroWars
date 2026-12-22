@@ -10,6 +10,7 @@ import {
   type UnitStats,
 } from '@microwars/shared';
 import { groupFormation } from '../spatial.js';
+import { createUnitMemory, type UnitMemory } from './skills.js';
 
 export interface BattleUnit {
   id: number;
@@ -24,6 +25,8 @@ export interface BattleUnit {
   state: UnitState;
   /** Sonraki saldırıya kalan tick. */
   cooldown: number;
+  /** Yalnız birimin kendi özellikleri okur ve yazar. */
+  memory: UnitMemory;
 }
 
 export function championStats(balance: Balance, championId: ChampionId): UnitStats {
@@ -76,6 +79,7 @@ export function createUnits(input: MatchInput, balance: Balance): BattleUnit[] {
           hp: stats.hp,
           state: 'idle',
           cooldown: 0,
+          memory: createUnitMemory(),
         });
       }
     }
