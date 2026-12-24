@@ -144,4 +144,4 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Yerleşimde dokunma: daire alan, en yakın grup, parmağın üstünde sürükleme, 44 px butonlar — Burak, feat/client-yerlesim-dokunma
 - [x] Köy ekranında kamera (zoom, kaydırma), Yerleşim'de sağ tıkla kaydırma — Burak (Badu onaylı), feat/client-koy-kamera, PR #107; telefonda deneme kaldı
 - [x] Capacitor APK — Badu, feat/client-apk (PR açık; debug APK; sunucu CORS `https://localhost` Burak'ta)
-- [x] `main` koruması: GitHub ruleset (PR + 1 onay, `ci` yeşil ve branch güncel, force push ve silme yasak) — Burak, feat/docs-main-koruma (#116)
+- [x] `main` koruması: GitHub ruleset (PR zorunlu, `ci` yeşil ve branch güncel, force push ve silme yasak) — Burak, feat/docs-main-koruma (#116)

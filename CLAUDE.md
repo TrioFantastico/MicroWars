@@ -19,7 +19,7 @@
 - PR'ları küçük tut, en az 2-3 saatte bir merge et. Merge'den önce main'i branch'e çek ve çakışmaları çöz.
 - packages/shared veya balance.json şemasını değiştiren her değişiklikten ÖNCE dur ve kullanıcıya sor (diğer parçaları etkiler).
 - Merge edilen branch'i sil.
-- git push --no-verify asla kullanılmaz. GitHub planı nedeniyle tek koruma yerel hook'tur.
+- git push --no-verify asla kullanılmaz. `main` GitHub ruleset'i ile de korunur: PR zorunlu, `ci` yeşil ve branch güncel olmalı, force push ve silme yasak (adminler dahil).
 
 ## ÇALIŞMA KURALLARI
 
