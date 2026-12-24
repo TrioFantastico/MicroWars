@@ -19,6 +19,7 @@ import {
 import { createRng } from '../rng.js';
 import { separate } from '../spatial.js';
 import {
+  EPSILON,
   TRAIT_SKILLS,
   type SkillContext,
   type SkillHooks,
@@ -28,11 +29,6 @@ import {
 import { createUnits, type BattleUnit } from './units.js';
 
 const TICK_SECONDS = TICK_MS / 1000;
-/**
- * Kayan nokta toleransı (oyun değeri değil). Menzil sınırına tam yürüyen birim ve eşit mesafe
- * karşılaştırmaları, aynalı konumlardaki yuvarlama farkı yüzünden iki takımda farklı sonuç vermesin.
- */
-const EPSILON = 1e-9;
 
 interface PendingAbility {
   impactTick: Tick;

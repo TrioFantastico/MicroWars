@@ -8,7 +8,7 @@ import {
 } from '@microwars/shared';
 import { stableHash } from '../hash.js';
 import { createBattleEngine } from './engine.js';
-import { TRAIT_SKILLS, type SkillContext, type SkillTable } from './skills.js';
+import { type SkillContext, type SkillTable } from './skills.js';
 import { damageEvents, frozen, match, play, testBalance } from './testing.js';
 
 type SkillEvent = Extract<SimEvent, { type: 'skill' }>;
@@ -222,9 +222,5 @@ describe('özellik determinizmi', () => {
       stableHash(play(skillBalance(), duel, [], secondsToTicks(90), skills));
     expect(run(cycling)).toBe(run(cycling));
     expect(run(cycling)).not.toBe(run({}));
-  });
-
-  it('üretim tablosu boştur', () => {
-    expect(TRAIT_SKILLS).toEqual({});
   });
 });
