@@ -14,12 +14,13 @@ describe('balance.json', () => {
     expect(() => parseBalance(rawBalance)).not.toThrow();
   });
 
-  it('MVP şampiyonlarını içerir', () => {
+  it('şampiyonları içerir', () => {
     expect(Object.keys(balance.champions).sort()).toEqual([
       'barbar',
       'buyucu',
       'dev',
       'goblin',
+      'kalkanci',
       'okcu',
     ]);
   });
@@ -40,6 +41,17 @@ describe('balance.json', () => {
     expect(() => parseBalance(b)).toThrow(/splashDamageRatio/);
     b.champions.buyucu.splashDamageRatio = 0.5;
     expect(parseBalance(b).champions['buyucu']!.splashDamageRatio).toBe(0.5);
+  });
+
+  it('guardAllies pozitif radius ister', () => {
+    const withTrait = (trait: Mutable) => {
+      const b = draft();
+      b.champions.kalkanci.traits = [trait];
+      return () => parseBalance(b);
+    };
+    expect(withTrait({ kind: 'guardAllies', radius: 4 })).not.toThrow();
+    expect(withTrait({ kind: 'guardAllies' })).toThrow(/radius/);
+    expect(withTrait({ kind: 'guardAllies', radius: 0 })).toThrow(/radius/);
   });
 });
 
@@ -113,11 +125,18 @@ describe('köy', () => {
 });
 
 describe('kilit açma', () => {
-  it('barbar, okçu, goblin başta açık; dev 1500, büyücü 3000 altın', () => {
+  it('barbar, okçu, goblin başta açık; dev 1500, kalkancı 2500, büyücü 3000 altın', () => {
     const costs = Object.fromEntries(
       Object.entries(balance.champions).map(([id, c]) => [id, c.unlockCost]),
     );
-    expect(costs).toEqual({ barbar: 0, okcu: 0, goblin: 0, dev: 1500, buyucu: 3000 });
+    expect(costs).toEqual({
+      barbar: 0,
+      okcu: 0,
+      goblin: 0,
+      dev: 1500,
+      buyucu: 3000,
+      kalkanci: 2500,
+    });
   });
 
   it('başlangıç altını 1500', () => {

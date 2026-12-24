@@ -101,6 +101,24 @@
       "range": 4,
       "speed": 1.17,
       "splashRadius": 1.5
+    },
+    "kalkanci": {
+      "era": "kabile",
+      "unlockCost": 2500,
+      "behavior": "tank",
+      "capacity": 4,
+      "hp": 550,
+      "damage": 24,
+      "attackInterval": 1.4,
+      "range": 0.8,
+      "speed": 1.0,
+      "buildingDamageMultiplier": 0.7,
+      "traits": [
+        {
+          "kind": "guardAllies",
+          "radius": 4
+        }
+      ]
     }
   },
   "defenses": {

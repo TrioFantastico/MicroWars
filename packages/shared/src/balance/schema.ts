@@ -25,6 +25,8 @@ export const TraitSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('prioritizeDefenses') }),
   z.strictObject({ kind: z.literal('resourceDamage'), multiplier: positive }),
   z.strictObject({ kind: z.literal('resourceApproachSpeed'), speedBonus: nonNegative }),
+  /** Meydan: `radius` içindeki dostlarından birine en yakın düşmana saldırır. */
+  z.strictObject({ kind: z.literal('guardAllies'), radius: positive }),
 ]);
 export type Trait = z.infer<typeof TraitSchema>;
 
