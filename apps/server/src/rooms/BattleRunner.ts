@@ -18,6 +18,7 @@ const BATTLE_EVENT_TYPES: Record<BattleEvent['type'], true> = {
   meteor: true,
   death: true,
   buildingDestroyed: true,
+  skill: true,
 };
 
 function isBattleEvent(event: SimEvent): event is BattleEvent {

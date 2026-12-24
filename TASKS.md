@@ -113,6 +113,7 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Yayın hazırlığı (server): Dockerfile, açılışta migration, ortam denetimi, CORS kısıtı, `docs/deploy.md`
 - [x] Hile önlemleri (server): IP bazlı istek sınırları (429 `rateLimited`), baskın ve yükseltme denetimi
 - [x] CI: Postgres servisi, depo testleri CI'da koşar
+- [x] Karakterler için ortak altyapı (#108): özel hedef seçimi, birim başına sayaç/süre, `skill` olayı (shared + sim + server) — Badu, feat/sim-karakter-altyapi (PR açık, Kutay ve Burak onayı bekleniyor)
 - [ ] Yeni şampiyonlar (15 hedefi) — balance.json + sprite
 - [x] Denge aracı (A): sim CLI `denge` (toplu meydan, meteor etkisi, baskın raporu) (merge edildi, PR #38)
 - [x] aoe yan hedef hasar oranı `splashDamageRatio` (shared + sim; merge edildi, PR #42)

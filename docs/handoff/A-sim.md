@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-20, Burak (C): kule hasarı 50, barbar/okçu hızı 1.5, fixture hash'leri (PR #77). Önceki, Badu: meteor gecikmesi 2 → 1.5 sn (feat/balance-meteor-gecikme); havansız köy + hız ×1.3 merge edildi (PR #62, server #60)
+**Son güncelleme:** 2026-12-22, Badu: karakter altyapısı (#108, feat/sim-karakter-altyapi). Önceki, 2026-12-20, Burak (C): kule hasarı 50, barbar/okçu hızı 1.5, fixture hash'leri (PR #77). Önceki, Badu: meteor gecikmesi 2 → 1.5 sn (feat/balance-meteor-gecikme); havansız köy + hız ×1.3 merge edildi (PR #62, server #60)
 
 ## Bitenler
 
@@ -53,6 +53,16 @@
 - Havansız köy + hız ×1.3 (Kutay önerisi, Badu onaylı; merge edildi, PR #62, server #60): `village.maxDefenses` okcu_kulesi 2, havan 0, barikat 1; varsayılan köyde `havan_1` yerine `okcu_kulesi_2` (15,10), `okcu_kulesi_1` (17,7) id'si ve yeri aynı (sunucu seviyeyi id'ye göre koruyor). Havanın balance tanımı, motor kodu ve sprite'ı duruyor. `validateVillage` değişmedi: sınır 0 olan tür zaten `count > max` ile reddediliyor ("havan en fazla 0 tane"); test eklendi. Hızlar: barbar 1.3, okçu 1.3, dev 0.78, goblin 2.08, büyücü 1.17. Baskın fixture'larının köyü yeni varsayılana çevrildi. Denge raporuna meteor isabet başına vurulan birim (`meteor.avgHits`) eklendi.
 - aoe yan hedef hasar oranı (merge edildi, PR #42): şampiyona isteğe bağlı `splashDamageRatio` (0-1, yoksa 1). Meydanda ana hedef tam hasar, alandaki diğer düşmanlar `hasar × oran` alır (seviye uygulanmış hasar üzerinden). balance.json değişmedi (büyücüde alan yok, oran 1). Baskında birimler tek hedefe vurduğu için etkisiz.
   - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit; barbar/okçu hızı 1.5 ile: ayna 2c5d2325 / 27588beb, ayna-meteor c20463c8 / efbc1698 (meteor gecikmesi 1.5), dev-büyücü 855a1208 / cac62669). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
+
+## Yeni karakter özelliği nasıl eklenir
+
+1. Yeni trait türü ve değerleri: `TraitSchema` + `balance.json` (shared değişikliği, önce ekibe sor).
+2. `src/battle/skills.ts` içindeki `TRAIT_SKILLS` tablosuna trait türüyle `{ onTick?, chooseTarget? }` ekle. Yalnız meydan motoru kullanır; baskın etkilenmez.
+3. `onTick(ctx)`: her tick, canlı birimler için id sırasıyla, kararlardan önce. `ctx`: `tick`, `trait`, `self`, `units` (tick başı görüntüsü, salt okunur), `memory`, `emit`.
+4. `chooseTarget(ctx)`: hedef birim id'si veya null. Trait sırasındaki ilk canlı düşman kullanılır, yoksa en yakın düşman.
+5. Hafıza birime özeldir, her `init`te boştur: `memory.counters` (sayı), `memory.timers` (bitiş tick'i = `tick + secondsToTicks(saniye)`). Birimin trait'leri hafızayı paylaşır, adları özelliğe özgü seç.
+6. Olay: `emit({ skill, phase, ... })`; tick ve unitId'yi motor doldurur, sunucu istemciye iletir.
+7. Hasarı, yürüyüşü veya başka birimin hedefini değiştiren kanca yoktur. Örnek testler: `src/battle/skills.test.ts`; fixture hash'leri değişmemeli.
 
 ## Blok 3 denge notları
 

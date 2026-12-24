@@ -14,9 +14,17 @@ import {
   type SlotSurvivors,
   type Team,
   type Tick,
+  type Trait,
 } from '@microwars/shared';
 import { createRng } from '../rng.js';
 import { separate } from '../spatial.js';
+import {
+  TRAIT_SKILLS,
+  type SkillContext,
+  type SkillHooks,
+  type SkillTable,
+  type UnitView,
+} from './skills.js';
 import { createUnits, type BattleUnit } from './units.js';
 
 const TICK_SECONDS = TICK_MS / 1000;
@@ -54,13 +62,6 @@ interface BattleState {
   outcome: Outcome | null;
 }
 
-/** Tick başındaki görüntü; units ile aynı sırada. Tüm kararlar bundan okunur. */
-interface Snapshot {
-  x: number;
-  y: number;
-  alive: boolean;
-}
-
 /** Karar aşamasında toplanan, tick sonunda hep birlikte uygulanan hasar. */
 interface Hit {
   sourceTeam: Team;
@@ -69,8 +70,14 @@ interface Hit {
   amount: number;
 }
 
-/** Meydan savaşı motoru. Sunucu init -> her tick step -> isFinished -> result akışıyla kullanır. */
-export function createBattleEngine(balance: Balance): BattleEngine {
+/**
+ * Meydan savaşı motoru. Sunucu init -> her tick step -> isFinished -> result akışıyla kullanır.
+ * skills: trait türüne bağlı özellikler; yalnız testler üretim tablosu dışında değer verir.
+ */
+export function createBattleEngine(
+  balance: Balance,
+  skills: SkillTable = TRAIT_SKILLS,
+): BattleEngine {
   const radius = balance.battle.unitRadius;
   const maxTicks = secondsToTicks(balance.timings.battleMaxSeconds);
   let state: BattleState | null = null;
@@ -83,7 +90,7 @@ export function createBattleEngine(balance: Balance): BattleEngine {
   /** Bir noktanın çevresindeki (görüntüde) canlı düşmanlar, id sırasıyla. */
   function enemiesWithin(
     s: BattleState,
-    snap: readonly Snapshot[],
+    snap: readonly UnitView[],
     team: Team,
     x: number,
     y: number,
@@ -125,7 +132,7 @@ export function createBattleEngine(balance: Balance): BattleEngine {
 
   function collectImpacts(
     s: BattleState,
-    snap: readonly Snapshot[],
+    snap: readonly UnitView[],
     hits: Hit[],
     events: SimEvent[],
   ) {
@@ -150,7 +157,7 @@ export function createBattleEngine(balance: Balance): BattleEngine {
 
   function attackHits(
     s: BattleState,
-    snap: readonly Snapshot[],
+    snap: readonly UnitView[],
     unit: BattleUnit,
     targetIndex: number,
   ): Hit[] {
@@ -184,7 +191,7 @@ export function createBattleEngine(balance: Balance): BattleEngine {
   }
 
   /** En yakın (görüntüde) canlı düşmanın sırası; eşit mesafede küçük id (ilk bulunan). */
-  function nearestEnemy(s: BattleState, snap: readonly Snapshot[], index: number): number {
+  function nearestEnemy(s: BattleState, snap: readonly UnitView[], index: number): number {
     const self = snap[index]!;
     const team = s.units[index]!.team;
     let best = -1;
@@ -203,13 +210,59 @@ export function createBattleEngine(balance: Balance): BattleEngine {
     return best;
   }
 
+  function skillContext(
+    s: BattleState,
+    snap: readonly UnitView[],
+    index: number,
+    trait: Trait,
+    events: SimEvent[],
+  ): SkillContext {
+    const unit = s.units[index]!;
+    return {
+      tick: s.tick,
+      trait,
+      self: snap[index]!,
+      units: snap,
+      memory: unit.memory,
+      emit: (event) => events.push({ ...event, type: 'skill', tick: s.tick, unitId: unit.id }),
+    };
+  }
+
+  function runSkills(s: BattleState, snap: readonly UnitView[], events: SimEvent[]) {
+    s.units.forEach((unit, i) => {
+      if (!snap[i]!.alive) return;
+      for (const trait of unit.stats.traits) {
+        const hooks: SkillHooks | undefined = skills[trait.kind];
+        hooks?.onTick?.(skillContext(s, snap, i, trait, events));
+      }
+    });
+  }
+
+  /** Trait sırasındaki ilk geçerli (görüntüde canlı düşman) özel hedefin sırası, yoksa -1. */
+  function skillTarget(
+    s: BattleState,
+    snap: readonly UnitView[],
+    index: number,
+    events: SimEvent[],
+  ): number {
+    const unit = s.units[index]!;
+    for (const trait of unit.stats.traits) {
+      const hooks: SkillHooks | undefined = skills[trait.kind];
+      const id = hooks?.chooseTarget?.(skillContext(s, snap, index, trait, events));
+      const target = snap.findIndex((p) => p.id === id && p.alive && p.team !== unit.team);
+      if (target !== -1) return target;
+    }
+    return -1;
+  }
+
   /** Aşama 1: her birim görüntüye göre hedef seçer, yürür veya saldırı kararı verir. */
-  function decideUnits(s: BattleState, snap: readonly Snapshot[], hits: Hit[]) {
+  function decideUnits(s: BattleState, snap: readonly UnitView[], hits: Hit[], events: SimEvent[]) {
     s.units.forEach((unit, i) => {
       const self = snap[i]!;
       if (!self.alive) return;
       if (unit.cooldown > 0) unit.cooldown -= 1;
-      const targetIndex = nearestEnemy(s, snap, i);
+      const chosen = skillTarget(s, snap, i, events);
+      const targetIndex = chosen === -1 ? nearestEnemy(s, snap, i) : chosen;
       if (targetIndex === -1) {
         unit.state = 'idle';
         return;
@@ -375,10 +428,18 @@ export function createBattleEngine(balance: Balance): BattleEngine {
       const events: SimEvent[] = [];
       handleCommands(s, commands, events);
 
-      const snap: Snapshot[] = s.units.map((u) => ({ x: u.x, y: u.y, alive: u.state !== 'dead' }));
+      const snap: UnitView[] = s.units.map((u) => ({
+        id: u.id,
+        team: u.team,
+        x: u.x,
+        y: u.y,
+        hp: u.hp,
+        alive: u.state !== 'dead',
+      }));
       const hits: Hit[] = [];
       collectImpacts(s, snap, hits, events);
-      decideUnits(s, snap, hits);
+      runSkills(s, snap, events);
+      decideUnits(s, snap, hits, events);
       separate(s.units, snap, radius);
       clampToArena(s);
 
