@@ -69,7 +69,33 @@ const profileSelect = {
   champions: { select: { championId: true, level: true }, orderBy: { championId: 'asc' } },
 } satisfies Prisma.PlayerSelect;
 
+/**
+ * Bedelsiz şampiyonlar kayıtta olmasa da açıktır: kayıt yalnız hesap açılırken yazılır, sonradan
+ * balance'a eklenen bedelsiz şampiyon eski hesaplarda yoktur. Kayıttaki seviye korunur.
+ */
+export function withFreeChampions(
+  owned: PlayerProfile['champions'],
+  balance: Balance,
+): PlayerProfile['champions'] {
+  const ids = new Set(owned.map((c) => c.championId));
+  const missing = Object.entries(balance.champions)
+    .filter(([id, champion]) => champion.unlockCost === 0 && !ids.has(id))
+    .map(([championId]) => ({ championId, level: 1 }));
+  if (missing.length === 0) return owned;
+  return [...owned, ...missing].sort((a, b) => (a.championId < b.championId ? -1 : 1));
+}
+
 export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
+  /** Veritabanından okunan her profil buradan geçer. */
+  const toProfile = (row: PlayerProfile): PlayerProfile => ({
+    ...row,
+    champions: withFreeChampions(row.champions, balance),
+  });
+  const findProfile = async (where: Prisma.PlayerWhereUniqueInput) => {
+    const row = await db.player.findUnique({ where, select: profileSelect });
+    return row && toProfile(row);
+  };
+
   const writeVillage = (tx: Prisma.TransactionClient, playerId: string, village: VillageLayout) =>
     tx.village.update({
       where: { playerId },
@@ -90,27 +116,28 @@ export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
   };
 
   return {
-    findGuest: (deviceId) => db.player.findUnique({ where: { deviceId }, select: profileSelect }),
+    findGuest: (deviceId) => findProfile({ deviceId }),
 
     async findOrCreateGuest(input) {
       const where = { deviceId: input.deviceId };
-      const existing = await db.player.findUnique({ where, select: profileSelect });
+      const existing = await findProfile(where);
       if (existing) return existing;
       try {
-        return await db.player.create({
+        const created = await db.player.create({
           data: newPlayerData(input, balance),
           select: profileSelect,
         });
+        return toProfile(created);
       } catch (error) {
         // Aynı cihazdan eşzamanlı iki ilk giriş: diğer istek oyuncuyu oluşturdu.
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-          return db.player.findUniqueOrThrow({ where, select: profileSelect });
+          return toProfile(await db.player.findUniqueOrThrow({ where, select: profileSelect }));
         }
         throw error;
       }
     },
 
-    getProfile: (id) => db.player.findUnique({ where: { id }, select: profileSelect }),
+    getProfile: (id) => findProfile({ id }),
 
     async getVillage(playerId) {
       const stored = await db.village.findUnique({ where: { playerId } });
@@ -148,7 +175,7 @@ export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
           where: { id: playerId },
           select: profileSelect,
         });
-        return { ok: true, player, village: upgrade.village };
+        return { ok: true, player: toProfile(player), village: upgrade.village };
       }),
 
     async unlockChampion(playerId, championId) {
@@ -173,7 +200,7 @@ export function createPlayerStore(db: Db, balance: Balance): PlayerStore {
           if (paid.count === 0) throw new UnlockRejected('insufficientGold');
           return tx.player.findUniqueOrThrow({ where: { id: playerId }, select: profileSelect });
         });
-        return { ok: true, player };
+        return { ok: true, player: toProfile(player) };
       } catch (error) {
         if (error instanceof UnlockRejected) return { ok: false, error: error.reason };
         // Yabancı anahtar: oyuncu silinmiş.
