@@ -155,7 +155,7 @@ Orijin sol üst: x sağa, y aşağı doğru artar. Arenada takım 0 alt yarı (y
 2. **Köy:** 30x20, giriş şeridi x 0-3, sabit binalar ve varsayılan savunma konumları yukarıda.
 3. **Yükseltmeler:** savunma (odun) seviyesi; +%10 can ve hasar, en fazla seviye 3; bedel 1500 / 3000. Şampiyon yükseltmesi 2026-12-20 kararıyla kaldırıldı (bkz. 7).
 4. **Varsayılan yerleşim sırası:** tank ön, melee orta, raider/aoe/ranged arka; genişlikte eşit aralıklı, ortalanmış.
-5. **Branch koruması:** GitHub ücretsiz planı özel repoda izin vermiyor. Hackathon sonunda repo public yapılınca açılacak. O zamana kadar tek koruma yerel pre-push hook'u.
+5. **Branch koruması açıldı (ruleset):** repo public yapıldı, `main` GitHub ruleset'i ile korunuyor (2026-12-24). PR zorunlu (onay sayısı 0), `ci` kontrolü (lint, typecheck, test, build) yeşil ve branch güncel olmalı, force push ve silme yasak. Adminler dahil kimse muaf değil.
 6. **Seviyelerin simülasyona taşınması:** `MatchInput` içindeki her kadro slotu (`SquadSlot.level`) ve `RaidInput` köyündeki her savunma (`VillageStructure.level`) seviye taşır (1-3, yoksa 1). Seviye istemciden alınmaz, sunucu kayıttan doldurur. Baskın kadrosu için seviye `BattleResult` ve `TransitionResult` slotlarında da taşınır. Çarpan: `applyLevel`.
 7. **Şampiyon kilidi (2026-12-20, ekip onaylı):** şampiyonlar altınla yükseltilmez; altın kilitli şampiyonları açar (`unlockCost`: barbar 0, okçu 0, goblin 0, dev 1500, büyücü 3000). Başlangıç altını 1500 (`economy.startingGold`). `SquadSlot.level` kalır (ileride çağ kademesi), sunucu şimdilik hep 1 doldurur. Kilit kontrolü sunucuda `ENFORCE_CHAMPION_LOCKS` ortam değişkeniyle açılıp kapanır.
 
