@@ -10,7 +10,7 @@ describe('denge raporu', () => {
   const team1Squad = ['okcu', 'okcu', 'buyucu', 'buyucu', 'goblin'];
 
   it('seçenek verilmezse önceki raporun özeti değişmez', () => {
-    expect(stableHash(report)).toBe('a1ac1e41');
+    expect(stableHash(report)).toBe('91069763');
   });
 
   it('iki sabit kadroyu her maçta kullanır ve aynı raporu üretir', () => {
@@ -19,6 +19,10 @@ describe('denge raporu', () => {
     expect(fixed).toMatchObject(scenario);
     expect(stableHash(buildDengeReport(balance, scenario))).toBe(stableHash(fixed));
     for (const c of fixed.battle.champions) {
+      if (![...team0Squad, ...team1Squad].includes(c.championId)) {
+        expect(c).toMatchObject({ squads: 0, winRate: 0 });
+        continue;
+      }
       const shared = c.championId === 'goblin';
       expect(c.squads).toBe(options.matches * (shared ? 2 : 1));
       const rate = fixed.meteor.team0WinRateWithout;

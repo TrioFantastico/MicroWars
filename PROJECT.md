@@ -96,13 +96,14 @@
 
 ### Şampiyonlar (çağ: kabile)
 
-| Şampiyon | Kapasite | Can  | Hasar | Aralık (sn) | Menzil | Hız  | Davranış | Özel                                                        |
-| -------- | -------- | ---- | ----- | ----------- | ------ | ---- | -------- | ----------------------------------------------------------- |
-| barbar   | 10       | 180  | 32    | 1.2         | 0.8    | 1.5  | melee    | Bina çarpanı 1.2; can %40 altında saldırı hızı +%30         |
-| okcu     | 6        | 90   | 22    | 1.0         | 5      | 1.5  | ranged   | —                                                           |
-| dev      | 2        | 1200 | 60    | 2.0         | 0.8    | 0.78 | tank     | Baskında savunma yapılarını önceler                         |
-| goblin   | 8        | 85   | 15    | 0.7         | 0.6    | 2.08 | raider   | Kaynak tesisine 2.5 kat hasar; kaynağa yaklaşırken hız +%35 |
-| buyucu   | 2        | 260  | 70    | 2.2         | 4      | 1.17 | aoe      | Alan yarıçapı 1.5                                           |
+| Şampiyon | Kapasite | Can  | Hasar | Aralık (sn) | Menzil | Hız  | Davranış | Özel                                                                                                             |
+| -------- | -------- | ---- | ----- | ----------- | ------ | ---- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| barbar   | 10       | 180  | 32    | 1.2         | 0.8    | 1.5  | melee    | Bina çarpanı 1.2; can %40 altında saldırı hızı +%30                                                              |
+| okcu     | 6        | 90   | 22    | 1.0         | 5      | 1.5  | ranged   | —                                                                                                                |
+| dev      | 2        | 1200 | 60    | 2.0         | 0.8    | 0.78 | tank     | Baskında savunma yapılarını önceler                                                                              |
+| goblin   | 8        | 85   | 15    | 0.7         | 0.6    | 2.08 | raider   | Kaynak tesisine 2.5 kat hasar; kaynağa yaklaşırken hız +%35                                                      |
+| buyucu   | 2        | 260  | 70    | 2.2         | 4      | 1.17 | aoe      | Alan yarıçapı 1.5                                                                                                |
+| kalkanci | 4        | 550  | 24    | 1.4         | 0.8    | 1.0  | tank     | Koruma: 4 birim içindeki dostlarından birine en yakın düşmana saldırır, yoksa en yakın düşmana; bina çarpanı 0.7 |
 
 Davranış tipleri: `melee`, `ranged`, `tank`, `raider`, `aoe` (ileride `healer`, `siege`, `flying`). **Yeni şampiyon eklemek = balance.json'a kayıt + sprite. Kod değişmez.**
 
@@ -157,7 +158,7 @@ Orijin sol üst: x sağa, y aşağı doğru artar. Arenada takım 0 alt yarı (y
 4. **Varsayılan yerleşim sırası:** tank ön, melee orta, raider/aoe/ranged arka; genişlikte eşit aralıklı, ortalanmış.
 5. **Branch koruması:** GitHub ücretsiz planı özel repoda izin vermiyor. Hackathon sonunda repo public yapılınca açılacak. O zamana kadar tek koruma yerel pre-push hook'u.
 6. **Seviyelerin simülasyona taşınması:** `MatchInput` içindeki her kadro slotu (`SquadSlot.level`) ve `RaidInput` köyündeki her savunma (`VillageStructure.level`) seviye taşır (1-3, yoksa 1). Seviye istemciden alınmaz, sunucu kayıttan doldurur. Baskın kadrosu için seviye `BattleResult` ve `TransitionResult` slotlarında da taşınır. Çarpan: `applyLevel`.
-7. **Şampiyon kilidi (2026-12-20, ekip onaylı):** şampiyonlar altınla yükseltilmez; altın kilitli şampiyonları açar (`unlockCost`: barbar 0, okçu 0, goblin 0, dev 1500, büyücü 3000). Başlangıç altını 1500 (`economy.startingGold`). `SquadSlot.level` kalır (ileride çağ kademesi), sunucu şimdilik hep 1 doldurur. Kilit kontrolü sunucuda `ENFORCE_CHAMPION_LOCKS` ortam değişkeniyle açılıp kapanır.
+7. **Şampiyon kilidi (2026-12-20, ekip onaylı):** şampiyonlar altınla yükseltilmez; altın kilitli şampiyonları açar (`unlockCost`: barbar 0, okçu 0, goblin 0, dev 1500, kalkancı 2500, büyücü 3000). Başlangıç altını 1500 (`economy.startingGold`). `SquadSlot.level` kalır (ileride çağ kademesi), sunucu şimdilik hep 1 doldurur. Kilit kontrolü sunucuda `ENFORCE_CHAMPION_LOCKS` ortam değişkeniyle açılıp kapanır.
 
 ## Açık sorular (karar bekliyor)
 
