@@ -2,7 +2,7 @@
 
 > Her 10 saatin son saatinde ve her görev sonunda güncellenir. Rotasyonda devralan kişi önce bunu okur.
 
-**Son güncelleme:** 2026-12-22, Badu: karakter altyapısı (#108, feat/sim-karakter-altyapi). Önceki, 2026-12-20, Burak (C): kule hasarı 50, barbar/okçu hızı 1.5, fixture hash'leri (PR #77). Önceki, Badu: meteor gecikmesi 2 → 1.5 sn (feat/balance-meteor-gecikme); havansız köy + hız ×1.3 merge edildi (PR #62, server #60)
+**Son güncelleme:** 2026-12-24, Burak: Kalkancı koruma hedeflemesi (#115, feat/sim-kalkanci). Önceki, 2026-12-22, Badu: karakter altyapısı (#108, feat/sim-karakter-altyapi). Önceki, 2026-12-20, Burak (C): kule hasarı 50, barbar/okçu hızı 1.5, fixture hash'leri (PR #77). Önceki, Badu: meteor gecikmesi 2 → 1.5 sn (feat/balance-meteor-gecikme); havansız köy + hız ×1.3 merge edildi (PR #62, server #60)
 
 ## Bitenler
 
@@ -53,6 +53,12 @@
 - Havansız köy + hız ×1.3 (Kutay önerisi, Badu onaylı; merge edildi, PR #62, server #60): `village.maxDefenses` okcu_kulesi 2, havan 0, barikat 1; varsayılan köyde `havan_1` yerine `okcu_kulesi_2` (15,10), `okcu_kulesi_1` (17,7) id'si ve yeri aynı (sunucu seviyeyi id'ye göre koruyor). Havanın balance tanımı, motor kodu ve sprite'ı duruyor. `validateVillage` değişmedi: sınır 0 olan tür zaten `count > max` ile reddediliyor ("havan en fazla 0 tane"); test eklendi. Hızlar: barbar 1.3, okçu 1.3, dev 0.78, goblin 2.08, büyücü 1.17. Baskın fixture'larının köyü yeni varsayılana çevrildi. Denge raporuna meteor isabet başına vurulan birim (`meteor.avgHits`) eklendi.
 - aoe yan hedef hasar oranı (merge edildi, PR #42): şampiyona isteğe bağlı `splashDamageRatio` (0-1, yoksa 1). Meydanda ana hedef tam hasar, alandaki diğer düşmanlar `hasar × oran` alır (seviye uygulanmış hasar üzerinden). balance.json değişmedi (büyücüde alan yok, oran 1). Baskında birimler tek hedefe vurduğu için etkisiz.
   - Testler: `src/battle/rules.test.ts` (0.5 iken yan hedef yarı hasar, alan yokken tam), shared şema testi (0-1 dışı reddedilir), `cli/fixtures.test.ts` (3 meydan fixture'ının sonuç + frame hash'i sabit; barbar/okçu hızı 1.5 ile: ayna 2c5d2325 / 27588beb, ayna-meteor c20463c8 / efbc1698 (meteor gecikmesi 1.5), dev-büyücü 855a1208 / cac62669). Kasıtlı davranış değişikliğinde bu hash'ler güncellenir.
+
+## Kalkancı (#115, 1. adım: Koruma)
+
+- `guardAllies` (`radius` 4, merkezden merkeze, kendisi hariç): yakındaki canlı dostlarından birine en yakın canlı düşmanı seçer. Yakında dost yoksa en yakın düşman. Eşitlikte küçük id, `EPSILON` toleransıyla (`skills.ts`'ten dışa açık, motor da onu kullanır). Testler: `src/battle/guardAllies.test.ts`.
+- `denge-report.test.ts`: rapor hash'i, listeye Kalkancı eklendiği için değişti; sabit kadrolarda olmayan şampiyonda 0 maç beklenir.
+- Kalan: daireyle deneme maçı, meteor kısmı, sprite.
 
 ## Yeni karakter özelliği nasıl eklenir
 

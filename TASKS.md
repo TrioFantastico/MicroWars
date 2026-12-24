@@ -145,3 +145,6 @@ Her 3 saatte entegrasyon kontrolü. Her 10 saatin son saati devir ritüeli (hand
 - [x] Yerleşimde dokunma: daire alan, en yakın grup, parmağın üstünde sürükleme, 44 px butonlar — Burak, feat/client-yerlesim-dokunma
 - [x] Köy ekranında kamera (zoom, kaydırma), Yerleşim'de sağ tıkla kaydırma — Burak (Badu onaylı), feat/client-koy-kamera, PR #107; telefonda deneme kaldı
 - [x] Capacitor APK — Badu, feat/client-apk (PR açık; debug APK; sunucu CORS `https://localhost` Burak'ta)
+- [ ] Kalkancı (#115) — Burak, feat/sim-kalkanci
+  - [x] Koruma hedeflemesi (`guardAllies`), `balance.json` kaydı (draft PR, #119'a bağlı, 3 onay gerekli)
+  - [ ] Daireyle deneme maçı, meteor kısmı, sprite
